@@ -1,0 +1,149 @@
+# SolarCare AI — Project Brief for Claude Code
+
+This file is the single source of truth for this project. Read it fully before doing any work, and keep it updated when decisions change.
+
+## 1. What we are building
+SolarCare AI is a web application that automates the customer journey and daily operations of a solar installation and service business: requirement assessment, preliminary quotation, online ordering, advance-payment verification, installation tracking, inventory, warranty, AI-assisted support (website + WhatsApp), technician scheduling, notifications and business analytics.
+
+It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105). Target: fully working and deployed in about 3 days. Prefer working, demo-ready features over perfection.
+
+## 2. Hard rules
+- **Classic MERN stack, plain JavaScript (no TypeScript).** MongoDB + Express + React + Node.
+- **Windows-native.** The project lives at `F:\Projects\solarcare-ai` and runs with Windows Node/npm in PowerShell. Do not use WSL paths or bash-only scripts. npm scripts must work on Windows (use `cross-env` where needed).
+- **All code comments in English.**
+- **Secrets only in `.env` files**, never hard-coded, never committed. Keep `.env.example` files up to date with every variable name (no values). `.env` must be in `.gitignore`.
+- Commit to git after each working module with a clear message. Never force-push or rewrite history.
+- Ask the user before anything destructive (deleting data/collections, dropping indexes, resetting the WhatsApp session).
+- When a step needs the user (scanning a QR code, pasting a key into `.env`, creating an account), stop and tell them exactly what to do, one step at a time.
+
+## 3. Tech stack
+| Part | Technology |
+|---|---|
+| Frontend | React (Vite) + React Router + Tailwind CSS |
+| Charts | Recharts |
+| Backend | Node.js + Express (REST API) |
+| Database | MongoDB Atlas (free M0) + Mongoose |
+| Auth | JWT + bcrypt, role-based access |
+| File storage | Cloudinary (payment proofs, installation photos, manuals, avatars) |
+| Email | Brevo transactional email **HTTP API** (not SMTP — SMTP ports may be blocked on Render) |
+| WhatsApp | WAHA (self-hosted in Docker on the user's laptop) |
+| Automations | n8n (self-hosted in Docker on the user's laptop) |
+| AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
+| RAG | Gemini embeddings `gemini-embedding-001` (3072 dimensions) + MongoDB Atlas Vector Search (fallback: cosine similarity in Node if the index cannot be created) |
+| Testing | Playwright (E2E) + basic API tests |
+| Hosting | Backend on Render, frontend on Vercel, WAHA + n8n local via tunnel |
+| Version control | Git + GitHub (repo: syedmahmed2005-cpu/solarcare-ai) |
+
+Chatwoot is **not** used for now (its free cloud plan has no API). Build our own chat widget. Design the bot so channels are adapters (web widget, WhatsApp, and possibly a Chatwoot webhook later) over one shared bot service.
+
+## 4. Repository layout
+```
+solarcare-ai/
+  client/        React app (Vite + Tailwind)
+  server/        Express API
+    src/
+      config/      db, cloudinary, env loading
+      models/      Mongoose models
+      routes/      route files per module
+      controllers/
+      services/    notify (email + WhatsApp), ai (gemini, rag), scheduling, estimator
+      middleware/  auth, roles, error handler, upload
+      jobs/        internal endpoints n8n calls
+      seed/        demo data seeding script
+  automation/
+    docker-compose.yml   WAHA + n8n
+    n8n-workflows/       exported workflow JSON files
+  tests/         Playwright tests
+  CLAUDE.md
+```
+
+## 5. Four interfaces (instructor requires at least public, user, admin; technician added)
+**Public (no login)**
+- Home, packages, about, FAQ, contact
+- Smart Requirement Form → recommended system capacity, package specs and approximate price, clearly labelled "Preliminary — subject to site inspection"
+- Chat widget (Gemini RAG bot) available on every page
+- Login / Register
+
+**Customer (role: customer)**
+- Save quote and place order (installation address, preferred date) → unique order ID
+- Advance payment: enter transaction reference + upload screenshot (Cloudinary)
+- Order tracking timeline: Pending → Payment Verified → Scheduled → In Progress → Completed
+- Warranty page, receipts, service history
+- Create complaint/ticket, view status, chat with bot (identified as this customer)
+- Rate service 1–5 stars + written review after completion
+- Profile
+
+**Technician (role: technician)**
+- Today's jobs and upcoming schedule (installations + service visits)
+- Job detail: customer, address, map link, complaint summary, equipment
+- Update job status, upload installation/service photos, add notes, mark complete
+- Set availability / leave days
+- Own ratings and feedback
+
+**Admin (role: admin)**
+- Dashboard: sales & revenue trends, daily orders, complaint-resolution stats, technician workload, customer satisfaction
+- Customers, quotations, orders, payment verification (approve/reject with reason)
+- Scheduling: suggested technician + earliest slot (availability, service area, skills, workload), confirm assignment
+- Inventory with low-stock alerts
+- Technicians CRUD (create technician accounts)
+- Tickets & escalations, overdue alerts, duplicate-complaint merging
+- Warranties, reviews with AI sentiment summary per technician
+- Knowledge base: upload manuals/FAQ/policy docs → indexed for RAG
+- Settings: advance-payment percentage, package prices, support WhatsApp number, admin WhatsApp number
+
+## 6. Data models (Mongoose, starting point)
+User (name, email, phone, passwordHash, role: customer|technician|admin, address, avatarUrl) ·
+TechnicianProfile (user ref, skills[], serviceAreas[], availability, leaveDays[], activeJobs) ·
+Package (name, capacityKw, panels, inverter, battery, price, specs, active) ·
+Quote (customer optional, inputs: property type, location, roof area, monthly units, ACs, fans, other appliances, budget; result: recommended kW, package ref, estimated price) ·
+Order (orderId like SC-2026-0001, customer, package, quote, address, preferredDate, status, statusHistory[], advancePercent, advanceAmount, payment {reference, proofUrl, status, verifiedBy, verifiedAt, rejectReason}, installation {technician, scheduledAt, completedAt, photos[]}) ·
+InventoryItem (name, category, sku, quantity, lowStockThreshold) ·
+Warranty (order, customer, equipment[], startDate, endDate, status) ·
+Ticket (ticketId, customer, order, category, description, severity, safetyRelated, status, assignedTechnician, appointment, attemptedSteps[], aiSummary, duplicateOf, history[]) ·
+Appointment (ticket or order, technician, customer, scheduledAt, status, reminderSent, etaSent, location) ·
+Review (customer, technician, order/ticket, stars, text, sentiment, themes[]) ·
+ChatSession (customer optional, channel: web|whatsapp, phone, messages[], escalated, ticket) ·
+KnowledgeDoc (title, sourceUrl, type) + KnowledgeChunk (doc ref, text, embedding[]) ·
+Notification (user, channel, type, payload, status) ·
+Setting (key/value).
+
+## 7. Key business logic
+- **Estimator:** daily units = monthly units / 30; system kW ≈ daily units / (peak sun hours ≈ 5 for Pakistan × 0.8 system efficiency); round up to nearest available package; cross-check with appliance load (ACs, fans, others). Show assumptions on screen. Seed packages (e.g. 3, 5, 8, 10, 15 kW) with demo PKR prices.
+- **Payment:** verified transaction-reference process (no real gateway). Admin verifies → status Payment Verified → receipt email.
+- **Scheduling engine:** score technicians by availability on date, service area match, required skill, current workload; suggest earliest suitable slot; check inventory before scheduling.
+- **Completion:** when the technician marks an installation complete → activate warranty, send digital receipt (order ID, equipment, date, payment, warranty period), request rating.
+- **Bot:** identify customer (logged-in user on web, phone number on WhatsApp) → fetch orders, equipment, warranty → RAG over knowledge base → suggest only safe steps. Safety keywords (wiring, sparks, burning smell, shock, fire, inverter fault, etc.) → stop self-service and escalate to technician scheduling. Unresolved non-safety → create ticket + WhatsApp alert to support number with: customer name & number, order ID, warranty link/status, installed system, service history, steps tried, AI escalation reason.
+- **Reviews:** keep the customer's real star rating; Gemini only classifies sentiment and extracts themes.
+
+## 8. Notifications & automations
+- `services/notify.js` is the only place that sends email (Brevo) or WhatsApp (WAHA).
+- **Instant events (backend):** registration, order placed, payment verified/rejected, scheduled, completed + receipt, ticket created, escalation alert.
+- **n8n workflows (scheduled/multi-step):** technician morning schedule (WhatsApp), admin daily sales/ops summary (WhatsApp), appointment reminders, ETA message before visit + ask customer to share location and forward to technician, overdue visits/tickets alerts, warranty-expiry and preventive-maintenance reminders, feedback request after completion, follow-ups on pending tickets.
+- n8n talks to the backend through `/api/internal/*` endpoints protected by an `X-Internal-Key` header. Export every workflow to `automation/n8n-workflows/` so it is versioned in git.
+
+## 9. UI theme (from the proposal cover page)
+- Background: deep navy / dark teal (around `#0B1A2B` to `#0F2A3A`)
+- Accent 1: sunset orange / solar yellow (around `#F59E0B` to `#FBBF24`)
+- Accent 2: green gradient (around `#22C55E` → `#10B981`), used for the "Care" wordmark and primary buttons
+- Text: white and soft grey; thin teal-green underline accents
+- Headings: clean geometric sans; small labels in wide letter-spaced uppercase (like "INTELLIGENT SOLAR SOLUTIONS")
+- Logo: "SolarCare" with a sun + leaf mark; tagline "Intelligent Solar Solutions for a Sustainable Tomorrow"
+- Fully responsive, polished, consistent; dashboards may use a slightly lighter dark surface for cards.
+
+## 10. Environment variables (names only)
+server/.env: `PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
+client/.env: `VITE_API_URL`
+
+## 10a. Setup notes (verified)
+- `npm run check` in `server/` tests MongoDB, Cloudinary, Brevo and Gemini, printing one PASS/FAIL line each without secrets.
+- **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `src/config/db.js` must call `applyDnsFallback()` from `src/config/dns.js` before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
+- **Gemini models:** `gemini-3.6-flash` (chat, sentiment) and `gemini-embedding-001` (RAG, 3072-dimension vectors; the Atlas Vector Search index must use `numDimensions: 3072`).
+- **Brevo:** the sender is a Gmail address, so test emails may land in spam. Check the spam folder during testing.
+
+## 11. Build order (about 3 days)
+- **Day 1:** project scaffolding, env loading + connection checks for every service (MongoDB, Cloudinary, Brevo test email, Gemini test call), models, auth + roles, public site + estimator, packages, order + payment upload, customer dashboard, email notifications.
+- **Day 2:** admin panel (orders, payment verification, inventory, technicians, settings), technician interface, scheduling engine, warranty + receipts, tickets, Docker setup for WAHA + n8n, WhatsApp notifications, n8n workflows + internal endpoints.
+- **Day 3:** knowledge base upload + RAG, web chat widget, WhatsApp bot, escalation flows, review sentiment, analytics charts, seed realistic demo data, Playwright tests, deploy (Render + Vercel + tunnel for WAHA/n8n), README with setup and demo accounts.
+
+## 12. Definition of done for each module
+Works end to end in the browser, errors handled with clear messages, protected by the right role, tested (at least one happy-path test), committed to git, and `.env.example` updated.
