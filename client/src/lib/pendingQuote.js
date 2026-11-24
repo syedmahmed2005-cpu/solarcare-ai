@@ -26,13 +26,3 @@ export function takePendingQuote() {
   memory = null;
   return value;
 }
-
-// True when a guest estimate is waiting to be saved.
-export function hasPendingQuote() {
-  if (memory) return true;
-  try {
-    return Boolean(sessionStorage.getItem(KEY));
-  } catch {
-    return false;
-  }
-}
