@@ -144,6 +144,11 @@ const SETTINGS = [
     value: [{ method: 'Bank transfer', title: 'SolarCare (Demo)', account: 'Demo account – details set by admin' }],
     description: 'Where customers send the advance payment',
   },
+  {
+    key: 'adminNotificationEmail',
+    value: config.brevo.senderEmail || '',
+    description: 'Email address that receives admin alerts (e.g. new payment proofs)',
+  },
 ];
 
 async function upsertUser(data) {
@@ -177,6 +182,7 @@ async function insertMissing(Model, items, keyField) {
 async function seed() {
   await connectDB();
   // Make sure unique indexes exist before inserting.
+  // syncIndexes only adds/removes indexes; it never deletes documents.
   await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).syncIndexes()));
 
   const accounts = [];

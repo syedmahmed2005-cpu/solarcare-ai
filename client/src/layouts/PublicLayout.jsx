@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Menu, X, LayoutDashboard, LogOut } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { PUBLIC_LINKS } from '../config/navigation.js';
 
@@ -49,10 +50,16 @@ export default function PublicLayout() {
               </NavLink>
             ))}
           </nav>
-          <div className="hidden items-center gap-2 lg:flex">{authButtons}</div>
-          <button className="rounded-lg p-2 text-mist-300 hover:bg-white/10 lg:hidden" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
-            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
+          <div className="hidden items-center gap-2 lg:flex">
+            <ThemeToggle />
+            {authButtons}
+          </div>
+          <div className="flex items-center gap-1 lg:hidden">
+            <ThemeToggle />
+            <button className="rounded-lg p-2 text-mist-300 hover:bg-white/10" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
+              {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            </button>
+          </div>
         </div>
         {open && (
           <div className="border-t border-white/5 px-4 pb-5 lg:hidden">

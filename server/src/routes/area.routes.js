@@ -1,5 +1,6 @@
-// Role-protected route groups for the three logged-in interfaces.
-// Each group starts with a GET / summary; module routes are added here as they are built.
+// Role-protected route groups for the technician and admin interfaces.
+// Each group starts with a GET / summary; module routes are added as they are built.
+// The customer area has its own file: customer.routes.js.
 import { Router } from 'express';
 import { protect } from '../middleware/auth.js';
 import { requireRole } from '../middleware/roles.js';
@@ -13,6 +14,5 @@ function areaRouter(role) {
   return router;
 }
 
-export const customerRouter = areaRouter('customer');
 export const technicianRouter = areaRouter('technician');
 export const adminRouter = areaRouter('admin');

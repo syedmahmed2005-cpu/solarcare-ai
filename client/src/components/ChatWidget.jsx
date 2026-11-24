@@ -15,7 +15,7 @@ export default function ChatWidget() {
               <LogoMark className="h-7 w-7" />
               <div>
                 <p className="text-sm font-semibold text-white">SolarCare Assistant</p>
-                <p className="text-xs text-leaf-500">AI support</p>
+                <p className="text-xs text-leaf-fg">AI support</p>
               </div>
             </div>
             <button onClick={() => setOpen(false)} className="rounded-lg p-1 text-mist-400 hover:bg-white/10 hover:text-white" aria-label="Close chat">
@@ -28,14 +28,14 @@ export default function ChatWidget() {
               troubleshooting.
             </p>
             <p className="flex items-center gap-2 text-xs text-mist-500">
-              <Sparkles className="h-3.5 w-3.5 text-solar-400" /> The AI assistant is being connected.
+              <Sparkles className="h-3.5 w-3.5 text-solar-fg" /> The AI assistant is being connected.
             </p>
           </div>
         </div>
       )}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-navy-950 shadow-xl shadow-leaf-600/30 transition hover:scale-105"
+        className="flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105"
         aria-label={open ? 'Close chat' : 'Open chat'}
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}

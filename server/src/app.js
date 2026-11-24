@@ -7,7 +7,9 @@ import morgan from 'morgan';
 import mongoose from 'mongoose';
 import { config } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
-import { customerRouter, technicianRouter, adminRouter } from './routes/area.routes.js';
+import publicRoutes from './routes/public.routes.js';
+import customerRouter from './routes/customer.routes.js';
+import { technicianRouter, adminRouter } from './routes/area.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -38,6 +40,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api', publicRoutes);
 app.use('/api/customer', customerRouter);
 app.use('/api/technician', technicianRouter);
 app.use('/api/admin', adminRouter);

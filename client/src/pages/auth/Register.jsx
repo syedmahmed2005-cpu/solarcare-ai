@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { UserPlus, AlertCircle } from 'lucide-react';
 import AuthShell from './AuthShell.jsx';
 import FormField from '../../components/FormField.jsx';
@@ -21,6 +21,7 @@ function validate(form) {
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -41,7 +42,9 @@ export default function Register() {
     try {
       const { confirmPassword: _ignored, ...payload } = form;
       const user = await register({ ...payload, name: payload.name.trim(), email: payload.email.trim() });
-      navigate(dashboardPathFor(user.role), { replace: true });
+      const home = dashboardPathFor(user.role);
+      const from = location.state?.from;
+      navigate(from && from.startsWith(home) ? from : home, { replace: true });
     } catch (err) {
       setErrors(err.fieldErrors || {});
       setMessage(err.message);
@@ -57,13 +60,16 @@ export default function Register() {
       subtitle="Save quotes, place orders and track your installation."
       footer={
         <>
-          Already have an account? <Link to="/login" className="font-semibold text-leaf-500 hover:text-leaf-400">Log in</Link>
+          Already have an account?{' '}
+          <Link to="/login" state={location.state} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">
+            Log in
+          </Link>
         </>
       }
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {message && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+          <div className="flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-danger-fg-strong" role="alert">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {message}
           </div>
         )}

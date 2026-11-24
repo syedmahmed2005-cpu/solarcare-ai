@@ -3,29 +3,58 @@ import PublicLayout from './layouts/PublicLayout.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import ProtectedRoute, { GuestOnly } from './components/ProtectedRoute.jsx';
 import Home from './pages/public/Home.jsx';
-import InfoPage from './pages/public/InfoPage.jsx';
+import Packages from './pages/public/Packages.jsx';
+import Estimate from './pages/public/Estimate.jsx';
+import About from './pages/public/About.jsx';
+import Faq from './pages/public/Faq.jsx';
+import Contact from './pages/public/Contact.jsx';
 import NotFound from './pages/public/NotFound.jsx';
 import Login from './pages/auth/Login.jsx';
 import Register from './pages/auth/Register.jsx';
 import Placeholder from './pages/Placeholder.jsx';
+import CustomerOverview from './pages/customer/Overview.jsx';
+import QuotePage from './pages/customer/QuotePage.jsx';
+import NewOrder from './pages/customer/NewOrder.jsx';
+import Orders from './pages/customer/Orders.jsx';
+import OrderDetail from './pages/customer/OrderDetail.jsx';
+import Payment from './pages/customer/Payment.jsx';
+import Payments from './pages/customer/Payments.jsx';
 import { AREAS } from './config/navigation.js';
 
-const PUBLIC_PAGES = [
-  { path: 'packages', label: 'Our packages', title: 'Solar packages', text: 'Compare our 3, 5, 8, 10 and 15 kW systems with panels, inverter, battery and price.' },
-  { path: 'estimate', label: 'Smart requirement form', title: 'Get your solar estimate', text: 'Enter your monthly units, appliances and roof area to get a recommended system size and approximate price — preliminary, subject to site inspection.' },
-  { path: 'about', label: 'About us', title: 'About SolarCare', text: 'Who we are and how we install and care for solar systems across Lahore.' },
-  { path: 'faq', label: 'Questions', title: 'Frequently asked questions', text: 'Answers about net-metering, batteries, warranty, payments and maintenance.' },
-  { path: 'contact', label: 'Get in touch', title: 'Contact us', text: 'Reach our team by WhatsApp, email or the contact form.' },
-];
+// Built pages per area, keyed by sidebar path ('' = dashboard home).
+// Sidebar items without an entry here show a placeholder.
+const BUILT_PAGES = {
+  customer: {
+    '': CustomerOverview,
+    quote: QuotePage,
+    orders: Orders,
+    payments: Payments,
+  },
+};
 
-// Extra routes that are not in the sidebar.
+// Routes that are not sidebar items.
 const EXTRA_ROUTES = {
-  technician: [{ path: 'jobs/:jobId', item: { label: 'Job Detail', summary: 'Customer, address, map link, complaint summary and equipment for one job. Update status, upload photos and mark complete.', day: 2 } }],
+  customer: [
+    { path: 'orders/new', Component: NewOrder },
+    { path: 'orders/:orderId', Component: OrderDetail },
+    { path: 'orders/:orderId/payment', Component: Payment },
+  ],
+  technician: [
+    {
+      path: 'jobs/:jobId',
+      item: { label: 'Job Detail', summary: 'Customer, address, map link, complaint summary and equipment for one job. Update status, upload photos and mark complete.', day: 2 },
+    },
+  ],
 };
 
 function areaRoutes(area) {
   const { base, nav } = AREAS[area];
-  const extra = EXTRA_ROUTES[area] || [];
+  const built = BUILT_PAGES[area] || {};
+  const page = (item) => {
+    const Built = built[item.path];
+    return Built ? <Built /> : <Placeholder key={item.path || 'index'} item={item} isHome={!item.path} />;
+  };
+
   return (
     <Route
       path={base}
@@ -36,13 +65,10 @@ function areaRoutes(area) {
       }
     >
       {nav.map((item) =>
-        item.path ? (
-          <Route key={item.path} path={item.path} element={<Placeholder key={item.path} item={item} />} />
-        ) : (
-          <Route key="index" index element={<Placeholder key="index" item={item} isHome />} />
-        ),
+        item.path ? <Route key={item.path} path={item.path} element={page(item)} /> : <Route key="index" index element={page(item)} />,
       )}
-      {extra.map(({ path, item }) => {
+      {(EXTRA_ROUTES[area] || []).map(({ path, Component, item }) => {
+        if (Component) return <Route key={path} path={path} element={<Component />} />;
         const parent = nav.find((n) => path.startsWith(`${n.path}/`));
         return <Route key={path} path={path} element={<Placeholder key={path} item={{ ...item, icon: parent?.icon || nav[0].icon }} />} />;
       })}
@@ -56,9 +82,11 @@ export default function App() {
     <Routes>
       <Route element={<PublicLayout />}>
         <Route index element={<Home />} />
-        {PUBLIC_PAGES.map(({ path, ...page }) => (
-          <Route key={path} path={path} element={<InfoPage key={path} {...page} />} />
-        ))}
+        <Route path="packages" element={<Packages />} />
+        <Route path="estimate" element={<Estimate />} />
+        <Route path="about" element={<About />} />
+        <Route path="faq" element={<Faq />} />
+        <Route path="contact" element={<Contact />} />
         <Route path="login" element={<GuestOnly><Login /></GuestOnly>} />
         <Route path="register" element={<GuestOnly><Register /></GuestOnly>} />
         <Route path="*" element={<NotFound />} />

@@ -3,13 +3,14 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Menu, X, LogOut, Globe } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AREAS } from '../config/navigation.js';
 
 const ROLE_BADGE = {
-  customer: 'bg-leaf-500/15 text-leaf-400',
-  technician: 'bg-solar-500/15 text-solar-400',
-  admin: 'bg-sky-500/15 text-sky-300',
+  customer: 'bg-leaf-500/15 text-leaf-fg-soft',
+  technician: 'bg-solar-500/15 text-solar-fg',
+  admin: 'bg-sky-500/15 text-sky-fg',
 };
 
 // Shared shell for the customer, technician and admin interfaces.
@@ -82,13 +83,14 @@ export default function DashboardLayout({ area }) {
           <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
         </div>
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <div className="text-right">
             <p className="text-sm font-semibold text-white">{user?.name}</p>
             <span className={`inline-block rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider ${ROLE_BADGE[user?.role]}`}>
               {user?.role}
             </span>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-navy-950">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-ink">
             {user?.name?.[0]?.toUpperCase()}
           </div>
           <button onClick={logout} className="btn-ghost px-3" aria-label="Log out" title="Log out">

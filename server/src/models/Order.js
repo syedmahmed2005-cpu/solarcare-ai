@@ -18,6 +18,7 @@ const orderSchema = new mongoose.Schema(
       mapUrl: String,
     },
     preferredDate: Date,
+    customerNotes: { type: String, maxlength: 500 },
     totalAmount: { type: Number, required: true, min: 0 },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending', index: true },
     statusHistory: [

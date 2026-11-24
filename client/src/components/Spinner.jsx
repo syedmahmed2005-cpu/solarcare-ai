@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 export default function Spinner({ label = 'Loading…', fullScreen = false }) {
   const content = (
     <div className="flex items-center gap-3 text-mist-300" role="status">
-      <LoaderCircle className="h-5 w-5 animate-spin text-leaf-500" />
+      <LoaderCircle className="h-5 w-5 animate-spin text-leaf-fg" />
       <span className="text-sm">{label}</span>
     </div>
   );

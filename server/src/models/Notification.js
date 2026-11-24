@@ -8,7 +8,9 @@ const notificationSchema = new mongoose.Schema(
     type: { type: String, required: true }, // e.g. "order_placed", "payment_verified"
     to: String,
     payload: mongoose.Schema.Types.Mixed,
-    status: { type: String, enum: ['queued', 'sent', 'failed'], default: 'queued' },
+    // skipped = not sent on purpose (e.g. demo *.test address or service not configured)
+    status: { type: String, enum: ['queued', 'sent', 'failed', 'skipped'], default: 'queued' },
+    providerId: String, // e.g. Brevo messageId
     error: String,
     read: { type: Boolean, default: false },
   },

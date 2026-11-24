@@ -1,0 +1,113 @@
+// Themed, table-based HTML emails (works in Gmail/Outlook: inline styles, no SVG, no CSS classes).
+// Colours follow CLAUDE.md section 9: navy header, solar-orange label, green "Care" + button.
+const C = {
+  navy: '#0B1A2B',
+  navy2: '#0F2A3A',
+  orange: '#D97706',
+  green: '#10B981',
+  greenDark: '#047857',
+  text: '#1F3445',
+  muted: '#586D7C',
+  line: '#E8E1D5',
+  page: '#F6EFE4',
+};
+
+const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export const formatPKR = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
+export const formatDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '—';
+
+/**
+ * Renders a SolarCare email.
+ * @param {object} o
+ * @param {string} o.logoUrl      PNG logo URL (Cloudinary)
+ * @param {string} o.preheader    Inbox preview text
+ * @param {string} o.label        Small uppercase label
+ * @param {string} o.title        Heading
+ * @param {string[]} o.paragraphs Plain-text paragraphs (escaped)
+ * @param {Array<[string,string]>} [o.rows] Key/value table
+ * @param {string} [o.highlight]  Highlighted note box (plain text)
+ * @param {{text:string,url:string}} [o.cta]
+ * @param {string[]} [o.footerLines]
+ */
+export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs = [], rows = [], highlight, cta, footerLines = [] }) {
+  const rowsHtml = rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border:1px solid ${C.line};border-radius:12px;border-collapse:separate;overflow:hidden">
+        ${rows
+          .map(
+            ([k, v], i) => `<tr>
+              <td style="padding:11px 16px;font-size:13px;color:${C.muted};${i ? `border-top:1px solid ${C.line};` : ''}width:42%">${esc(k)}</td>
+              <td style="padding:11px 16px;font-size:14px;color:${C.navy};font-weight:600;${i ? `border-top:1px solid ${C.line};` : ''}">${esc(v)}</td>
+            </tr>`,
+          )
+          .join('')}
+      </table>`
+    : '';
+
+  const highlightHtml = highlight
+    ? `<div style="margin:20px 0;padding:14px 16px;border-left:4px solid ${C.green};background:#ECFDF5;border-radius:8px;font-size:14px;line-height:1.55;color:${C.greenDark}">${esc(highlight)}</div>`
+    : '';
+
+  const ctaHtml = cta
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 6px"><tr><td style="border-radius:12px;background:${C.green};background-image:linear-gradient(90deg,#22C55E,#10B981)">
+        <a href="${esc(cta.url)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:${C.navy};text-decoration:none;border-radius:12px">${esc(cta.text)}</a>
+      </td></tr></table>`
+    : '';
+
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:${C.page};font-family:Segoe UI,Helvetica,Arial,sans-serif">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page};padding:28px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid ${C.line}">
+        <tr><td style="background:${C.navy};background-image:linear-gradient(135deg,${C.navy},${C.navy2});padding:22px 28px">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td style="padding-right:12px"><img src="${esc(logoUrl)}" width="44" height="44" alt="SolarCare" style="display:block;border:0;border-radius:10px"></td>
+            <td>
+              <div style="font-size:22px;font-weight:700;letter-spacing:-0.3px;line-height:1"><span style="color:#ffffff">Solar</span><span style="color:${C.green}">Care</span></div>
+              <div style="margin-top:5px;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;color:#FBBF24">Intelligent Solar Solutions</div>
+            </td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="height:3px;background:${C.green};background-image:linear-gradient(90deg,#F59E0B,#22C55E,#10B981)"></td></tr>
+        <tr><td style="padding:30px 28px 10px">
+          ${label ? `<div style="font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${C.orange}">${esc(label)}</div>` : ''}
+          <h1 style="margin:8px 0 18px;font-size:24px;line-height:1.3;color:${C.navy}">${esc(title)}</h1>
+          ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${C.text}">${esc(p)}</p>`).join('')}
+          ${rowsHtml}
+          ${highlightHtml}
+          ${ctaHtml}
+        </td></tr>
+        <tr><td style="padding:22px 28px 28px">
+          <div style="border-top:1px solid ${C.line};padding-top:18px;font-size:12px;line-height:1.6;color:${C.muted}">
+            ${footerLines.map((l) => `${esc(l)}<br>`).join('')}
+            SolarCare AI · Intelligent Solar Solutions for a Sustainable Tomorrow
+          </div>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
+// Plain-text version for email clients that do not show HTML.
+export function renderText({ title, paragraphs = [], rows = [], highlight, cta }) {
+  return [
+    `SolarCare — ${title}`,
+    '',
+    ...paragraphs,
+    '',
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    highlight ? `\n${highlight}` : '',
+    cta ? `\n${cta.text}: ${cta.url}` : '',
+  ]
+    .filter((l) => l !== undefined)
+    .join('\n');
+}

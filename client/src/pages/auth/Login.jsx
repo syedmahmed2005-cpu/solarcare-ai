@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { LogIn, AlertCircle } from 'lucide-react';
 import AuthShell from './AuthShell.jsx';
 import FormField from '../../components/FormField.jsx';
+import Alert from '../../components/Alert.jsx';
 import { useAuth, dashboardPathFor } from '../../context/AuthContext.jsx';
 
 export default function Login() {
@@ -49,13 +50,19 @@ export default function Login() {
       subtitle="Customers, technicians and admins all log in here."
       footer={
         <>
-          New customer? <Link to="/register" className="font-semibold text-leaf-500 hover:text-leaf-400">Create an account</Link>
+          New customer?{' '}
+          <Link to="/register" state={location.state} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">
+            Create an account
+          </Link>
         </>
       }
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
+        {location.state?.reason === 'save-quote' && !message && (
+          <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
+        )}
         {message && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+          <div className="flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-danger-fg-strong" role="alert">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {message}
           </div>
         )}

@@ -1,0 +1,48 @@
+import { Link } from 'react-router';
+import { CreditCard } from 'lucide-react';
+import { useApiData } from '../../lib/useApiData.js';
+import { formatDate, formatPKR } from '../../lib/format.js';
+import { PageHeader, LoadingState, ErrorState, EmptyState, PaymentStatusBadge } from '../../components/ui.jsx';
+
+// Advance payments for all orders, with the next action for each.
+export default function Payments() {
+  const { data, error, loading, reload } = useApiData('/customer/orders');
+  const orders = data?.orders;
+
+  return (
+    <div>
+      <PageHeader label="Payments" title="Advance payments" subtitle="Submit the advance for new orders and follow verification." />
+      {loading && <LoadingState />}
+      {error && <ErrorState error={error} onRetry={reload} />}
+      {orders?.length === 0 && (
+        <EmptyState icon={CreditCard} title="No payments yet" text="Payments appear here after you place an order." action={<Link to="/customer/quote" className="btn-primary">Place an order</Link>} />
+      )}
+      <div className="space-y-4">
+        {orders?.map((o) => {
+          const status = o.payment?.status || 'not_submitted';
+          const due = o.status === 'pending' && ['not_submitted', 'rejected'].includes(status);
+          return (
+            <div key={o._id} className="card flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="font-display font-semibold text-white">{o.orderId} · {o.package?.name}</p>
+                <p className="text-sm text-mist-400">
+                  Advance {formatPKR(o.advanceAmount)} ({o.advancePercent}%)
+                  {o.payment?.submittedAt ? ` · submitted ${formatDate(o.payment.submittedAt)}` : ''}
+                  {o.payment?.reference ? ` · ref ${o.payment.reference}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <PaymentStatusBadge status={status} />
+                {due ? (
+                  <Link to={`/customer/orders/${o.orderId}/payment`} className="btn-primary">Pay now</Link>
+                ) : (
+                  <Link to={`/customer/orders/${o.orderId}`} className="btn-ghost">View order</Link>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

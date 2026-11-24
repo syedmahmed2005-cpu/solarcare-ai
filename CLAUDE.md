@@ -121,14 +121,30 @@ Setting (key/value).
 - **n8n workflows (scheduled/multi-step):** technician morning schedule (WhatsApp), admin daily sales/ops summary (WhatsApp), appointment reminders, ETA message before visit + ask customer to share location and forward to technician, overdue visits/tickets alerts, warranty-expiry and preventive-maintenance reminders, feedback request after completion, follow-ups on pending tickets.
 - n8n talks to the backend through `/api/internal/*` endpoints protected by an `X-Internal-Key` header. Export every workflow to `automation/n8n-workflows/` so it is versioned in git.
 
-## 9. UI theme (from the proposal cover page)
+## 9. UI theme (from the proposal cover page) — light AND dark
+Two themes; **every page must work in both.** Default follows the system setting; the toggle (sun/moon) in the public navbar and every dashboard top bar saves the choice in `localStorage` (`solarcare_theme`, always wrapped in try/catch). An inline script in `client/index.html` applies the theme before React renders (no flash).
+
+**Dark theme (original, keep as is)**
 - Background: deep navy / dark teal (around `#0B1A2B` to `#0F2A3A`)
 - Accent 1: sunset orange / solar yellow (around `#F59E0B` to `#FBBF24`)
 - Accent 2: green gradient (around `#22C55E` → `#10B981`), used for the "Care" wordmark and primary buttons
 - Text: white and soft grey; thin teal-green underline accents
-- Headings: clean geometric sans; small labels in wide letter-spaced uppercase (like "INTELLIGENT SOLAR SOLUTIONS")
+
+**Light theme**
+- Backgrounds: white / soft warm cream (`#FFFBF5` page, `#FFFFFF` cards, `#F6EFE4` sand for sidebars and inputs)
+- Text: navy (`#0B1A2B` headings, `#1F3445` body, slate greys for muted text)
+- Same solar-orange and green gradient buttons and the same logo mark; accent *text* uses deeper shades for contrast (orange `#B45309`, green `#047857`)
+
+**Both themes**
+- Headings: clean geometric sans (Poppins); body Inter; small labels in wide letter-spaced uppercase (like "INTELLIGENT SOLAR SOLUTIONS")
 - Logo: "SolarCare" with a sun + leaf mark; tagline "Intelligent Solar Solutions for a Sustainable Tomorrow"
-- Fully responsive, polished, consistent; dashboards may use a slightly lighter dark surface for cards.
+- Fully responsive, polished, consistent; dashboards may use a slightly lighter surface for cards.
+
+**How to build pages for both themes** (`client/src/index.css`): the light theme only overrides CSS variables, so use the palette as *roles*, never raw hex or Tailwind default colours:
+- `bg-navy-900/800/950` = page / card / inset surfaces; `text-white` = strongest text (navy in light); `text-mist-100/300/400/500` = body → faint text; `border-white/8`, `bg-white/5` = lines and hover tints (navy-tinted in light).
+- Accent text: `text-solar-fg`, `text-solar-fg-soft`, `text-leaf-fg`, `text-leaf-fg-soft`, `text-sky-fg`, `text-danger-fg`, `text-danger-fg-strong`. Text on orange/green fills: `text-ink` (always dark).
+- Accent fills and gradients stay `from-leaf-500 to-leaf-600`, `from-solar-400 to-solar-500`, `bg-leaf-500/10`, etc.
+- Shared pieces: `btn-primary`, `btn-solar`, `btn-ghost`, `card`, `input`, `label-caps`, `accent-underline`, `text-gradient-care/solar`, `<Alert>`, `<Badge>`, `components/ui.jsx`. Use the `light:` / `dark:` variants only for rare one-off tweaks.
 
 ## 10. Environment variables (names only)
 server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
@@ -144,7 +160,12 @@ client/.env: `VITE_API_URL`
 - **Versions:** Express 5 (async errors reach the error handler without wrappers), Mongoose 9, Zod 4, React 19, React Router 8 (import from `react-router`), Vite 8, Tailwind 4 (theme in `client/src/index.css` via `@theme`; shared classes like `btn-primary`, `card`, `label-caps` are `@utility` blocks).
 - **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`utils/phone.js`).
 - **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; schemas live in `src/validators/`.
-- **Role areas:** `/api/customer`, `/api/technician`, `/api/admin` routers in `routes/area.routes.js` are already behind `protect` + `requireRole`; mount new module routes there. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`), with the sidebar defined in `client/src/config/navigation.js`.
+- **Role areas:** `/api/customer` (`routes/customer.routes.js`), `/api/technician` and `/api/admin` (`routes/area.routes.js`) are behind `protect` + `requireRole`; add new module routes to those routers. Public endpoints (`/api/packages`, `/api/settings/public`, `/api/estimator/*`) live in `routes/public.routes.js`. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`); the sidebar is `client/src/config/navigation.js` and built pages are registered in `BUILT_PAGES` / `EXTRA_ROUTES` in `client/src/App.jsx` (anything else shows a placeholder).
+- **Settings:** read with `getSettings([...keys])` from `services/settings.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`.
+- **Estimator:** `services/estimator.js` is the single source of the formula, appliance list and assumptions text; the client only displays its result. Saved quotes are always recomputed on the server.
+- **Orders & payment:** order IDs `SC-YYYY-NNNN`; advance % is copied from settings onto each order. Payment proof = transaction reference + image (JPG/PNG/WebP ≤ 5 MB) uploaded via multer memory storage to Cloudinary folder `solarcare/payment-proofs`; a reference cannot be reused on another order.
+- **Emails:** only `services/notify.js` sends (Brevo HTTP API), using `services/emailTemplates.js` (table-based, inline styles, PNG logo uploaded once to Cloudinary as `solarcare/brand/logo-mark`). Sending never throws and is fire-and-forget from controllers; every attempt is logged in `Notification`. Addresses ending in `.test` are skipped. Admin alerts go to the `adminNotificationEmail` setting.
+- **Guest → customer handoff:** a guest's estimate is kept in `sessionStorage` (`lib/pendingQuote.js`) and saved by `/customer/quote` after login/register; login/register keep `location.state.from` so users return where they were.
 - **Readable IDs:** `nextReadableId('SC')` / `('TK')` in `models/Counter.js` gives `SC-2026-0001` style IDs.
 - **Seed:** `npm run seed` never deletes data; it upserts demo accounts (resetting their passwords) and only inserts missing packages, inventory and settings. Demo emails use the `solarcare.test` domain, so emails to them cannot be delivered.
 

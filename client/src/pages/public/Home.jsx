@@ -1,29 +1,31 @@
 import { Link } from 'react-router';
-import {
-  ArrowRight, Calculator, ClipboardList, CreditCard, Wrench, ShieldCheck, MessageCircle,
-  CalendarClock, BarChart3, Bell,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
+import PackageCard from '../../components/PackageCard.jsx';
+import FaqList from '../../components/FaqList.jsx';
+import ContactCards from '../../components/ContactCards.jsx';
+import { LoadingState, ErrorState } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/useApiData.js';
+import { HOW_IT_WORKS, faqItems } from '../../config/content.js';
 
-const STEPS = [
-  { icon: Calculator, title: 'Assess', text: 'Tell us your monthly units and appliances. Get a recommended system size instantly.' },
-  { icon: ClipboardList, title: 'Order', text: 'Save your quote and place an order with your address and preferred date.' },
-  { icon: CreditCard, title: 'Pay advance', text: 'Submit your transaction reference and screenshot. We verify it quickly.' },
-  { icon: Wrench, title: 'Install', text: 'A qualified technician is scheduled. Follow every step on your timeline.' },
-  { icon: ShieldCheck, title: 'Care', text: 'Warranty, receipts, service visits and AI support, all in one place.' },
-];
-
-const FEATURES = [
-  { icon: MessageCircle, title: 'AI support on web & WhatsApp', text: 'Ask about your system, warranty or a fault. Safety issues go straight to a technician.' },
-  { icon: CalendarClock, title: 'Smart technician scheduling', text: 'The right technician for your area and job, at the earliest available slot.' },
-  { icon: Bell, title: 'Instant updates', text: 'Email and WhatsApp notifications at every step, plus reminders before each visit.' },
-  { icon: BarChart3, title: 'Transparent tracking', text: 'Pending → Payment Verified → Scheduled → In Progress → Completed.' },
-];
+function SectionHeading({ label, title, text }) {
+  return (
+    <div className="max-w-2xl">
+      <p className="label-caps">{label}</p>
+      <h2 className="accent-underline mt-3 text-3xl font-semibold">{title}</h2>
+      {text && <p className="mt-5 text-mist-300">{text}</p>}
+    </div>
+  );
+}
 
 export default function Home() {
+  const packages = useApiData('/packages');
+  const settings = useApiData('/settings/public');
+  const advance = settings.data?.settings?.advancePaymentPercent ?? 30;
+
   return (
     <>
-      {/* Hero */}
+      {/* Hero, styled after the proposal cover */}
       <section className="relative overflow-hidden">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:py-28">
           <div>
@@ -33,8 +35,8 @@ export default function Home() {
               <span className="block text-gradient-solar">cared for end to end.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg text-mist-300">
-              From the first estimate to installation and years of service — SolarCare automates every step so you
-              always know what&apos;s happening with your solar system.
+              From the first estimate to installation and years of service — SolarCare automates every step so you always
+              know what&apos;s happening with your solar system.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/estimate" className="btn-primary px-6 py-3 text-base">
@@ -60,56 +62,73 @@ export default function Home() {
       </section>
 
       {/* How it works */}
-      <section className="border-y border-white/5 bg-navy-950/40">
+      <section id="how-it-works" className="border-y border-white/5 bg-navy-950/40">
         <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
-          <p className="label-caps">How it works</p>
-          <h2 className="accent-underline mt-3 text-3xl font-semibold">Five steps to solar</h2>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {STEPS.map(({ icon: Icon, title, text }, i) => (
-              <div key={title} className="card p-5">
+          <SectionHeading label="How it works" title="Five steps, one connected service" />
+          <ol className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+            {HOW_IT_WORKS.map(({ icon: Icon, title, text }, i) => (
+              <li key={title} className="card p-5">
                 <div className="flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-solar-500/10 text-solar-400">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-solar-500/10 text-solar-fg">
                     <Icon className="h-5 w-5" />
                   </div>
                   <span className="font-display text-2xl font-bold text-white/10">0{i + 1}</span>
                 </div>
                 <h3 className="mt-4 font-semibold">{title}</h3>
                 <p className="mt-2 text-sm text-mist-400">{text}</p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
-      {/* Features */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <p className="label-caps">Why SolarCare</p>
-        <h2 className="accent-underline mt-3 text-3xl font-semibold">Service that keeps working after installation</h2>
-        <div className="mt-12 grid gap-5 md:grid-cols-2">
-          {FEATURES.map(({ icon: Icon, title, text }) => (
-            <div key={title} className="card flex gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-leaf-500/10 text-leaf-500">
-                <Icon className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 className="font-semibold">{title}</h3>
-                <p className="mt-1.5 text-sm text-mist-400">{text}</p>
-              </div>
+      {/* Packages preview */}
+      <section id="packages" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <SectionHeading label="Packages" title="Solar systems for every home and business" text="Standard packages from 3 to 15 kW. Not sure which one fits? The estimator recommends one for you." />
+          <Link to="/packages" className="btn-ghost shrink-0">
+            Compare all packages <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+        <div className="mt-12">
+          {packages.loading && <LoadingState label="Loading packages…" />}
+          {packages.error && <ErrorState error={packages.error} onRetry={packages.reload} />}
+          {packages.data && (
+            <div className="grid gap-5 md:grid-cols-3">
+              {packages.data.packages.slice(0, 3).map((p) => (
+                <PackageCard key={p._id} pkg={p} compact highlight={p.capacityKw === 5} />
+              ))}
             </div>
-          ))}
+          )}
         </div>
       </section>
 
-      {/* Call to action */}
-      <section className="mx-auto max-w-7xl px-4 pb-24 sm:px-6">
+      {/* Estimate call to action */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="card flex flex-col items-start justify-between gap-6 bg-linear-to-r from-navy-700/80 to-navy-800/80 p-10 md:flex-row md:items-center">
           <div>
             <h2 className="text-2xl font-semibold">How big a system do you need?</h2>
-            <p className="mt-2 text-mist-300">Answer a few questions and get a recommended size and approximate price.</p>
+            <p className="mt-2 text-mist-300">Answer a few questions and get a recommended size and approximate price in under a minute.</p>
           </div>
           <Link to="/estimate" className="btn-solar px-6 py-3 text-base">
             Start the estimate <ArrowRight className="h-4 w-4" />
           </Link>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="mx-auto grid max-w-7xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.4fr]">
+        <SectionHeading label="FAQ" title="Questions customers ask us" text="Can't find your answer? Ask the SolarCare assistant in the corner of the page." />
+        <FaqList items={faqItems(advance)} />
+      </section>
+
+      {/* Contact */}
+      <section id="contact" className="border-t border-white/5 bg-navy-950/40">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+          <SectionHeading label="Contact" title="Talk to the SolarCare team" />
+          <div className="mt-10">
+            <ContactCards whatsapp={settings.data?.settings?.supportWhatsapp} />
+          </div>
         </div>
       </section>
     </>

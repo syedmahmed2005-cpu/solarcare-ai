@@ -13,7 +13,7 @@ export default function FormField({ label, name, error, hint, ...inputProps }) {
         {...inputProps}
       />
       {error ? (
-        <p id={`${id}-error`} className="mt-1.5 text-xs text-red-300">{error}</p>
+        <p id={`${id}-error`} className="mt-1.5 text-xs text-danger-fg">{error}</p>
       ) : (
         hint && <p className="mt-1.5 text-xs text-mist-500">{hint}</p>
       )}

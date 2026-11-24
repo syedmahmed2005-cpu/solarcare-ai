@@ -16,7 +16,7 @@ export default function Placeholder({ item, isHome = false }) {
       )}
       <div className="card">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-leaf-500/10 text-leaf-500">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-leaf-500/10 text-leaf-fg">
             <Icon className="h-6 w-6" />
           </div>
           <div>
@@ -24,7 +24,7 @@ export default function Placeholder({ item, isHome = false }) {
             <p className="mt-4 max-w-2xl text-mist-300">{item.summary}</p>
           </div>
         </div>
-        <div className="mt-6 flex items-center gap-2 rounded-xl border border-dashed border-solar-500/30 bg-solar-500/5 px-4 py-3 text-sm text-solar-300">
+        <div className="mt-6 flex items-center gap-2 rounded-xl border border-dashed border-solar-500/30 bg-solar-500/5 px-4 py-3 text-sm text-solar-fg-soft">
           <Construction className="h-4 w-4" />
           This page is under construction — planned for day {item.day} of the build.
         </div>

@@ -30,6 +30,10 @@ export function errorHandler(err, req, res, next) {
   } else if (err?.name === 'JsonWebTokenError' || err?.name === 'TokenExpiredError') {
     status = 401;
     message = 'Your session has expired. Please log in again.';
+  } else if (err?.name === 'MulterError') {
+    status = 400;
+    message = err.code === 'LIMIT_FILE_SIZE' ? 'The file is too large. The maximum size is 5 MB.' : `Upload error: ${err.message}`;
+    details = [{ field: err.field || 'file', message }];
   } else if (err?.type === 'entity.parse.failed') {
     status = 400;
     message = 'Request body is not valid JSON';
