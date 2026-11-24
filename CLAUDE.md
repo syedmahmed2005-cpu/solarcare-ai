@@ -131,7 +131,7 @@ Setting (key/value).
 - Fully responsive, polished, consistent; dashboards may use a slightly lighter dark surface for cards.
 
 ## 10. Environment variables (names only)
-server/.env: `PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
+server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
 client/.env: `VITE_API_URL`
 
 ## 10a. Setup notes (verified)
@@ -139,6 +139,14 @@ client/.env: `VITE_API_URL`
 - **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `src/config/db.js` must call `applyDnsFallback()` from `src/config/dns.js` before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
 - **Gemini models:** `gemini-3.6-flash` (chat, sentiment) and `gemini-embedding-001` (RAG, 3072-dimension vectors; the Atlas Vector Search index must use `numDimensions: 3072`).
 - **Brevo:** the sender is a Gmail address, so test emails may land in spam. Check the spam folder during testing.
+
+## 10b. Conventions in the code (Day 1)
+- **Versions:** Express 5 (async errors reach the error handler without wrappers), Mongoose 9, Zod 4, React 19, React Router 8 (import from `react-router`), Vite 8, Tailwind 4 (theme in `client/src/index.css` via `@theme`; shared classes like `btn-primary`, `card`, `label-caps` are `@utility` blocks).
+- **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`utils/phone.js`).
+- **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; schemas live in `src/validators/`.
+- **Role areas:** `/api/customer`, `/api/technician`, `/api/admin` routers in `routes/area.routes.js` are already behind `protect` + `requireRole`; mount new module routes there. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`), with the sidebar defined in `client/src/config/navigation.js`.
+- **Readable IDs:** `nextReadableId('SC')` / `('TK')` in `models/Counter.js` gives `SC-2026-0001` style IDs.
+- **Seed:** `npm run seed` never deletes data; it upserts demo accounts (resetting their passwords) and only inserts missing packages, inventory and settings. Demo emails use the `solarcare.test` domain, so emails to them cannot be delivered.
 
 ## 11. Build order (about 3 days)
 - **Day 1:** project scaffolding, env loading + connection checks for every service (MongoDB, Cloudinary, Brevo test email, Gemini test call), models, auth + roles, public site + estimator, packages, order + payment upload, customer dashboard, email notifications.

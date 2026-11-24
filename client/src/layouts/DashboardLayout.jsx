@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Menu, X, LogOut, Globe } from 'lucide-react';
+import Logo, { LogoMark } from '../components/Logo.jsx';
+import ChatWidget from '../components/ChatWidget.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { AREAS } from '../config/navigation.js';
+
+const ROLE_BADGE = {
+  customer: 'bg-leaf-500/15 text-leaf-400',
+  technician: 'bg-solar-500/15 text-solar-400',
+  admin: 'bg-sky-500/15 text-sky-300',
+};
+
+// Shared shell for the customer, technician and admin interfaces.
+export default function DashboardLayout({ area }) {
+  const { user, logout } = useAuth();
+  const { title, base, nav } = AREAS[area];
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const [lastPath, setLastPath] = useState(pathname);
+
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    setOpen(false);
+  }
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <div className="flex h-18 items-center px-5">
+        <Logo to={base} size="sm" />
+      </div>
+      <p className="label-caps px-6 pb-3 pt-2 text-[0.65rem] text-mist-500">{title}</p>
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6">
+        {nav.map(({ path, label, icon: Icon }) => (
+          <NavLink
+            key={path}
+            to={path ? `${base}/${path}` : base}
+            end={!path}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                isActive
+                  ? 'bg-linear-to-r from-leaf-500/20 to-leaf-600/5 text-white ring-1 ring-leaf-500/30'
+                  : 'text-mist-400 hover:bg-white/5 hover:text-white'
+              }`
+            }
+          >
+            <Icon className="h-4.5 w-4.5 shrink-0" />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="border-t border-white/5 p-3">
+        <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-mist-400 hover:bg-white/5 hover:text-white">
+          <Globe className="h-4.5 w-4.5" /> Public website
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen lg:pl-64">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-white/5 bg-navy-950/90 lg:block">{sidebar}</aside>
+
+      {/* Mobile sidebar */}
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} aria-label="Close menu" />
+          <aside className="relative h-full w-72 border-r border-white/5 bg-navy-950">{sidebar}</aside>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-30 flex h-18 items-center justify-between border-b border-white/5 bg-navy-900/80 px-4 backdrop-blur-lg sm:px-6">
+        <div className="flex items-center gap-3">
+          <button className="rounded-lg p-2 text-mist-300 hover:bg-white/10 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+          <Link to={base} className="lg:hidden" aria-label="Dashboard home">
+            <LogoMark className="h-8 w-8" />
+          </Link>
+          <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <p className="text-sm font-semibold text-white">{user?.name}</p>
+            <span className={`inline-block rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider ${ROLE_BADGE[user?.role]}`}>
+              {user?.role}
+            </span>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-navy-950">
+            {user?.name?.[0]?.toUpperCase()}
+          </div>
+          <button onClick={logout} className="btn-ghost px-3" aria-label="Log out" title="Log out">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <Outlet />
+      </main>
+
+      {area === 'customer' && <ChatWidget />}
+    </div>
+  );
+}

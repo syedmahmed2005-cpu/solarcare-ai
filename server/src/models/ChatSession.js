@@ -1,0 +1,27 @@
+import mongoose from 'mongoose';
+
+const messageSchema = new mongoose.Schema(
+  {
+    role: { type: String, enum: ['user', 'bot', 'agent', 'system'], required: true },
+    text: { type: String, required: true },
+    sources: [String], // knowledge-base titles used for the answer
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
+const chatSessionSchema = new mongoose.Schema(
+  {
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // optional for anonymous visitors
+    channel: { type: String, enum: ['web', 'whatsapp'], required: true },
+    phone: { type: String, index: true }, // WhatsApp identity
+    messages: [messageSchema],
+    escalated: { type: Boolean, default: false },
+    escalationReason: String,
+    ticket: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket' },
+    lastMessageAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true },
+);
+
+export default mongoose.model('ChatSession', chatSessionSchema);

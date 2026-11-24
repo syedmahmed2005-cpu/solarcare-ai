@@ -1,0 +1,47 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+export const ROLES = ['customer', 'technician', 'admin'];
+
+const addressSchema = new mongoose.Schema(
+  {
+    line1: { type: String, trim: true },
+    area: { type: String, trim: true },
+    city: { type: String, trim: true, default: 'Lahore' },
+  },
+  { _id: false },
+);
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, trim: true },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: ROLES, default: 'customer', index: true },
+    address: addressSchema,
+    avatarUrl: String,
+    isActive: { type: Boolean, default: true },
+    lastLoginAt: Date,
+  },
+  { timestamps: true },
+);
+
+userSchema.methods.setPassword = async function setPassword(plain) {
+  this.passwordHash = await bcrypt.hash(plain, 10);
+};
+
+userSchema.methods.comparePassword = function comparePassword(plain) {
+  return bcrypt.compare(plain, this.passwordHash);
+};
+
+// Never send the password hash to the client.
+userSchema.set('toJSON', {
+  transform(doc, ret) {
+    delete ret.passwordHash;
+    delete ret.__v;
+    return ret;
+  },
+});
+
+export default mongoose.model('User', userSchema);

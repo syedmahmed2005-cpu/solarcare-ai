@@ -1,0 +1,49 @@
+// 404 handler and central error handler. Every error response has the shape
+// { success: false, message, details? } so the client can show a clear message.
+import mongoose from 'mongoose';
+import { ApiError } from '../utils/ApiError.js';
+import { config } from '../config/env.js';
+
+export function notFound(req, res, next) {
+  next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
+}
+
+// Express recognises error handlers by their four arguments, so `next` must stay.
+// eslint-disable-next-line no-unused-vars
+export function errorHandler(err, req, res, next) {
+  let status = err.status || err.statusCode || 500;
+  let message = err.message || 'Something went wrong';
+  let details = err.details;
+
+  if (err instanceof mongoose.Error.ValidationError) {
+    status = 400;
+    message = 'Some fields are invalid';
+    details = Object.values(err.errors).map((e) => ({ field: e.path, message: e.message }));
+  } else if (err instanceof mongoose.Error.CastError) {
+    status = 400;
+    message = `Invalid value for ${err.path}`;
+  } else if (err?.code === 11000) {
+    status = 409;
+    const field = Object.keys(err.keyValue || err.keyPattern || {})[0] || 'field';
+    message = `This ${field} is already in use`;
+    details = [{ field, message }];
+  } else if (err?.name === 'JsonWebTokenError' || err?.name === 'TokenExpiredError') {
+    status = 401;
+    message = 'Your session has expired. Please log in again.';
+  } else if (err?.type === 'entity.parse.failed') {
+    status = 400;
+    message = 'Request body is not valid JSON';
+  }
+
+  if (status >= 500) {
+    console.error('[error]', err);
+    if (config.isProd) message = 'Something went wrong on our side. Please try again.';
+  }
+
+  res.status(status).json({
+    success: false,
+    message,
+    ...(details ? { details } : {}),
+    ...(!config.isProd && status >= 500 ? { stack: err.stack } : {}),
+  });
+}

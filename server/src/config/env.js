@@ -1,0 +1,53 @@
+// Loads server/.env once and exposes a typed config object.
+// Every other module reads settings from here, never from process.env directly.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+
+const env = process.env;
+
+// Variables the API cannot start without.
+const REQUIRED = ['MONGODB_URI', 'JWT_SECRET', 'CLIENT_URL'];
+const missing = REQUIRED.filter((k) => !env[k] || !env[k].trim());
+if (missing.length) {
+  console.error(`Missing required variables in server/.env: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+export const config = {
+  nodeEnv: env.NODE_ENV || 'development',
+  isProd: env.NODE_ENV === 'production',
+  port: Number(env.PORT) || 5000,
+  mongoUri: env.MONGODB_URI,
+  jwtSecret: env.JWT_SECRET,
+  jwtExpiresIn: '7d',
+  // CLIENT_URL may hold several origins separated by commas (e.g. local + Vercel).
+  clientUrls: env.CLIENT_URL.split(',').map((u) => u.trim().replace(/\/$/, '')).filter(Boolean),
+  cloudinary: {
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    apiSecret: env.CLOUDINARY_API_SECRET,
+  },
+  brevo: {
+    apiKey: env.BREVO_API_KEY,
+    senderEmail: env.BREVO_SENDER_EMAIL,
+    senderName: env.BREVO_SENDER_NAME || 'SolarCare',
+  },
+  gemini: {
+    apiKey: env.GEMINI_API_KEY,
+    chatModel: 'gemini-3.6-flash',
+    embeddingModel: 'gemini-embedding-001',
+  },
+  waha: {
+    url: env.WAHA_URL,
+    apiKey: env.WAHA_API_KEY,
+    session: env.WAHA_SESSION || 'default',
+  },
+  n8nWebhookBase: env.N8N_WEBHOOK_BASE,
+  internalApiKey: env.INTERNAL_API_KEY,
+  supportWhatsapp: env.SUPPORT_WHATSAPP,
+  adminWhatsapp: env.ADMIN_WHATSAPP,
+};

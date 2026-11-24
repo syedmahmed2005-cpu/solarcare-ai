@@ -1,0 +1,17 @@
+// Importing this file registers every Mongoose model.
+export { default as Counter } from './Counter.js';
+export { default as User } from './User.js';
+export { default as TechnicianProfile } from './TechnicianProfile.js';
+export { default as Package } from './Package.js';
+export { default as Quote } from './Quote.js';
+export { default as Order } from './Order.js';
+export { default as InventoryItem } from './InventoryItem.js';
+export { default as Warranty } from './Warranty.js';
+export { default as Ticket } from './Ticket.js';
+export { default as Appointment } from './Appointment.js';
+export { default as Review } from './Review.js';
+export { default as ChatSession } from './ChatSession.js';
+export { default as KnowledgeDoc } from './KnowledgeDoc.js';
+export { default as KnowledgeChunk } from './KnowledgeChunk.js';
+export { default as Notification } from './Notification.js';
+export { default as Setting } from './Setting.js';

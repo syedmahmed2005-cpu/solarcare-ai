@@ -1,0 +1,35 @@
+import mongoose from 'mongoose';
+
+const packageSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, unique: true, trim: true },
+    systemType: { type: String, enum: ['on-grid', 'hybrid', 'off-grid'], default: 'hybrid' },
+    capacityKw: { type: Number, required: true, min: 0.5 },
+    panels: {
+      model: String,
+      wattage: Number,
+      count: Number,
+    },
+    inverter: {
+      model: String,
+      capacityKw: Number,
+    },
+    battery: {
+      model: String,
+      capacityKwh: Number,
+    },
+    price: { type: Number, required: true, min: 0 }, // PKR
+    estimatedMonthlyUnits: Number,
+    warrantyYears: {
+      panels: { type: Number, default: 10 },
+      inverter: { type: Number, default: 5 },
+      installation: { type: Number, default: 1 },
+    },
+    specs: [String],
+    description: String,
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+export default mongoose.model('Package', packageSchema);

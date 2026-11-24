@@ -1,0 +1,63 @@
+import mongoose from 'mongoose';
+import { nextReadableId } from './Counter.js';
+
+// Tracking timeline: Pending -> Payment Verified -> Scheduled -> In Progress -> Completed
+export const ORDER_STATUSES = ['pending', 'payment_verified', 'scheduled', 'in_progress', 'completed', 'cancelled'];
+export const PAYMENT_STATUSES = ['not_submitted', 'submitted', 'verified', 'rejected'];
+
+const orderSchema = new mongoose.Schema(
+  {
+    orderId: { type: String, unique: true }, // SC-2026-0001
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package', required: true },
+    quote: { type: mongoose.Schema.Types.ObjectId, ref: 'Quote' },
+    address: {
+      line1: { type: String, required: true },
+      area: String,
+      city: { type: String, default: 'Lahore' },
+      mapUrl: String,
+    },
+    preferredDate: Date,
+    totalAmount: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ORDER_STATUSES, default: 'pending', index: true },
+    statusHistory: [
+      {
+        status: { type: String, enum: ORDER_STATUSES },
+        note: String,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now },
+      },
+    ],
+    advancePercent: { type: Number, default: 30, min: 0, max: 100 },
+    advanceAmount: Number,
+    payment: {
+      reference: String,
+      proofUrl: String,
+      status: { type: String, enum: PAYMENT_STATUSES, default: 'not_submitted' },
+      submittedAt: Date,
+      verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      verifiedAt: Date,
+      rejectReason: String,
+    },
+    installation: {
+      technician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+      scheduledAt: Date,
+      completedAt: Date,
+      photos: [String],
+      notes: String,
+    },
+  },
+  { timestamps: true },
+);
+
+// Assign the readable order ID and initial history entry on creation.
+orderSchema.pre('validate', async function assignOrderId() {
+  if (this.isNew && !this.orderId) this.orderId = await nextReadableId('SC');
+  if (this.isNew && !this.statusHistory?.length) this.statusHistory = [{ status: this.status, note: 'Order placed' }];
+  if (this.advanceAmount == null && this.totalAmount != null) {
+    this.advanceAmount = Math.round((this.totalAmount * this.advancePercent) / 100);
+  }
+});
+
+export default mongoose.model('Order', orderSchema);

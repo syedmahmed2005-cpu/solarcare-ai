@@ -1,0 +1,67 @@
+// Sidebar items for the three logged-in interfaces. Each item also describes what the
+// page will do, so placeholder pages can show it until the module is built.
+import {
+  LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
+  LifeBuoy, MessageCircle, Star, User, CalendarDays, CalendarClock, Briefcase, Users,
+  FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
+} from 'lucide-react';
+
+export const PUBLIC_LINKS = [
+  { to: '/', label: 'Home' },
+  { to: '/packages', label: 'Packages' },
+  { to: '/estimate', label: 'Get Estimate' },
+  { to: '/about', label: 'About' },
+  { to: '/faq', label: 'FAQ' },
+  { to: '/contact', label: 'Contact' },
+];
+
+export const AREAS = {
+  customer: {
+    title: 'Customer Portal',
+    base: '/customer',
+    nav: [
+      { path: '', label: 'Overview', icon: LayoutDashboard, summary: 'Your orders, payment status and next steps at a glance.', day: 1 },
+      { path: 'quote', label: 'Quote & Order', icon: Calculator, summary: 'Save a quote from the requirement form and place an order with your installation address and preferred date.', day: 1 },
+      { path: 'orders', label: 'My Orders', icon: ClipboardList, summary: 'Track every order: Pending → Payment Verified → Scheduled → In Progress → Completed.', day: 1 },
+      { path: 'payments', label: 'Payments', icon: CreditCard, summary: 'Submit the advance payment transaction reference and upload the screenshot.', day: 1 },
+      { path: 'warranty', label: 'Warranty', icon: ShieldCheck, summary: 'Warranty cards for your panels, inverter, battery and installation.', day: 2 },
+      { path: 'receipts', label: 'Receipts', icon: Receipt, summary: 'Digital receipts for payments and completed installations.', day: 2 },
+      { path: 'service-history', label: 'Service History', icon: History, summary: 'Every installation and service visit on your system.', day: 2 },
+      { path: 'tickets', label: 'Support Tickets', icon: LifeBuoy, summary: 'Report a problem and follow its status until it is resolved.', day: 2 },
+      { path: 'assistant', label: 'AI Assistant', icon: MessageCircle, summary: 'Chat with the SolarCare assistant, which knows your orders and warranty.', day: 3 },
+      { path: 'reviews', label: 'Reviews', icon: Star, summary: 'Rate your installation or service visit with 1–5 stars and a written review.', day: 3 },
+      { path: 'profile', label: 'Profile', icon: User, summary: 'Your name, phone number, address and password.', day: 1 },
+    ],
+  },
+  technician: {
+    title: 'Technician Portal',
+    base: '/technician',
+    nav: [
+      { path: '', label: "Today's Jobs", icon: Sun, summary: "Today's installations and service visits, in order.", day: 2 },
+      { path: 'schedule', label: 'Schedule', icon: CalendarDays, summary: 'Upcoming jobs for the coming days and weeks.', day: 2 },
+      { path: 'jobs', label: 'All Jobs', icon: Briefcase, summary: 'Job details with customer, address, map link, complaint summary and equipment. Update status, upload photos and mark complete.', day: 2 },
+      { path: 'availability', label: 'Availability', icon: CalendarClock, summary: 'Set working days, hours and leave days.', day: 2 },
+      { path: 'ratings', label: 'My Ratings', icon: Star, summary: 'Your customer ratings and feedback.', day: 3 },
+      { path: 'profile', label: 'Profile', icon: User, summary: 'Your contact details, skills and service areas.', day: 2 },
+    ],
+  },
+  admin: {
+    title: 'Admin Panel',
+    base: '/admin',
+    nav: [
+      { path: '', label: 'Dashboard', icon: LayoutDashboard, summary: 'Sales and revenue trends, daily orders, complaint resolution, technician workload and satisfaction.', day: 3 },
+      { path: 'customers', label: 'Customers', icon: Users, summary: 'All customers with their orders, systems and tickets.', day: 2 },
+      { path: 'quotations', label: 'Quotations', icon: FileText, summary: 'Quotes created from the requirement form.', day: 2 },
+      { path: 'orders', label: 'Orders', icon: ClipboardList, summary: 'Every order and its current status.', day: 2 },
+      { path: 'payments', label: 'Payment Verification', icon: CreditCard, summary: 'Approve or reject advance payments with a reason.', day: 2 },
+      { path: 'scheduling', label: 'Scheduling', icon: CalendarClock, summary: 'Suggested technician and earliest slot based on availability, area, skills and workload.', day: 2 },
+      { path: 'inventory', label: 'Inventory', icon: Boxes, summary: 'Stock levels with low-stock alerts.', day: 2 },
+      { path: 'technicians', label: 'Technicians', icon: UserCog, summary: 'Create and manage technician accounts, skills and service areas.', day: 2 },
+      { path: 'tickets', label: 'Tickets', icon: Wrench, summary: 'Complaints, escalations, overdue alerts and duplicate merging.', day: 2 },
+      { path: 'warranties', label: 'Warranties', icon: ShieldCheck, summary: 'Active and expiring warranties.', day: 2 },
+      { path: 'reviews', label: 'Reviews', icon: Star, summary: 'Customer reviews with an AI sentiment summary per technician.', day: 3 },
+      { path: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen, summary: 'Upload manuals, FAQs and policies for the AI assistant.', day: 3 },
+      { path: 'settings', label: 'Settings', icon: Settings, summary: 'Advance-payment %, package prices and WhatsApp numbers.', day: 2 },
+    ],
+  },
+};

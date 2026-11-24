@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* SolarCare theme (CLAUDE.md section 9): deep navy / dark teal background,
+   solar orange-yellow accent, green gradient for "Care" and primary buttons. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy-950: #07131f;
+  --color-navy-900: #0b1a2b;
+  --color-navy-850: #0d2232;
+  --color-navy-800: #0f2a3a;
+  --color-navy-700: #143749;
+  --color-navy-600: #1c475c;
+
+  --color-solar-300: #fcd34d;
+  --color-solar-400: #fbbf24;
+  --color-solar-500: #f59e0b;
+  --color-solar-600: #d97706;
+
+  --color-leaf-400: #4ade80;
+  --color-leaf-500: #22c55e;
+  --color-leaf-600: #10b981;
+
+  --color-mist-100: #e7eef3;
+  --color-mist-300: #b4c4cf;
+  --color-mist-400: #8fa4b3;
+  --color-mist-500: #6b8192;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply min-h-screen bg-navy-900 font-sans text-mist-100 antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 85% -10%, rgb(245 158 11 / 0.1), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgb(16 185 129 / 0.08), transparent 60%),
+      linear-gradient(180deg, var(--color-navy-900), var(--color-navy-800));
+    background-attachment: fixed;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display text-white;
+  }
+  ::selection {
+    @apply bg-leaf-500/30 text-white;
+  }
+}
+
+/* Reusable theme classes. Declared as @utility so they can be combined with
+   variants and overridden by normal utilities (e.g. "btn-primary px-6"). */
+
+/* Small letter-spaced uppercase labels, e.g. "INTELLIGENT SOLAR SOLUTIONS" */
+@utility label-caps {
+  @apply text-xs font-semibold uppercase tracking-[0.3em] text-solar-400;
+}
+/* Thin teal-green underline accent under headings */
+@utility accent-underline {
+  @apply relative pb-3 after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-14 after:rounded-full after:bg-linear-to-r after:from-leaf-500 after:to-leaf-600;
+}
+@utility text-gradient-care {
+  @apply bg-linear-to-r from-leaf-500 to-leaf-600 bg-clip-text text-transparent;
+}
+@utility text-gradient-solar {
+  @apply bg-linear-to-r from-solar-400 to-solar-500 bg-clip-text text-transparent;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-linear-to-r from-leaf-500 to-leaf-600 text-navy-950 shadow-lg shadow-leaf-600/20 hover:brightness-110 focus-visible:outline-leaf-500;
+}
+@utility btn-solar {
+  @apply btn bg-linear-to-r from-solar-400 to-solar-500 text-navy-950 shadow-lg shadow-solar-500/20 hover:brightness-110 focus-visible:outline-solar-400;
+}
+@utility btn-ghost {
+  @apply btn border border-white/15 text-mist-100 hover:border-leaf-500/60 hover:bg-white/5 focus-visible:outline-leaf-500;
+}
+
+@utility card {
+  @apply rounded-2xl border border-white/8 bg-navy-800/70 p-6 shadow-xl shadow-black/20 backdrop-blur;
+}
+
+@utility field-label {
+  @apply mb-1.5 block text-sm font-medium text-mist-300;
+}
+@utility input {
+  @apply w-full rounded-xl border border-white/10 bg-navy-950/60 px-4 py-2.5 text-sm text-white placeholder:text-mist-500 transition outline-none focus:border-leaf-500 focus:ring-2 focus:ring-leaf-500/25;
+}
+@utility input-error {
+  @apply border-red-400/70 focus:border-red-400 focus:ring-red-400/25;
+}
