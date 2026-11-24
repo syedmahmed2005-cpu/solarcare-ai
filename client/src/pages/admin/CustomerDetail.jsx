@@ -1,11 +1,14 @@
+// Admin interface customer detail (/admin/customers/:id): contact details, orders,
+// every payment event and saved quotes.
 import { Link, useParams } from 'react-router';
 import { Mail, Phone, MapPin } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatDateTime, formatPKR, formatPhone } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, BackLink, OrderStatusBadge, PaymentStatusBadge, Badge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
 const ACTION_TONE = { submitted: 'sky', verified: 'green', rejected: 'red' };
 
+// Loads one customer and shows contact, orders, payments and quotes.
 export default function AdminCustomerDetail() {
   const { id } = useParams();
   const { data, error, loading, reload } = useApiData(`/admin/customers/${id}`);

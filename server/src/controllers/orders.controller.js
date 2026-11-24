@@ -1,0 +1,302 @@
+// Orders module controller. Customer interface: place orders, view them, submit the advance
+// payment proof. Admin interface: list/view orders, approve or reject payments, and schedule
+// installations with the scheduling engine (services/scheduling.js).
+import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
+import Quote from '../models/Quote.js';
+import Package from '../models/Package.js';
+import Setting from '../models/Setting.js';
+import User from '../models/User.js';
+import TechnicianProfile from '../models/TechnicianProfile.js';
+import Appointment from '../models/Appointment.js';
+import InventoryItem from '../models/InventoryItem.js';
+import { ApiError } from '../utils/ApiError.js';
+import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
+import { uploadBuffer } from '../config/cloudinary.js';
+import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
+import {
+  notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
+  notifyInstallationScheduled, notifyTechnicianAssigned,
+} from '../services/notify.js';
+
+const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
+const CUSTOMER_FIELDS = 'name email phone address';
+
+// Checks the "SC-2026-0001" format of an order ID from the URL.
+function readOrderId(param) {
+  const orderId = String(param || '').toUpperCase();
+  if (!/^SC-\d{4}-\d{4,}$/.test(orderId)) throw ApiError.notFound('Order not found');
+  return orderId;
+}
+
+// =====================================================================
+// Customer interface
+// =====================================================================
+
+// Finds one of the logged-in customer's orders.
+async function findMyOrder(req) {
+  const order = await Order.findOne({ orderId: readOrderId(req.params.orderId), customer: req.user._id })
+    .populate('package', PACKAGE_FIELDS)
+    .populate('installation.technician', 'name phone');
+  if (!order) throw ApiError.notFound('Order not found');
+  return order;
+}
+
+// POST /api/customer/orders — places an order from a saved quote or a package.
+export async function createOrder(req, res) {
+  const { quoteId, packageId, address, preferredDate, customerNotes } = req.body;
+
+  let quote = null;
+  let pkg;
+  if (quoteId) {
+    quote = await Quote.findOne({ _id: quoteId, customer: req.user._id });
+    if (!quote) throw ApiError.notFound('Quote not found');
+    if (quote.status === 'ordered') throw ApiError.conflict('An order has already been placed for this quote');
+    pkg = await Package.findOne({ _id: quote.result.package, active: true });
+  } else {
+    pkg = await Package.findOne({ _id: packageId, active: true });
+  }
+  if (!pkg) throw ApiError.badRequest('This package is no longer available. Please choose another one.');
+
+  const { advancePaymentPercent } = await Setting.getMany(['advancePaymentPercent']);
+  const order = await Order.create({
+    customer: req.user._id,
+    package: pkg._id,
+    quote: quote?._id,
+    address,
+    preferredDate: pkDateFromString(preferredDate),
+    customerNotes,
+    totalAmount: pkg.price,
+    advancePercent: advancePaymentPercent,
+    statusHistory: [{ status: 'pending', note: 'Order placed', by: req.user._id }],
+  });
+
+  if (quote) {
+    quote.status = 'ordered';
+    quote.order = order._id;
+    await quote.save();
+  }
+
+  runInBackground(notifyOrderPlaced({ order, customer: req.user, pkg }), 'order_placed email');
+  await order.populate('package', PACKAGE_FIELDS);
+  res.status(201).json({ success: true, order });
+}
+
+// GET /api/customer/orders — the customer's orders, newest first.
+export async function listMyOrders(req, res) {
+  const orders = await Order.find({ customer: req.user._id }).sort({ createdAt: -1 }).populate('package', PACKAGE_FIELDS).lean();
+  res.json({ success: true, orders });
+}
+
+// GET /api/customer/orders/:orderId — one order plus where to send the advance.
+export async function getMyOrder(req, res) {
+  const order = await findMyOrder(req);
+  const { paymentAccounts } = await Setting.getMany(['paymentAccounts']);
+  res.json({ success: true, order, paymentAccounts });
+}
+
+// POST /api/customer/orders/:orderId/payment — transaction reference + screenshot (to Cloudinary).
+export async function submitPayment(req, res) {
+  const order = await findMyOrder(req);
+
+  if (order.status !== 'pending') throw ApiError.conflict('The payment for this order has already been verified');
+  if (order.payment?.status === 'submitted') throw ApiError.conflict('Your payment proof is already waiting for verification');
+  if (!req.file) {
+    throw ApiError.badRequest('Please attach a screenshot of the payment', [{ field: 'screenshot', message: 'Attach a screenshot of the payment' }]);
+  }
+
+  // The same bank/wallet reference cannot be used for two orders.
+  const reference = req.body.reference;
+  const usedElsewhere = await Order.exists({ _id: { $ne: order._id }, 'payment.reference': reference, 'payment.status': { $ne: 'rejected' } });
+  if (usedElsewhere) {
+    throw ApiError.conflict('This transaction reference has already been used for another order', [
+      { field: 'reference', message: 'This reference has already been used' },
+    ]);
+  }
+
+  const upload = await uploadBuffer(req.file.buffer, { folder: 'solarcare/payment-proofs', public_id: `${order.orderId}-${Date.now()}` });
+
+  order.set({
+    'payment.reference': reference,
+    'payment.proofUrl': upload.secure_url,
+    'payment.status': 'submitted',
+    'payment.submittedAt': new Date(),
+    'payment.rejectReason': undefined,
+  });
+  order.paymentHistory.push({ action: 'submitted', reference, proofUrl: upload.secure_url, by: req.user._id });
+  await order.save();
+
+  runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: order.package }), 'payment_proof emails');
+  res.json({ success: true, order });
+}
+
+// =====================================================================
+// Admin interface
+// =====================================================================
+
+// Finds any order by its readable ID, with customer and package.
+async function findOrder(param) {
+  const order = await Order.findOne({ orderId: readOrderId(param) }).populate('customer', CUSTOMER_FIELDS).populate('package', PACKAGE_FIELDS);
+  if (!order) throw ApiError.notFound('Order not found');
+  return order;
+}
+
+// GET /api/admin/orders?status=&payment=&q= — filtered order list with counts per status.
+export async function listOrders(req, res) {
+  const { status, payment, q } = req.query;
+  const filter = {};
+  if (status && ORDER_STATUSES.includes(status)) filter.status = status;
+  if (payment && PAYMENT_STATUSES.includes(payment)) filter['payment.status'] = payment;
+
+  if (q && String(q).trim()) {
+    const search = new RegExp(escapeRegex(String(q).trim()), 'i');
+    const customers = await User.find({ role: 'customer', $or: [{ name: search }, { email: search }, { phone: search }] }, '_id').lean();
+    filter.$or = [{ orderId: search }, { customer: { $in: customers.map((c) => c._id) } }];
+  }
+
+  const [orders, counts] = await Promise.all([
+    Order.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .populate('customer', 'name email phone')
+      .populate('package', 'name capacityKw')
+      .populate('installation.technician', 'name')
+      .lean(),
+    Order.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ]);
+  res.json({ success: true, orders, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+}
+
+// GET /api/admin/orders/:orderId — full order details with history and stock check.
+export async function getOrder(req, res) {
+  const order = await findOrder(req.params.orderId);
+  await order.populate([
+    { path: 'statusHistory.by', select: 'name role' },
+    { path: 'paymentHistory.by', select: 'name role' },
+    { path: 'payment.verifiedBy', select: 'name' },
+    { path: 'installation.technician', select: 'name phone email' },
+    { path: 'installation.appointment' },
+    { path: 'quote', select: 'inputs result.recommendedKw result.requiredKw createdAt' },
+  ]);
+  const stock = await InventoryItem.checkStock(order.package?.components || []);
+  res.json({ success: true, order, stock });
+}
+
+// Stops if there is no payment proof waiting for a decision.
+function requireSubmittedProof(order) {
+  if (order.payment?.status !== 'submitted') {
+    throw ApiError.conflict(
+      order.payment?.status === 'verified' ? 'This payment has already been verified' : 'There is no payment proof waiting for verification',
+    );
+  }
+}
+
+// POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
+export async function approvePayment(req, res) {
+  const order = await findOrder(req.params.orderId);
+  requireSubmittedProof(order);
+
+  const now = new Date();
+  order.set({
+    'payment.status': 'verified',
+    'payment.verifiedBy': req.user._id,
+    'payment.verifiedAt': now,
+    'payment.rejectReason': undefined,
+    'payment.receiptNo': `RC-${order.orderId.slice(3)}`,
+    status: 'payment_verified',
+  });
+  order.paymentHistory.push({ action: 'verified', reference: order.payment.reference, proofUrl: order.payment.proofUrl, by: req.user._id, at: now });
+  order.statusHistory.push({ status: 'payment_verified', note: `Advance verified (ref ${order.payment.reference})`, by: req.user._id, at: now });
+  await order.save();
+
+  runInBackground(notifyPaymentVerified({ order, customer: order.customer, pkg: order.package }), 'payment_verified email');
+  res.json({ success: true, order });
+}
+
+// POST /api/admin/orders/:orderId/payment/reject — rejects with a reason; the customer can resubmit.
+export async function rejectPayment(req, res) {
+  const order = await findOrder(req.params.orderId);
+  requireSubmittedProof(order);
+
+  const now = new Date();
+  order.set({ 'payment.status': 'rejected', 'payment.rejectReason': req.body.reason, 'payment.rejectedAt': now });
+  order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
+  await order.save();
+
+  runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: order.package }), 'payment_rejected email');
+  res.json({ success: true, order });
+}
+
+// GET /api/admin/orders/:orderId/schedule-suggestions — stock check + ranked technicians.
+export async function getScheduleSuggestions(req, res) {
+  const order = await findOrder(req.params.orderId);
+  if (order.status !== 'payment_verified') throw ApiError.conflict('Only orders with a verified payment can be scheduled');
+  const [stock, suggestions] = await Promise.all([
+    InventoryItem.checkStock(order.package.components || []),
+    suggestTechnicians(order, order.package),
+  ]);
+  res.json({ success: true, stock, suggestions, durationHours: INSTALLATION_HOURS });
+}
+
+// POST /api/admin/orders/:orderId/schedule — creates the appointment, reserves stock, sends emails.
+export async function scheduleOrder(req, res) {
+  const order = await findOrder(req.params.orderId);
+  if (order.status !== 'payment_verified') throw ApiError.conflict('Only orders with a verified payment can be scheduled');
+
+  const { technicianId, scheduledAt, allowShortage, notes } = req.body;
+  const technician = await User.findOne({ _id: technicianId, role: 'technician', isActive: true });
+  if (!technician) throw ApiError.badRequest('Choose an active technician', [{ field: 'technicianId', message: 'Choose an active technician' }]);
+
+  const start = new Date(scheduledAt);
+  if (start <= new Date()) throw ApiError.badRequest('The installation time must be in the future', [{ field: 'scheduledAt', message: 'Choose a future date and time' }]);
+  const slotProblem = await checkSlotFree(technician._id, start);
+  if (slotProblem) throw ApiError.conflict(slotProblem, [{ field: 'scheduledAt', message: slotProblem }]);
+
+  // Inventory first: refuse when short unless the admin explicitly accepts the shortage.
+  const components = order.package.components || [];
+  const stock = await InventoryItem.checkStock(components);
+  if (!stock.ok && !allowShortage) {
+    const short = stock.lines.filter((l) => l.short > 0).map((l) => `${l.name} (short ${l.short} ${l.unit})`);
+    throw ApiError.conflict(`Not enough stock: ${short.join(', ')}. Restock first or confirm scheduling anyway.`, [
+      { field: 'allowShortage', message: 'Stock is short' },
+    ]);
+  }
+
+  const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
+  const appointment = await Appointment.create({
+    type: 'installation',
+    order: order._id,
+    technician: technician._id,
+    customer: order.customer._id,
+    scheduledAt: start,
+    durationHours: INSTALLATION_HOURS,
+    location: {
+      address: addressText,
+      mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
+    },
+    equipment: stock.lines.map((l) => `${l.needed} × ${l.name}`),
+    notes,
+  });
+
+  const reservedItems = await InventoryItem.reserveForOrder(components, order, req.user._id);
+  await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
+
+  order.set({
+    status: 'scheduled',
+    'installation.technician': technician._id,
+    'installation.appointment': appointment._id,
+    'installation.scheduledAt': start,
+    'installation.reservedItems': reservedItems,
+  });
+  order.statusHistory.push({
+    status: 'scheduled',
+    note: `Installation with ${technician.name}${stock.ok ? '' : ' (scheduled despite stock shortage)'}`,
+    by: req.user._id,
+  });
+  await order.save();
+
+  const emailData = { order, customer: order.customer, pkg: order.package, technician, appointment, reservedItems };
+  runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
+  runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
+
+  res.json({ success: true, order, appointment, stockWarning: !stock.ok });
+}

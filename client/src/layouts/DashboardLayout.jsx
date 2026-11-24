@@ -1,11 +1,13 @@
+// Page frame for the customer, technician and admin interfaces: sidebar menu, top bar
+// with theme toggle, user name and logout, and the page content.
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Menu, X, LogOut, Globe } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
-import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AREAS } from '../config/navigation.js';
+import { ThemeToggle } from '../components/ui.jsx';
 
 const ROLE_BADGE = {
   customer: 'bg-leaf-500/15 text-leaf-fg-soft',

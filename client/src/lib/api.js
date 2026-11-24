@@ -1,8 +1,11 @@
-// Small fetch wrapper for the SolarCare API.
-// Adds the JWT, parses JSON and throws ApiRequestError with the server's message.
+// API client for the React app (all interfaces): a fetch wrapper that adds the JWT,
+// parses JSON and throws readable errors, plus the useApiData hook that pages use to load data.
+import { useCallback, useEffect, useState } from 'react';
+
 const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
 export const TOKEN_KEY = 'solarcare_token';
 
+// Error thrown for failed API calls; carries the HTTP status and per-field messages.
 export class ApiRequestError extends Error {
   constructor(message, status, details) {
     super(message);
@@ -18,6 +21,7 @@ export class ApiRequestError extends Error {
   }
 }
 
+// Calls the API and returns the JSON body; throws ApiRequestError on failure.
 export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
   const isForm = body instanceof FormData;
@@ -45,4 +49,26 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
     throw new ApiRequestError(data.message || `Request failed (${res.status})`, res.status, data.details);
   }
   return data;
+}
+
+// React hook: loads `path` from the API and returns { data, error, loading, reload }.
+// Pass null as path to skip loading.
+export function useApiData(path) {
+  const [state, setState] = useState({ data: null, error: null, loading: Boolean(path) });
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!path) return undefined;
+    let cancelled = false;
+    setState((s) => ({ ...s, loading: true, error: null }));
+    api(path)
+      .then((data) => !cancelled && setState({ data, error: null, loading: false }))
+      .catch((error) => !cancelled && setState({ data: null, error, loading: false }));
+    return () => {
+      cancelled = true;
+    };
+  }, [path, tick]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { ...state, reload };
 }

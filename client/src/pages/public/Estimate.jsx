@@ -1,12 +1,12 @@
+// Public Smart Requirement Form (/estimate): sends the inputs to the estimator API and shows
+// the result card. Guests can save the quote after logging in or registering.
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Calculator, Save, Minus, Plus, LogIn } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
-import Alert from '../../components/Alert.jsx';
 import EstimateResult from '../../components/EstimateResult.jsx';
-import { LoadingState, ErrorState } from '../../components/ui.jsx';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { Alert, LoadingState, ErrorState } from '../../components/ui.jsx';
+import { api, useApiData } from '../../lib/api.js';
 import { setPendingQuote } from '../../lib/pendingQuote.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { PROPERTY_LABELS } from '../../lib/format.js';
@@ -22,6 +22,7 @@ const INITIAL = {
   budget: '',
 };
 
+// Number box with − and + buttons (ACs, fans).
 function Stepper({ label, name, value, onChange, max }) {
   const set = (v) => onChange(name, Math.max(0, Math.min(max, v)));
   return (

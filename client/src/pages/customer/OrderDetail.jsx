@@ -1,11 +1,13 @@
+// Customer interface order detail (/customer/orders/:orderId): progress timeline,
+// advance payment status (with rejection reason), technician and order details.
 import { Link, useLocation, useParams } from 'react-router';
 import { CreditCard, ExternalLink } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatPKR } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
-import Alert from '../../components/Alert.jsx';
-import { PageHeader, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Loads the order and shows progress, payment and details.
 export default function OrderDetail() {
   const { orderId } = useParams();
   const location = useLocation();

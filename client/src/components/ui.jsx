@@ -1,9 +1,53 @@
-// Small shared UI pieces used across pages (both themes).
+// Small shared UI pieces used by every interface (both themes): spinner, alert box,
+// theme toggle, page header, loading/error/empty states, badges, stat tiles and detail rows.
 import { Link } from 'react-router';
-import Spinner from './Spinner.jsx';
-import Alert from './Alert.jsx';
+import { AlertCircle, CheckCircle2, Info, LoaderCircle, Moon, Sun, TriangleAlert } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../lib/format.js';
 
+// Spinning loader with a label; fullScreen centres it on the page.
+export function Spinner({ label = 'Loading…', fullScreen = false }) {
+  const content = (
+    <div className="flex items-center gap-3 text-mist-300" role="status">
+      <LoaderCircle className="h-5 w-5 animate-spin text-leaf-fg" />
+      <span className="text-sm">{label}</span>
+    </div>
+  );
+  if (!fullScreen) return content;
+  return <div className="flex min-h-screen items-center justify-center">{content}</div>;
+}
+
+const ALERT_STYLES = {
+  error: { box: 'border-red-400/30 bg-red-500/10 text-danger-fg-strong', Icon: AlertCircle },
+  success: { box: 'border-leaf-500/30 bg-leaf-500/10 text-leaf-fg', Icon: CheckCircle2 },
+  warning: { box: 'border-solar-500/30 bg-solar-500/10 text-solar-fg-soft', Icon: TriangleAlert },
+  info: { box: 'border-sky-400/30 bg-sky-500/10 text-sky-fg', Icon: Info },
+};
+
+// Coloured message box (error, success, warning or info).
+export function Alert({ type = 'info', children, className = '' }) {
+  const { box, Icon } = ALERT_STYLES[type];
+  return (
+    <div className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${box} ${className}`} role={type === 'error' ? 'alert' : 'status'}>
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+// Sun/moon button that switches between the light and dark theme.
+export function ThemeToggle({ className = '' }) {
+  const { theme, toggleTheme } = useTheme();
+  const isLight = theme === 'light';
+  const label = isLight ? 'Switch to dark theme' : 'Switch to light theme';
+  return (
+    <button type="button" onClick={toggleTheme} className={`btn-ghost px-3 ${className}`} aria-label={label} title={label}>
+      {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4 text-solar-fg" />}
+    </button>
+  );
+}
+
+// Page title block with the small uppercase label and optional action buttons.
 export function PageHeader({ label, title, subtitle, actions }) {
   return (
     <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -17,6 +61,7 @@ export function PageHeader({ label, title, subtitle, actions }) {
   );
 }
 
+// Card with a spinner while a page loads.
 export function LoadingState({ label = 'Loading…' }) {
   return (
     <div className="card flex justify-center py-12">
@@ -25,6 +70,7 @@ export function LoadingState({ label = 'Loading…' }) {
   );
 }
 
+// Error message with an optional "Try again" button.
 export function ErrorState({ error, onRetry }) {
   return (
     <Alert type="error">
@@ -38,6 +84,7 @@ export function ErrorState({ error, onRetry }) {
   );
 }
 
+// Friendly message when a list is empty.
 export function EmptyState({ icon: Icon, title, text, action }) {
   return (
     <div className="card flex flex-col items-center py-12 text-center">
@@ -61,6 +108,7 @@ const TONES = {
   gray: 'bg-white/5 text-mist-300 ring-white/10',
 };
 
+// Small coloured pill (green, orange, sky, red or gray).
 export function Badge({ tone = 'gray', children }) {
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TONES[tone]}`}>{children}</span>;
 }
@@ -68,7 +116,9 @@ export function Badge({ tone = 'gray', children }) {
 const ORDER_TONE = { pending: 'orange', payment_verified: 'sky', scheduled: 'sky', in_progress: 'sky', completed: 'green', cancelled: 'red' };
 const PAYMENT_TONE = { not_submitted: 'orange', submitted: 'sky', verified: 'green', rejected: 'red' };
 
+// Badge for an order status (Pending, Scheduled, …).
 export const OrderStatusBadge = ({ status }) => <Badge tone={ORDER_TONE[status]}>{ORDER_STATUS_LABELS[status] || status}</Badge>;
+// Badge for a payment status (Advance due, Verified, …).
 export const PaymentStatusBadge = ({ status = 'not_submitted' }) => (
   <Badge tone={PAYMENT_TONE[status]}>{PAYMENT_STATUS_LABELS[status] || status}</Badge>
 );
@@ -113,6 +163,7 @@ export function InfoRow({ label, children }) {
   );
 }
 
+// "← Back" link shown above detail pages.
 export function BackLink({ to, children }) {
   return (
     <Link to={to} className="mb-4 inline-flex text-sm font-medium text-mist-400 hover:text-white">
@@ -121,6 +172,7 @@ export function BackLink({ to, children }) {
   );
 }
 
+// The "Preliminary — subject to site inspection" label.
 export function PreliminaryLabel({ className = '' }) {
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border border-solar-500/40 bg-solar-500/10 px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-solar-fg ${className}`}>

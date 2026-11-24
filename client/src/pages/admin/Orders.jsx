@@ -1,12 +1,15 @@
+// Admin interface orders list (/admin/orders): status tabs with counts, payment filter
+// and search by order ID or customer.
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Search, ClipboardList } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatPKR, ORDER_STATUS_LABELS } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
 const TABS = ['', 'pending', 'payment_verified', 'scheduled', 'in_progress', 'completed', 'cancelled'];
 
+// Order table driven by the status / payment / search filters in the URL.
 export default function AdminOrders() {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') || '';

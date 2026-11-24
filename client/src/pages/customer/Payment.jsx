@@ -1,12 +1,12 @@
+// Customer interface advance payment page (/customer/orders/:orderId/payment): shows the
+// amount and bank details, and uploads the transaction reference + screenshot.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Upload, ImageIcon, Send } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatPKR } from '../../lib/format.js';
 import FormField from '../../components/FormField.jsx';
-import Alert from '../../components/Alert.jsx';
-import { PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PaymentStatusBadge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PaymentStatusBadge } from '../../components/ui.jsx';
 
 const MAX_MB = 5;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];

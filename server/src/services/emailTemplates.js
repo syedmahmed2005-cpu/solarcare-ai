@@ -1,5 +1,5 @@
-// Themed, table-based HTML emails (works in Gmail/Outlook: inline styles, no SVG, no CSS classes).
-// Colours follow CLAUDE.md section 9: navy header, solar-orange label, green "Care" + button.
+// Email design for services/notify.js: one themed, table-based HTML layout (navy header with
+// logo, orange label, green button) plus a plain-text version. Works in Gmail and Outlook.
 const C = {
   navy: '#0B1A2B',
   navy2: '#0F2A3A',
@@ -12,6 +12,7 @@ const C = {
   page: '#F6EFE4',
 };
 
+// Escapes text for safe use inside HTML.
 const esc = (s) =>
   String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -19,7 +20,9 @@ const esc = (s) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+// Money in rupees, e.g. "Rs 525,000".
 export const formatPKR = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
+// Date in Pakistan time, e.g. "5 Dec 2026".
 export const formatDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '—';
 

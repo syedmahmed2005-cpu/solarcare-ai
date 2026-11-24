@@ -1,8 +1,8 @@
-// Request validation with zod. Usage: router.post('/x', validate(schema), handler)
-// Validates req.body by default; pass 'query' or 'params' to validate those instead.
-// On success the parsed (trimmed, coerced) value replaces req.body.
+// Request validation middleware for all routes: checks req.body (or query/params) with a
+// zod schema and returns 400 with a message per field when it is invalid.
 import { ApiError } from '../utils/ApiError.js';
 
+// Returns middleware that validates req[source] with the zod schema.
 export function validate(schema, source = 'body') {
   return (req, res, next) => {
     const result = schema.safeParse(req[source] ?? {});

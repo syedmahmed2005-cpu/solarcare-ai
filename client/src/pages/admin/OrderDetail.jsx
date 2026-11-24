@@ -1,13 +1,13 @@
+// Admin interface order detail (/admin/orders/:orderId): payment proof review (approve /
+// reject with reason), scheduling panel, installation details, activity log and progress.
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Check, X, ExternalLink, Mail, Phone } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatDate, formatDateTime, formatPKR, formatPhone, ORDER_STATUS_LABELS } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
-import Alert from '../../components/Alert.jsx';
 import { TextAreaField } from '../../components/FormField.jsx';
-import { LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge, PageHeader } from '../../components/ui.jsx';
+import { Alert, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge, PageHeader } from '../../components/ui.jsx';
 import SchedulePanel from './SchedulePanel.jsx';
 
 // Payment proof review: view the screenshot, approve or reject with a reason.
@@ -98,6 +98,7 @@ function activityLog(order) {
   return events.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 
+// Loads the order and shows the panels that fit its current status.
 export default function AdminOrderDetail() {
   const { orderId } = useParams();
   const { data, error, loading, reload } = useApiData(`/admin/orders/${orderId}`);

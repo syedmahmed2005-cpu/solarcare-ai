@@ -1,10 +1,10 @@
-// Scheduling engine (CLAUDE.md section 7).
-// Ranks technicians for an installation by availability, service area, skills and workload,
-// and finds each technician's earliest free slot from the customer's preferred date.
+// Scheduling engine (orders module, CLAUDE.md section 7): ranks technicians for an
+// installation by service area, skills, availability and workload, finds each one's earliest
+// free slot (Pakistan time) and checks that a chosen slot is free.
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import Appointment from '../models/Appointment.js';
-import { pkDateString } from '../utils/dates.js';
+import { pkDateString } from '../utils/helpers.js';
 
 export const INSTALLATION_HOURS = 6;
 const SEARCH_DAYS = 30;
@@ -16,11 +16,16 @@ const W = { area: 35, skills: 20, availability: 30, workload: 15 };
 // ---- Pakistan-time date helpers (UTC+5, no daylight saving) ----
 const pkDate = (ymd, hour = 0, minute = 0) =>
   new Date(`${ymd}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+05:00`);
+// Adds whole days to a "YYYY-MM-DD" date.
 const addDays = (ymd, n) => new Date(pkDate(ymd, 12).getTime() + n * 86400000).toISOString().slice(0, 10);
+// Day of the week (0 = Sunday) of a "YYYY-MM-DD" date.
 const weekday = (ymd) => pkDate(ymd, 12).getUTCDay(); // 0 = Sunday
+// Date object -> "YYYY-MM-DD" in Pakistan time.
 const toPkYmd = (date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+// Hour of the day in Pakistan time (with minutes as a fraction).
 const pkHour = (date) => (date.getUTCHours() + 5) % 24 + date.getUTCMinutes() / 60;
+// Number of days from date a to date b.
 const diffDays = (a, b) => Math.round((pkDate(b, 12) - pkDate(a, 12)) / 86400000);
 
 // Skills an installation needs (required) and skills that help (preferred).
@@ -33,7 +38,9 @@ export function requiredSkills(pkg) {
   return { required, preferred };
 }
 
+// Lower-case letters and digits only, for comparing area names.
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// True when the order's area matches one of the technician's service areas.
 export function areaMatches(serviceAreas = [], area = '') {
   const a = norm(area);
   if (!a) return false;
@@ -61,6 +68,7 @@ function firstFreeStart(ymd, dayJobs, availability, hours) {
   return pkDate(ymd, Math.floor(start), (start % 1) * 60);
 }
 
+// True when the technician is on leave on that date.
 function isOnLeave(profile, ymd) {
   return (profile.leaveDays || []).some((d) => toPkYmd(new Date(d)) === ymd);
 }

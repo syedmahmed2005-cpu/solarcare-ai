@@ -1,6 +1,7 @@
+// Notification model (notifications, used by services/notify.js): a log of every email or
+// WhatsApp message — sent, failed or skipped — with the error if any.
 import mongoose from 'mongoose';
 
-// Log of every email / WhatsApp message sent by services/notify.js.
 const notificationSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },

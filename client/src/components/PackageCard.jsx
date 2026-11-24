@@ -1,3 +1,5 @@
+// Card showing one solar package (public site): size, price, panels, inverter, battery,
+// warranty and features.
 import { Link } from 'react-router';
 import { Battery, Check, Cpu, PanelsTopLeft, ShieldCheck } from 'lucide-react';
 import { formatPKR } from '../lib/format.js';

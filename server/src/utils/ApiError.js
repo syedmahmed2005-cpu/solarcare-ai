@@ -1,5 +1,5 @@
-// Error type for expected failures. The error handler turns it into
-// { success: false, message, details } with the given HTTP status.
+// Error class for expected API failures (all modules), e.g. ApiError.notFound().
+// The error handler turns it into a JSON response with the right HTTP status.
 export class ApiError extends Error {
   constructor(status, message, details) {
     super(message);

@@ -1,9 +1,8 @@
-// Solar system estimator (CLAUDE.md section 7).
-// daily units = monthly units / 30
-// system kW  = daily units / (peak sun hours x system efficiency)
-// cross-checked with the appliance load, then rounded UP to the nearest available package.
+// Estimator service (quotes module, CLAUDE.md section 7): daily units = monthly / 30;
+// kW = daily units / (peak sun hours × efficiency); cross-checked with the appliance load
+// and rounded up to the nearest package, with assumptions and warnings in plain words.
 import Package from '../models/Package.js';
-import { getSettings } from './settings.js';
+import Setting from '../models/Setting.js';
 
 export const AC_KW = 1.5; // running power of a 1.5-ton inverter AC
 export const FAN_KW = 0.08; // ceiling fan
@@ -26,14 +25,18 @@ export const APPLIANCES = [
 
 export const PROPERTY_TYPES = ['house', 'apartment', 'shop', 'office', 'factory', 'farm', 'other'];
 
+// Rounds to d decimal places.
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+// Money in rupees for messages.
 const pkr = (n) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
 
+// Constants and appliance list for the Smart Requirement Form.
 export async function getEstimatorConfig() {
-  const { peakSunHours, systemEfficiency } = await getSettings(['peakSunHours', 'systemEfficiency']);
+  const { peakSunHours, systemEfficiency } = await Setting.getMany(['peakSunHours', 'systemEfficiency']);
   return { peakSunHours, systemEfficiency, acKw: AC_KW, fanKw: FAN_KW, diversity: DIVERSITY, sqftPerKw: SQFT_PER_KW, appliances: APPLIANCES, propertyTypes: PROPERTY_TYPES };
 }
 
+// The package fields shown in the estimate result.
 const packageSummary = (p) =>
   p && {
     _id: p._id,
@@ -48,8 +51,9 @@ const packageSummary = (p) =>
     specs: p.specs,
   };
 
+// Calculates the recommended system for the form inputs (see the file header).
 export async function estimate(inputs) {
-  const { peakSunHours, systemEfficiency } = await getSettings(['peakSunHours', 'systemEfficiency']);
+  const { peakSunHours, systemEfficiency } = await Setting.getMany(['peakSunHours', 'systemEfficiency']);
   const packages = await Package.find({ active: true }).sort({ capacityKw: 1 }).lean();
   if (!packages.length) throw new Error('No active packages are configured');
 

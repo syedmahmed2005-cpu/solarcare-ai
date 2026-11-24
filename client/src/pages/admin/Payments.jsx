@@ -1,9 +1,12 @@
+// Admin interface payment verification queue (/admin/payments): proofs waiting for a
+// decision and rejected proofs waiting for the customer to resubmit.
 import { Link } from 'react-router';
 import { CreditCard } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDateTime, formatPKR } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// One payment proof with thumbnail, amount and reference.
 function ProofCard({ o }) {
   return (
     <Link to={`/admin/orders/${o.orderId}`} className="card flex gap-4 p-4 transition hover:ring-1 hover:ring-leaf-500/40">
@@ -26,6 +29,7 @@ function ProofCard({ o }) {
   );
 }
 
+// Proofs waiting for verification and rejected proofs.
 export default function AdminPayments() {
   const waiting = useApiData('/admin/orders?payment=submitted');
   const rejected = useApiData('/admin/orders?payment=rejected');

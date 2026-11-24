@@ -1,9 +1,11 @@
-// Labelled form controls with inline error messages (shared by all forms).
+// Form controls used by every form (all interfaces): text input, select and textarea,
+// each with a label and an inline error or hint message.
 function Message({ id, error, hint }) {
   if (error) return <p id={`${id}-error`} className="mt-1.5 text-xs text-danger-fg">{error}</p>;
   return hint ? <p className="mt-1.5 text-xs text-mist-500">{hint}</p> : null;
 }
 
+// Text/number/date input with label and error message.
 export default function FormField({ label, name, error, hint, ...inputProps }) {
   const id = `field-${name}`;
   return (
@@ -22,6 +24,7 @@ export default function FormField({ label, name, error, hint, ...inputProps }) {
   );
 }
 
+// Drop-down list with label and error message.
 export function SelectField({ label, name, error, hint, children, ...props }) {
   const id = `field-${name}`;
   return (
@@ -35,6 +38,7 @@ export function SelectField({ label, name, error, hint, children, ...props }) {
   );
 }
 
+// Multi-line text box with label and error message.
 export function TextAreaField({ label, name, error, hint, ...props }) {
   const id = `field-${name}`;
   return (

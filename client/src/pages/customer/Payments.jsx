@@ -1,8 +1,10 @@
+// Customer interface payments list (/customer/payments): advance status for every order
+// with a "Pay now" or "View order" button.
 import { Link } from 'react-router';
 import { CreditCard } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatPKR } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
 // Advance payments for all orders, with the next action for each.
 export default function Payments() {

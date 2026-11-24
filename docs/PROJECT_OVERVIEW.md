@@ -1,0 +1,245 @@
+# SolarCare AI — Project Overview
+
+> Presentation guide for the Web Technologies final project (COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105).
+> **Keep this file updated** whenever a module is added or changed (CLAUDE.md sections 12 and 13).
+
+**Status:** Day 1 (foundation, public site, customer ordering, email) and the Day 2 admin interface are built. The technician interface, warranty, tickets, WhatsApp/n8n automations, the AI assistant, reviews and charts are still to come. They are marked *(planned)* below.
+
+---
+
+## 1. What the system does
+
+SolarCare AI runs the customer journey and daily operations of a solar installation business:
+
+1. A visitor fills in the **Smart Requirement Form** and gets a recommended system size and an approximate price.
+2. They register, **save the quote** and **place an order**. Each order gets a unique ID such as `SC-2026-0001`.
+3. They pay an **advance** by bank transfer and upload the transaction reference and a screenshot.
+4. The **admin verifies** the payment, which sends a receipt email.
+5. A **scheduling engine** suggests the best technician and the earliest free slot, after checking stock.
+6. The customer follows every step on a **timeline**, and gets an **email** at each step.
+
+There are four interfaces: **public** (no login), **customer**, **technician** and **admin**, each protected by role.
+
+---
+
+## 2. Architecture in simple words
+
+- **The browser** runs a **React** app (built with Vite). It only shows screens; it never talks to the database directly.
+- The React app calls the **Express API** (Node.js) with JSON requests. A logged-in user sends a **JWT token** in the `Authorization` header, so the API knows who they are and which role they have.
+- The API reads and writes data in **MongoDB Atlas** through **Mongoose** models.
+- Outside services:
+  - **Cloudinary** stores uploaded images, such as payment screenshots.
+  - **Brevo** sends emails through its HTTP API.
+  - **Google Gemini** *(planned)* will power the AI chat and the document search.
+  - **WAHA** *(planned)* will send WhatsApp messages.
+  - **n8n** *(planned)* will run scheduled jobs such as reminders and daily summaries, by calling protected `/api/internal/*` endpoints.
+- **Hosting plan:** the React app on **Vercel**, the API on **Render**, and WAHA + n8n in Docker on the laptop, reached through a tunnel.
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["React app (Vite + Tailwind)<br/>public · customer · technician · admin"]
+  end
+  UI -- "JSON over HTTPS<br/>+ JWT token" --> API["Express API (Node.js)<br/>/api/... routes"]
+  API -- "Mongoose" --> DB[("MongoDB Atlas")]
+  API -- "image uploads" --> CL["Cloudinary"]
+  API -- "emails (HTTP API)" --> BR["Brevo"]
+  API -. "chat + embeddings (planned)" .-> GE["Google Gemini"]
+  API -. "WhatsApp messages (planned)" .-> WA["WAHA (Docker)"]
+  N8N["n8n workflows (Docker, planned)"] -. "X-Internal-Key<br/>/api/internal/*" .-> API
+  N8N -. "WhatsApp" .-> WA
+```
+
+**Inside the API**, every request flows through the same layers:
+
+`route (URL + who may call it + input rules)` → `controller (what to do)` → `model (database)`, with shared `services` for bigger logic (estimator, scheduling, emails).
+
+---
+
+## 3. Folder map
+
+```
+solarcare-ai/
+├── CLAUDE.md                 Project brief, rules and decisions (single source of truth)
+├── docs/PROJECT_OVERVIEW.md  This document
+├── client/                   React app (Vite + Tailwind CSS)
+└── server/                   Express API (Node.js + MongoDB)
+```
+
+### client/ — React app
+
+| Path | What it does |
+|---|---|
+| `index.html` | HTML shell; applies the saved light/dark theme before React starts |
+| `vite.config.js` | Build/dev config (React + Tailwind plugins, port 5173) |
+| `public/favicon.svg` | Logo mark used as the browser tab icon |
+| `src/main.jsx` | Entry point: wraps the app in the theme, router and auth providers |
+| `src/App.jsx` | Every page route, grouped by interface, with role protection |
+| `src/index.css` | Theme colours (dark + light) and shared classes (`btn-primary`, `card`, …) |
+| `src/lib/api.js` | `api()` fetch wrapper (adds the JWT, readable errors) and the `useApiData` hook |
+| `src/lib/format.js` | Money, date, phone and status-label helpers |
+| `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
+| `src/context/AuthContext.jsx` | Current user, login / register / logout |
+| `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
+| `src/config/navigation.js` | Navbar links and the sidebar items of each interface |
+| `src/layouts/PublicLayout.jsx` | Public navbar, footer and chat button |
+| `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for the customer, technician and admin interfaces |
+| `src/components/ui.jsx` | Small shared pieces: Spinner, Alert, ThemeToggle, PageHeader, badges, stat tiles, … |
+| `src/components/FormField.jsx` | Input, select and textarea with label and error message |
+| `src/components/Logo.jsx` | Sun + leaf logo mark and "SolarCare" wordmark |
+| `src/components/ProtectedRoute.jsx` | Lets only the right role into a page; keeps logged-in users off login/register |
+| `src/components/PackageCard.jsx` | One package card |
+| `src/components/EstimateResult.jsx` | Estimator result card with assumptions and the "Preliminary" label |
+| `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
+| `src/components/Modal.jsx` | Dialog window (admin forms) |
+| `src/components/ChatWidget.jsx` | Floating chat button (AI assistant connected on Day 3) |
+| `src/pages/public/` | `Home`, `Packages`, `Estimate` (Smart Requirement Form), `InfoPages` (About, FAQ, Contact), `NotFound` |
+| `src/pages/auth/AuthPages.jsx` | Login and Register pages |
+| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments` |
+| `src/pages/admin/` | `Dashboard`, `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians`, `Customers`, `CustomerDetail`, `Settings` |
+| `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
+
+### server/ — Express API
+
+| Path | What it does |
+|---|---|
+| `src/server.js` | Starts the API: connect to MongoDB, then listen on `PORT` |
+| `src/app.js` | Express setup: security headers, CORS, JSON, all module routers, error handler |
+| `src/config/env.js` | Reads `server/.env` into one `config` object |
+| `src/config/db.js` | MongoDB connection (+ DNS fallback for some Windows networks) |
+| `src/config/cloudinary.js` | Cloudinary client and in-memory upload helper |
+| `src/middleware/auth.js` | `protect` (valid JWT), `requireRole`, `allow('admin')`, `signToken` |
+| `src/middleware/validate.js` | Checks request bodies with zod schemas (400 with a message per field) |
+| `src/middleware/upload.js` | Multer upload for images (JPG/PNG/WebP, ≤ 5 MB, kept in memory) |
+| `src/middleware/errorHandler.js` | 404 handler and one JSON error format for the whole API |
+| `src/routes/*.routes.js` | One file per module: URLs, role checks and input rules |
+| `src/controllers/*.controller.js` | One file per module: what each request does |
+| `src/models/*.js` | Mongoose models (database collections), one per entity |
+| `src/services/estimator.js` | Solar size and price calculation (CLAUDE.md section 7) |
+| `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot |
+| `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
+| `src/services/emailTemplates.js` | Themed HTML email layout |
+| `src/utils/ApiError.js` | Error class for expected failures (404, 409, …) |
+| `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
+| `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
+| `src/assets/logo-mark.svg` | Logo used in emails |
+| `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo and Gemini |
+
+**Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
+`auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile) · `customers` (User) · `dashboard` (reads several models).
+Models for the planned modules already exist: Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
+
+---
+
+## 4. How one request travels: "customer places an order"
+
+The customer fills in the order form and clicks **Place order**.
+
+1. **`client/src/pages/customer/NewOrder.jsx`**
+   - Checks the address and date in the browser.
+   - Calls `api('/customer/orders', { method: 'POST', body: { quoteId, address, preferredDate, customerNotes } })`.
+2. **`client/src/lib/api.js`**
+   - Adds `Authorization: Bearer <token>` (saved at login).
+   - Sends the JSON with `fetch` to `VITE_API_URL` + `/customer/orders`.
+3. **`server/src/server.js` → `server/src/app.js`**
+   - Helmet, CORS (only our client URL) and the JSON parser run first.
+   - The request is then passed to the module routers mounted on `/api`.
+4. **`server/src/routes/orders.routes.js`**
+   - Matches `router.post('/customer/orders', allow('customer'), validate(createOrderSchema), createOrder)`. Two middlewares run before the controller:
+   - **`server/src/middleware/auth.js`**: `protect` verifies the JWT and loads the user; `requireRole('customer')` refuses anyone else with **403**.
+   - **`server/src/middleware/validate.js`**: checks the body against `createOrderSchema` (quote or package, address, a date from tomorrow up to 120 days ahead). A bad body returns **400** with a message per field.
+5. **`server/src/controllers/orders.controller.js` → `createOrder`**
+   - Loads the customer's **Quote** (`models/Quote.js`) and its **Package** (`models/Package.js`).
+   - Reads the advance % with `Setting.getMany` (`models/Setting.js`).
+   - Creates the **Order** (`models/Order.js`). Before it is saved, the Order model gives it the next readable ID `SC-2026-0001` from **`models/Counter.js`** and fills in the advance amount.
+   - Marks the quote as `ordered`.
+6. **`server/src/services/notify.js`**
+   - Starts `notifyOrderPlaced(...)` **in the background**, so the customer does not wait for the email.
+   - It builds the email with **`services/emailTemplates.js`**, sends it through the **Brevo** HTTP API, and logs it in the **Notification** collection.
+7. **The response** `201 { success: true, order }` goes back to `NewOrder.jsx`. The page then opens **`pages/customer/Payment.jsx`** for the advance payment.
+8. **If anything fails** (for example, the quote was already ordered), the controller throws `ApiError.conflict(...)`. **`middleware/errorHandler.js`** turns it into `409 { success: false, message }`, and the form shows the message in red.
+
+---
+
+## 5. Modules
+
+| Module | What it does | Server files | Client pages | Interface |
+|---|---|---|---|---|
+| **Auth** | Register (customers only), login, "who am I", JWT + roles | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All |
+| **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
+| **Settings** | Advance %, bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
+| **Quotes / estimator** | Smart Requirement Form → recommended kW, package, price, assumptions; customers save quotes | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
+| **Orders & payments** | Place order, advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
+| **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
+| **Inventory** | Items, reserved/available stock, adjustments with history, low-stock alerts | `inventory.routes.js`, `inventory.controller.js`, `InventoryItem.js`, `StockMovement.js` | admin `Inventory.jsx` | Admin |
+| **Technicians** | Create/edit/deactivate technician accounts with skills, areas, hours | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js` | admin `Technicians.jsx` | Admin (technician home) |
+| **Customers** | Customer list and detail (orders, quotes, payment history) | `customers.routes.js`, `customers.controller.js` | admin `Customers.jsx`, `CustomerDetail.jsx` | Admin |
+| **Dashboard** | Admin numbers (today's orders, to verify, to schedule, low stock); customer overview | `dashboard.routes.js`, `dashboard.controller.js` | admin `Dashboard.jsx`, customer `Overview.jsx` | Admin, customer |
+| **Notifications** | Themed emails at each step; every attempt logged | `services/notify.js`, `services/emailTemplates.js`, `Notification.js` | — | All |
+| **Theme & UI** | Light/dark theme, shared components | — | `ThemeContext.jsx`, `index.css`, `components/ui.jsx` | All |
+| *Technician interface (planned)* | Today's jobs, job detail, status, photos, availability | — | technician pages | Technician |
+| *Warranty, receipts, tickets (planned)* | Warranty activation, digital receipts, complaints and escalations | `Warranty.js`, `Ticket.js` | — | Customer, admin |
+| *WhatsApp + n8n (planned)* | WAHA messages, reminders, daily summaries, `/api/internal/*` | — | — | — |
+| *AI assistant + RAG (planned)* | Gemini chat on web and WhatsApp, knowledge base search | `ChatSession.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js` | `ChatWidget.jsx` | Public, customer |
+| *Reviews + analytics (planned)* | Star ratings with AI sentiment; dashboard charts | `Review.js` | — | Customer, admin |
+
+---
+
+## 6. Likely viva questions
+
+1. **Why the MERN stack?**
+   - One language (JavaScript) on both sides.
+   - MongoDB's flexible documents suit orders with nested payment and installation data.
+   - React gives fast, interactive dashboards, and Express keeps the REST API simple.
+2. **How does login work?**
+   - The password is hashed with **bcrypt**. Login compares the hash, then issues a **JWT** (valid 7 days) signed with `JWT_SECRET`.
+   - The client sends it in the `Authorization: Bearer` header, and `protect` verifies it on every protected route.
+3. **How are the four interfaces protected?**
+   - **On the server:** every route uses `allow('admin' | 'customer' | 'technician')`, which checks the JWT and the role (401 / 403). This is the real protection.
+   - **In React:** `ProtectedRoute` hides pages from the wrong role, which is for user experience only.
+4. **Where is input validated?**
+   - Twice. First in the browser, for quick feedback. Then on the server with **zod** schemas in each `*.routes.js` file, through `validate()`.
+   - The server never trusts the browser.
+5. **How does the estimator work?**
+   - Daily units = monthly units ÷ 30.
+   - kW = daily units ÷ (5 peak sun hours × 0.8 efficiency).
+   - This is cross-checked with the appliance load (ACs, fans, others × 60% running at the same time). The larger value is rounded **up** to the nearest package.
+   - Roof area and budget add warnings. The result is labelled *preliminary*.
+6. **How is the order ID `SC-2026-0001` generated safely?**
+   - A **Counter** document per prefix and year is increased with an atomic `$inc` (`findOneAndUpdate` with upsert).
+   - So two orders placed at the same moment can never get the same number.
+7. **How is the advance payment verified?**
+   - The customer uploads a reference and a screenshot. Multer keeps the file in memory, and it is uploaded to **Cloudinary**.
+   - The admin views the proof:
+     - **Approve:** the status becomes Payment Verified, a receipt number is issued and the receipt is emailed.
+     - **Reject:** requires a reason, which is emailed, and the customer can resubmit.
+   - Each event is kept in `paymentHistory`, and the same reference cannot be used on two orders.
+8. **Why is there no real payment gateway?**
+   - The project scope uses a *verified transaction-reference* process (bank transfer + proof), which is common for local businesses.
+   - It avoids gateway accounts and fees, while still keeping an audit trail.
+9. **How does the scheduling engine choose a technician?**
+   - **Stock is checked first.** Then each active technician gets a score out of 100:
+     - service area match (35)
+     - skills (20; `installation` is required)
+     - availability (30; −3 for each day after the preferred date)
+     - workload in the next 7 days (15)
+   - The earliest free slot respects working days, hours, leave, the daily job limit and existing appointments.
+   - The admin confirms. This creates the appointment, reserves stock and emails both the customer and the technician.
+10. **How is inventory kept correct?**
+    - Stock changes only through model functions (`adjustStock`, `reserveForOrder`), and every change is logged in **StockMovement**.
+    - "Available" = on hand − reserved, and the low-stock alert uses available stock.
+11. **How are emails sent, and what if Brevo fails?**
+    - All email goes through `services/notify.js` and the Brevo **HTTP API** (SMTP ports can be blocked on Render).
+    - Sending runs in the background and never throws. Every attempt (sent, failed or skipped) is saved in **Notification**, so an email problem never breaks an order.
+12. **How are secrets protected?**
+    - Secrets are only in `.env` files, which git ignores. `.env.example` lists the names only.
+    - `npm run check` tests every service without printing any value. Helmet sets security headers, and CORS only allows our client URL.
+13. **How do errors reach the user?**
+    - Controllers throw `ApiError` (for example 404 or 409). Database, validation, upload and JWT errors are also caught.
+    - The central `errorHandler` always returns `{ success: false, message, details }`. Forms show `message` in a red box and `details` under each field.
+14. **How does the light/dark theme work?**
+    - The theme follows the system setting, and a toggle saves the user's choice.
+    - The light theme only overrides CSS variables, so the same Tailwind classes work in both themes. An inline script applies the theme before React loads, to avoid a flash.
+15. **How is the project organised, and how would you add a module?**
+    - Each module has one routes file, one controller file and one model, named after the module.
+    - Adding a module means: create those three files, mount the router in `app.js`, add the page(s) to `App.jsx` and `navigation.js`, and update this document.

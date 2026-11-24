@@ -1,3 +1,5 @@
+// KnowledgeDoc model (knowledge base, Day 3): an uploaded manual, FAQ or policy document
+// used by the AI assistant.
 import mongoose from 'mongoose';
 
 const knowledgeDocSchema = new mongoose.Schema(

@@ -1,15 +1,19 @@
+// Page frame for the public website: top navigation with theme toggle and login/register
+// (or Dashboard) buttons, footer and the chat button.
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Menu, X, LayoutDashboard, LogOut } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
-import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { PUBLIC_LINKS } from '../config/navigation.js';
+import { ThemeToggle } from '../components/ui.jsx';
 
+// Navbar link style (white when it is the current page).
 const linkClass = ({ isActive }) =>
   `text-sm font-medium transition ${isActive ? 'text-white' : 'text-mist-400 hover:text-white'}`;
 
+// Navbar + page + footer + chat button for every public page.
 export default function PublicLayout() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);

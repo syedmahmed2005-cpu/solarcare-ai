@@ -1,4 +1,5 @@
-// Multer in-memory uploads; files go to Cloudinary, never to disk.
+// File upload middleware (multer, kept in memory, then sent to Cloudinary).
+// Used by the orders module for payment screenshots: JPG/PNG/WebP up to 5 MB.
 import multer from 'multer';
 import { ApiError } from '../utils/ApiError.js';
 

@@ -1,10 +1,13 @@
+// Admin interface customers list (/admin/customers) with search, order count, order value
+// and advance received.
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Search, Users } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatPKR, formatPhone } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Customer table with a search box.
 export default function AdminCustomers() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');

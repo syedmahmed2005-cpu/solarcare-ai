@@ -1,13 +1,13 @@
+// Customer interface new order form (/customer/orders/new?quote= or ?package=):
+// installation address, preferred date and notes, with the price and advance summary.
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ShoppingCart } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatPKR, pkDateString } from '../../lib/format.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import FormField from '../../components/FormField.jsx';
-import Alert from '../../components/Alert.jsx';
-import { PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PreliminaryLabel } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PreliminaryLabel } from '../../components/ui.jsx';
 
 // Place an order from a saved quote (?quote=id) or a package (?package=id).
 export default function NewOrder() {

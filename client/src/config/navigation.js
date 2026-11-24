@@ -1,5 +1,5 @@
-// Sidebar items for the three logged-in interfaces. Each item also describes what the
-// page will do, so placeholder pages can show it until the module is built.
+// Menus for the React app: public navbar links and the sidebar items of the customer,
+// technician and admin interfaces (with a short description used by placeholder pages).
 import {
   LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
   LifeBuoy, MessageCircle, Star, User, CalendarDays, CalendarClock, Briefcase, Users,

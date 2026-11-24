@@ -1,3 +1,5 @@
+// ChatSession model (AI assistant, Day 3): one conversation on the web widget or WhatsApp,
+// with messages, escalation flag and linked ticket.
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema(

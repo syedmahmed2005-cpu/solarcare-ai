@@ -1,3 +1,5 @@
+// All page routes of the React app: public pages, and the customer, technician and admin
+// interfaces (each protected by role). Sidebar pages without a built page show a placeholder.
 import { Route, Routes } from 'react-router';
 import PublicLayout from './layouts/PublicLayout.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
@@ -5,12 +7,9 @@ import ProtectedRoute, { GuestOnly } from './components/ProtectedRoute.jsx';
 import Home from './pages/public/Home.jsx';
 import Packages from './pages/public/Packages.jsx';
 import Estimate from './pages/public/Estimate.jsx';
-import About from './pages/public/About.jsx';
-import Faq from './pages/public/Faq.jsx';
-import Contact from './pages/public/Contact.jsx';
+import { About, Faq, Contact } from './pages/public/InfoPages.jsx';
 import NotFound from './pages/public/NotFound.jsx';
-import Login from './pages/auth/Login.jsx';
-import Register from './pages/auth/Register.jsx';
+import { Login, Register } from './pages/auth/AuthPages.jsx';
 import Placeholder from './pages/Placeholder.jsx';
 import CustomerOverview from './pages/customer/Overview.jsx';
 import QuotePage from './pages/customer/QuotePage.jsx';
@@ -71,6 +70,7 @@ const EXTRA_ROUTES = {
   ],
 };
 
+// Builds the protected routes for one interface (customer, technician or admin).
 function areaRoutes(area) {
   const { base, nav } = AREAS[area];
   const built = BUILT_PAGES[area] || {};
@@ -101,6 +101,7 @@ function areaRoutes(area) {
   );
 }
 
+// All routes of the app: public pages first, then the three logged-in interfaces.
 export default function App() {
   return (
     <Routes>

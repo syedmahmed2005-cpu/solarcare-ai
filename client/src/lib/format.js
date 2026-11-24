@@ -1,6 +1,8 @@
-// Display helpers shared by all pages.
+// Display helpers for every interface: money (PKR), dates and times in Pakistan time,
+// phone numbers, and the labels for order and payment statuses.
 export const formatPKR = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 
+// Date (optionally with time) in Pakistan time, e.g. "5 Dec 2026".
 export const formatDate = (d, withTime = false) =>
   d
     ? new Date(d).toLocaleString('en-GB', {
@@ -12,6 +14,7 @@ export const formatDate = (d, withTime = false) =>
       })
     : '—';
 
+// Short weekday, date and time in Pakistan time, e.g. "Sat 5 Dec, 09:00".
 export const formatDateTime = (d) =>
   d
     ? new Date(d).toLocaleString('en-GB', {
@@ -30,6 +33,7 @@ export function toPkInputValue(date) {
   const pk = new Date(new Date(date).getTime() + 5 * 3600000); // shift to UTC+5
   return pk.toISOString().slice(0, 16);
 }
+// Converts a datetime-local value (Pakistan time) to an ISO date for the API.
 export const fromPkInputValue = (value) => (value ? new Date(`${value}:00+05:00`).toISOString() : '');
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

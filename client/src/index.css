@@ -1,3 +1,8 @@
+/**
+ * Global styles and theme for every interface (Tailwind CSS 4). Defines the dark theme colours,
+ * the light-theme overrides and shared classes such as btn-primary, card and label-caps.
+ * Rules for using the colours in both themes are in CLAUDE.md section 9.
+ */
 @import "tailwindcss";
 
 /* Theme is chosen by data-theme="dark" | "light" on <html> (see index.html + ThemeContext).

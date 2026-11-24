@@ -1,3 +1,5 @@
+// Warranty model (warranty module, Day 2): equipment warranties activated when an
+// installation is completed.
 import mongoose from 'mongoose';
 
 const warrantySchema = new mongoose.Schema(

@@ -1,3 +1,5 @@
+// StockMovement model (inventory module): log of every stock change — manual adjustments,
+// opening stock and reservations for installations.
 import mongoose from 'mongoose';
 
 // Audit log of every stock change (manual adjustments, reservations for installations, etc.).

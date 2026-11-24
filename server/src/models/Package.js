@@ -1,3 +1,5 @@
+// Package model (packages module): a solar system offered for sale — size, panels,
+// inverter, battery, price, warranty and the parts list used for the stock check.
 import mongoose from 'mongoose';
 
 const packageSchema = new mongoose.Schema(

@@ -1,4 +1,5 @@
-// Atomic sequence counters used for readable IDs such as SC-2026-0001 and TK-2026-0001.
+// Counter model (shared): atomic sequence numbers for readable IDs such as
+// SC-2026-0001 (orders) and TK-2026-0001 (tickets).
 import mongoose from 'mongoose';
 
 const counterSchema = new mongoose.Schema(
@@ -9,6 +10,7 @@ const counterSchema = new mongoose.Schema(
   { versionKey: false },
 );
 
+// Increases the counter for `key` and returns the new number.
 counterSchema.statics.next = async function next(key) {
   const doc = await this.findOneAndUpdate(
     { _id: key },

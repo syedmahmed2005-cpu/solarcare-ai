@@ -1,3 +1,5 @@
+// Customer interface "Quote & Order" (/customer/quote): saved quotes with details and a
+// "Place order" button. Also saves a guest's pending estimate right after login.
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Calculator, FileText, PackageOpen, ShoppingCart } from 'lucide-react';
@@ -5,8 +7,7 @@ import { api } from '../../lib/api.js';
 import { takePendingQuote } from '../../lib/pendingQuote.js';
 import { formatDate, formatPKR, PROPERTY_LABELS } from '../../lib/format.js';
 import EstimateResult from '../../components/EstimateResult.jsx';
-import Alert from '../../components/Alert.jsx';
-import { PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
 
 // One shared request for a guest's pending quote, so React's development double-mount
 // (StrictMode) neither saves it twice nor loses the result.

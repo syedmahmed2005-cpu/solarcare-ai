@@ -1,3 +1,5 @@
+// Appointment model (orders / scheduling, later tickets): an installation or service visit
+// with technician, customer, time, location and status.
 import mongoose from 'mongoose';
 
 export const APPOINTMENT_STATUSES = ['scheduled', 'en_route', 'in_progress', 'completed', 'cancelled', 'missed'];

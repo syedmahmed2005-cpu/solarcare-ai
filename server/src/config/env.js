@@ -1,5 +1,5 @@
-// Loads server/.env once and exposes a typed config object.
-// Every other module reads settings from here, never from process.env directly.
+// Loads server/.env once and exposes a config object to the whole API.
+// Stops with a clear message when a required variable is missing.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';

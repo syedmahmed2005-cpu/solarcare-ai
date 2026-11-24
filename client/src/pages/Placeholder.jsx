@@ -1,3 +1,5 @@
+// Placeholder page for sidebar items that are not built yet (customer, technician and
+// admin interfaces). Shows what the page will do and on which build day.
 import { Construction } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 

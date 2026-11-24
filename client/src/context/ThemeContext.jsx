@@ -1,10 +1,11 @@
+// Light/dark theme for the whole React app. Follows the system setting until the user
+// picks a theme with the toggle; the choice is saved in localStorage (guarded with try/catch).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-// Light/dark theme. Default follows the OS setting; an explicit choice is saved.
-// localStorage can throw (private mode, blocked storage), so every access is guarded.
 const STORAGE_KEY = 'solarcare_theme';
 const ThemeContext = createContext(null);
 
+// Reads the saved theme ("light"/"dark") or null; storage errors are ignored.
 function readSaved() {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
@@ -14,6 +15,7 @@ function readSaved() {
   }
 }
 
+// Saves the chosen theme; storage errors are ignored.
 function save(value) {
   try {
     localStorage.setItem(STORAGE_KEY, value);
@@ -22,9 +24,11 @@ function save(value) {
   }
 }
 
+// The operating system's preferred theme.
 const systemTheme = () =>
   window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 
+// Provides theme, setTheme and toggleTheme and sets data-theme on <html>.
 export function ThemeProvider({ children }) {
   const [saved, setSaved] = useState(readSaved);
   const [system, setSystem] = useState(systemTheme);
@@ -55,6 +59,7 @@ export function ThemeProvider({ children }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+// Hook to read or change the theme in any component.
 export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme must be used inside <ThemeProvider>');

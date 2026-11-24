@@ -1,3 +1,5 @@
+// User model (auth, customers and technicians modules): every account — customer,
+// technician or admin — with a hashed password (bcrypt) and role.
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
@@ -27,10 +29,12 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Hashes a plain password with bcrypt and stores the hash.
 userSchema.methods.setPassword = async function setPassword(plain) {
   this.passwordHash = await bcrypt.hash(plain, 10);
 };
 
+// Checks a plain password against the stored hash.
 userSchema.methods.comparePassword = function comparePassword(plain) {
   return bcrypt.compare(plain, this.passwordHash);
 };

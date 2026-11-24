@@ -1,7 +1,9 @@
+// Order progress timeline (customer and admin interfaces):
+// Pending → Payment Verified → Scheduled → In Progress → Completed, with dates.
 import { Check } from 'lucide-react';
 import { ORDER_STEPS, formatDate } from '../lib/format.js';
 
-// Pending -> Payment Verified -> Scheduled -> In Progress -> Completed
+// Shows the five order steps with the date each one was reached.
 export default function OrderTimeline({ order }) {
   const currentIndex = ORDER_STEPS.findIndex((s) => s.status === order.status);
   const reachedAt = (status) => order.statusHistory?.find((h) => h.status === status)?.at;

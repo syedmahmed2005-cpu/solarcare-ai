@@ -1,20 +1,22 @@
-// The ONLY place that sends email (Brevo HTTP API) or WhatsApp (WAHA, added on Day 2).
-// Sending never throws: failures are logged and stored in the Notification collection,
-// so a broken email can never break an order or payment request.
+// Notification service: the ONLY place that sends email (Brevo HTTP API) — and WhatsApp
+// (WAHA) later. Used by the orders module. Sending never throws; every attempt is logged in
+// Notification, and demo *.test addresses are skipped.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cloudinary from '../config/cloudinary.js';
 import { config } from '../config/env.js';
 import Notification from '../models/Notification.js';
-import { getSettings } from './settings.js';
+import Setting from '../models/Setting.js';
 import { renderEmail, renderText, formatPKR, formatDate } from './emailTemplates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PUBLIC_ID = 'solarcare/brand/logo-mark';
+// Website address used in email links.
 const clientUrl = () => config.clientUrls[0] || 'http://localhost:5173';
 
 // Upload the logo to Cloudinary once (if missing) and return a PNG URL for emails.
 let logoPromise;
+// Uploads the logo to Cloudinary once (if missing) and returns its PNG URL.
 export function getLogoUrl() {
   if (!logoPromise) {
     logoPromise = (async () => {
@@ -40,6 +42,7 @@ export function getLogoUrl() {
 // Demo accounts use the reserved .test domain, which can never receive email.
 const isUndeliverable = (email) => !email || /\.test$/i.test(email.trim());
 
+// Sends one email with Brevo and logs it; never throws.
 export async function sendEmail({ to, toName, subject, html, text, type, userId, payload }) {
   const log = { user: userId, channel: 'email', type, to, payload };
 
@@ -76,6 +79,7 @@ export async function sendEmail({ to, toName, subject, html, text, type, userId,
   }
 }
 
+// Builds the themed email (HTML + text) and sends it.
 async function sendTemplated({ to, toName, userId, type, subject, payload, content }) {
   const logoUrl = await getLogoUrl();
   return sendEmail({
@@ -90,6 +94,7 @@ async function sendTemplated({ to, toName, userId, type, subject, payload, conte
   });
 }
 
+// One line with the bank details for the advance payment.
 function paymentAccountsText(accounts = []) {
   if (!accounts.length) return 'Our team will share the payment account details with you.';
   return `Send the advance to: ${accounts.map((a) => [a.method, a.title, a.account].filter(Boolean).join(' — ')).join(' | ')}`;
@@ -99,7 +104,7 @@ function paymentAccountsText(accounts = []) {
 
 // Order placed -> customer
 export async function notifyOrderPlaced({ order, customer, pkg }) {
-  const { paymentAccounts } = await getSettings(['paymentAccounts']);
+  const { paymentAccounts } = await Setting.getMany(['paymentAccounts']);
   const payUrl = `${clientUrl()}/customer/orders/${order.orderId}/payment`;
   return sendTemplated({
     to: customer.email,
@@ -130,7 +135,9 @@ export async function notifyOrderPlaced({ order, customer, pkg }) {
   });
 }
 
+// Address parts joined with commas.
 const fullAddress = (a = {}) => [a.line1, a.area, a.city].filter(Boolean).join(', ');
+// Weekday, date and time in Pakistan time.
 const formatDateTime = (d) =>
   d
     ? new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' })
@@ -256,7 +263,7 @@ export async function notifyTechnicianAssigned({ order, customer, pkg, technicia
 
 // Payment proof submitted -> customer + admin
 export async function notifyPaymentProofReceived({ order, customer, pkg }) {
-  const { adminNotificationEmail } = await getSettings(['adminNotificationEmail']);
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
   const rows = [
     ['Order ID', order.orderId],
     ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],

@@ -1,12 +1,12 @@
-// Connection check for every external service used by the SolarCare API.
-// Each service is tested on its own and prints one PASS/FAIL line.
-// Secret values are never printed: every message passes through redact().
+// Service connection check (npm run check in server/): tests MongoDB, Cloudinary, Brevo
+// and Gemini one by one and prints PASS/FAIL. Secret values are never printed.
+// Note: it sends one real test email to BREVO_SENDER_EMAIL.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import { v2 as cloudinary } from 'cloudinary';
-import { applyDnsFallback } from '../src/config/dns.js';
+import { applyDnsFallback } from '../src/config/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env'), quiet: true });
@@ -27,21 +27,25 @@ const secretValues = [
 const mongoPassword = (env.MONGODB_URI || '').match(/^mongodb(?:\+srv)?:\/\/[^:]+:([^@]+)@/)?.[1];
 if (mongoPassword) secretValues.push(mongoPassword, decodeURIComponent(mongoPassword));
 
+// Replaces every secret value in a text with ***.
 function redact(text) {
   let out = String(text);
   for (const secret of secretValues) out = out.split(secret).join('***');
   return out;
 }
 
+// Prints one PASS/FAIL line (secrets removed).
 function line(status, service, detail) {
   console.log(redact(`${status.padEnd(4)}  ${service.padEnd(10)} ${detail}`));
 }
 
+// Stops a check when one of its variables is missing.
 function requireVars(names) {
   const missing = names.filter((n) => !env[n] || !env[n].trim());
   if (missing.length) throw new Error(`missing in server/.env: ${missing.join(', ')}`);
 }
 
+// Fails a promise that takes longer than TIMEOUT_MS.
 function withTimeout(promise, label) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -124,6 +128,7 @@ async function checkBrevo() {
 // ---------- Gemini ----------
 const geminiHeaders = () => ({ 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' });
 
+// Lists all Gemini models the API key can use.
 async function listGeminiModels() {
   const models = [];
   let pageToken = '';
@@ -156,6 +161,7 @@ function rankTextModels(models) {
   return candidates.sort((a, b) => score(b.name) - score(a.name));
 }
 
+// Puts gemini-embedding models first.
 function rankEmbeddingModels(models) {
   const candidates = models.filter((m) => m.supportedGenerationMethods?.includes('embedContent'));
   const score = (name) =>
@@ -163,6 +169,7 @@ function rankEmbeddingModels(models) {
   return candidates.sort((a, b) => score(b.name) - score(a.name));
 }
 
+// Tries models in order until one call works.
 async function tryModels(models, call, maxTries = 6) {
   const failures = [];
   for (const m of models.slice(0, maxTries)) {
@@ -176,6 +183,7 @@ async function tryModels(models, call, maxTries = 6) {
   return { name: null, failures };
 }
 
+// Lists models, then makes one tiny text call and one embedding call.
 async function checkGemini() {
   requireVars(['GEMINI_API_KEY']);
   const models = await listGeminiModels();

@@ -1,11 +1,14 @@
+// Customer interface home (/customer): order and quote counts, the latest order with its
+// timeline, or a button to get the first estimate.
 import { Link } from 'react-router';
 import { ArrowRight, Calculator, ClipboardList, CreditCard, FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatPKR } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { LoadingState, ErrorState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Clickable number tile.
 function Stat({ icon: Icon, label, value, to }) {
   return (
     <Link to={to} className="card flex items-center gap-4 p-5 transition hover:ring-1 hover:ring-leaf-500/40">
@@ -20,6 +23,7 @@ function Stat({ icon: Icon, label, value, to }) {
   );
 }
 
+// Welcome, counts and the latest order.
 export default function CustomerOverview() {
   const { user } = useAuth();
   const { data, error, loading, reload } = useApiData('/customer');

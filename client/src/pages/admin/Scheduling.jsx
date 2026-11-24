@@ -1,9 +1,12 @@
+// Admin interface scheduling page (/admin/scheduling): paid orders waiting for a date
+// and the list of scheduled installations.
 import { Link } from 'react-router';
 import { CalendarClock, CalendarCheck, ArrowRight } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Orders to schedule and installations already scheduled.
 export default function AdminScheduling() {
   const waiting = useApiData('/admin/orders?status=payment_verified');
   const scheduled = useApiData('/admin/orders?status=scheduled');

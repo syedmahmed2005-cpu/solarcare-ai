@@ -1,11 +1,13 @@
+// Admin interface dashboard (/admin): today's orders, payments to verify, orders to schedule,
+// scheduled installations, open tickets, low-stock alert, proof queue and upcoming jobs.
 import { Link } from 'react-router';
 import { ShoppingCart, CreditCard, CalendarCheck, CalendarClock, LifeBuoy, Boxes, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDateTime, formatPKR } from '../../lib/format.js';
-import Alert from '../../components/Alert.jsx';
-import { LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
+import { Alert, LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Stat tiles, low-stock alert, proof queue and upcoming installations.
 export default function AdminDashboard() {
   const { user } = useAuth();
   const { data, error, loading, reload } = useApiData('/admin/dashboard');

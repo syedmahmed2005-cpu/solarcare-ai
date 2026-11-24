@@ -1,3 +1,5 @@
+// React entry point (all interfaces): mounts <App /> inside the theme, router and
+// auth providers and loads the global styles.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';

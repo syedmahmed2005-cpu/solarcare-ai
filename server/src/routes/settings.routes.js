@@ -1,0 +1,43 @@
+// Settings module routes: /api/settings/public (website) and /api/admin/settings
+// (admin Settings page: read and save). Request body rules are defined here.
+import { Router } from 'express';
+import { z } from 'zod';
+import { getPublicSettings, getAdminSettings, updateAdminSettings } from '../controllers/settings.controller.js';
+import { allow } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { normalizePkPhone, isValidPkMobile } from '../utils/helpers.js';
+
+// Optional WhatsApp number: an empty string clears it.
+const optionalPhoneField = z
+  .string()
+  .trim()
+  .transform((v) => (v ? normalizePkPhone(v) : ''))
+  .refine((v) => v === '' || isValidPkMobile(v), { error: 'Enter a Pakistani mobile number like 0300 1234567' });
+
+const settingsSchema = z.object({
+  advancePaymentPercent: z.coerce
+    .number({ error: 'Enter the advance percentage' })
+    .int({ error: 'Whole numbers only' })
+    .min(5, { error: 'At least 5%' })
+    .max(100, { error: 'At most 100%' }),
+  supportWhatsapp: optionalPhoneField,
+  adminWhatsapp: optionalPhoneField,
+  adminNotificationEmail: z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })),
+  paymentAccounts: z
+    .array(
+      z.object({
+        method: z.string().trim().min(2, { error: 'Enter the method (e.g. Bank transfer)' }).max(40),
+        title: z.string().trim().min(2, { error: 'Enter the account title' }).max(80),
+        account: z.string().trim().min(4, { error: 'Enter the account number / IBAN' }).max(60),
+      }),
+    )
+    .max(5, { error: 'Up to 5 accounts' }),
+});
+
+const router = Router();
+
+router.get('/settings/public', getPublicSettings);
+router.get('/admin/settings', allow('admin'), getAdminSettings);
+router.put('/admin/settings', allow('admin'), validate(settingsSchema), updateAdminSettings);
+
+export default router;

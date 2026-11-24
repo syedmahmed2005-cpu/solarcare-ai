@@ -1,3 +1,5 @@
+// Order model (orders module): a customer's order with readable ID (SC-2026-0001), status
+// timeline, advance payment and its history, and the installation details.
 import mongoose from 'mongoose';
 import { nextReadableId } from './Counter.js';
 

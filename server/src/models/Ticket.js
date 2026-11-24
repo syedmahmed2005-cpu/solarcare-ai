@@ -1,3 +1,5 @@
+// Ticket model (tickets module, Day 2): customer complaints with readable ID (TK-2026-0001),
+// severity, safety flag, assigned technician, AI summary and history.
 import mongoose from 'mongoose';
 import { nextReadableId } from './Counter.js';
 
@@ -35,6 +37,7 @@ const ticketSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Gives a new ticket its readable ID and first history entry.
 ticketSchema.pre('validate', async function assignTicketId() {
   if (this.isNew && !this.ticketId) this.ticketId = await nextReadableId('TK');
   if (this.isNew && !this.history?.length) this.history = [{ status: this.status, note: 'Ticket created' }];

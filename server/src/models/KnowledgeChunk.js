@@ -1,7 +1,8 @@
+// KnowledgeChunk model (knowledge base, Day 3): one searchable piece of a document with its
+// 3072-dimension gemini-embedding-001 vector for RAG search.
 import mongoose from 'mongoose';
 
-// One searchable piece of a KnowledgeDoc. `embedding` holds a 3072-dimension
-// gemini-embedding-001 vector; the Atlas Vector Search index must match that size.
+// The Atlas Vector Search index on `embedding` must use numDimensions: 3072.
 const knowledgeChunkSchema = new mongoose.Schema(
   {
     doc: { type: mongoose.Schema.Types.ObjectId, ref: 'KnowledgeDoc', required: true, index: true },

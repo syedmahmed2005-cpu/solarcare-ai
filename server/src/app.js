@@ -1,17 +1,22 @@
-// Express application: security headers, CORS for the React client, JSON parsing,
-// API routes and the central error handler. server.js starts it.
+// Express application for the SolarCare API: security headers, CORS for the React client,
+// JSON parsing, one router per module (all under /api) and the central error handler.
+// server.js connects to MongoDB and starts this app.
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
 import { config } from './config/env.js';
-import authRoutes from './routes/auth.routes.js';
-import publicRoutes from './routes/public.routes.js';
-import customerRouter from './routes/customer.routes.js';
-import adminRouter from './routes/admin.routes.js';
-import { technicianRouter } from './routes/area.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
+import authRoutes from './routes/auth.routes.js';
+import packagesRoutes from './routes/packages.routes.js';
+import settingsRoutes from './routes/settings.routes.js';
+import quotesRoutes from './routes/quotes.routes.js';
+import ordersRoutes from './routes/orders.routes.js';
+import inventoryRoutes from './routes/inventory.routes.js';
+import techniciansRoutes from './routes/technicians.routes.js';
+import customersRoutes from './routes/customers.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
 
 const app = express();
 
@@ -19,10 +24,9 @@ app.set('trust proxy', 1); // Render sits behind a proxy
 app.use(helmet());
 app.use(
   cors({
+    // Allow tools without an Origin header (curl, n8n) and the configured client URLs.
     origin(origin, callback) {
-      // Allow tools without an Origin header (curl, n8n) and the configured client URLs.
-      if (!origin || config.clientUrls.includes(origin)) return callback(null, true);
-      return callback(null, false);
+      callback(null, !origin || config.clientUrls.includes(origin));
     },
     credentials: true,
   }),
@@ -31,20 +35,21 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (!config.isProd) app.use(morgan('dev'));
 
+// Health check used by hosting and the service check.
 app.get('/api/health', (req, res) => {
-  res.json({
-    success: true,
-    status: 'ok',
-    db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    time: new Date().toISOString(),
-  });
+  res.json({ success: true, status: 'ok', db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', time: new Date().toISOString() });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api', publicRoutes);
-app.use('/api/customer', customerRouter);
-app.use('/api/technician', technicianRouter);
-app.use('/api/admin', adminRouter);
+// Each module router defines its full paths (e.g. /customer/orders, /admin/orders).
+app.use('/api', authRoutes);
+app.use('/api', packagesRoutes);
+app.use('/api', settingsRoutes);
+app.use('/api', quotesRoutes);
+app.use('/api', ordersRoutes);
+app.use('/api', inventoryRoutes);
+app.use('/api', techniciansRoutes);
+app.use('/api', customersRoutes);
+app.use('/api', dashboardRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

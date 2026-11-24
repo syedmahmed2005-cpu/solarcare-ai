@@ -1,15 +1,16 @@
+// Admin interface technicians (/admin/technicians): create technician accounts with skills,
+// service areas and working hours, edit them, and deactivate/activate.
 import { useState } from 'react';
 import { Plus, Pencil, Power, UserCog, Mail, Phone, MapPin, Clock } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatPhone, WEEKDAYS } from '../../lib/format.js';
 import Modal from '../../components/Modal.jsx';
-import Alert from '../../components/Alert.jsx';
 import FormField from '../../components/FormField.jsx';
-import { PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
 
 const SKILLS = ['installation', 'inverter', 'battery', 'wiring', 'maintenance', 'net-metering'];
 
+// Dialog to create a technician account or edit one.
 function TechnicianForm({ tech, onSaved, onClose }) {
   const editing = Boolean(tech);
   const a = tech?.profile?.availability || {};
@@ -119,6 +120,7 @@ function TechnicianForm({ tech, onSaved, onClose }) {
   );
 }
 
+// Technician cards with edit and activate / deactivate buttons.
 export default function AdminTechnicians() {
   const { data, error, loading, reload } = useApiData('/admin/technicians');
   const [dialog, setDialog] = useState(null);

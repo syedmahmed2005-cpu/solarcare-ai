@@ -1,8 +1,9 @@
-// Keeps a guest's estimate inputs while they log in or register, so the quote
-// can be saved to their account afterwards. Storage access can throw, so it is guarded.
+// Public → customer handoff: keeps a guest's estimate while they log in or register,
+// so the Quote & Order page can save it to their account afterwards.
 const KEY = 'solarcare_pending_quote';
 let memory = null;
 
+// Saves a guest's estimate inputs until they log in.
 export function setPendingQuote(inputs) {
   memory = inputs;
   try {
@@ -26,6 +27,7 @@ export function takePendingQuote() {
   return value;
 }
 
+// True when a guest estimate is waiting to be saved.
 export function hasPendingQuote() {
   if (memory) return true;
   try {

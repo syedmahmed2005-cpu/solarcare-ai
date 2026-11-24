@@ -1,11 +1,12 @@
+// Admin interface scheduling panel (inside the order detail page): stock check, technicians
+// ranked by the scheduling engine with their earliest slot, and the confirm form.
 import { useState } from 'react';
 import { CalendarCheck, MapPin, Star, Wrench } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatDateTime, toPkInputValue, fromPkInputValue } from '../../lib/format.js';
-import Alert from '../../components/Alert.jsx';
-import { LoadingState, ErrorState, Badge } from '../../components/ui.jsx';
+import { Alert, LoadingState, ErrorState, Badge } from '../../components/ui.jsx';
 
+// Green/orange message about stock plus the full parts list.
 function StockCheck({ stock }) {
   const short = stock.lines.filter((l) => l.short > 0);
   return (
@@ -42,6 +43,7 @@ function StockCheck({ stock }) {
   );
 }
 
+// Thin bar showing a technician's score out of 100.
 function ScoreBar({ value }) {
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">

@@ -1,8 +1,10 @@
-// Entry point: connect to MongoDB, then start the HTTP server.
+// API entry point (npm run dev / npm start): connects to MongoDB, then starts the
+// Express app from app.js on PORT.
 import { config } from './config/env.js';
 import { connectDB } from './config/db.js';
 import app from './app.js';
 
+// Connects to MongoDB, then listens on PORT.
 async function start() {
   try {
     await connectDB();

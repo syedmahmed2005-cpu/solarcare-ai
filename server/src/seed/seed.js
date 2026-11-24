@@ -1,11 +1,14 @@
-// Demo data seed: npm run seed
-// Safe to run more than once. It never deletes anything:
-// - demo accounts are upserted by email and their passwords reset to the demo values
-// - packages, inventory and settings are only inserted if missing, so admin edits are kept
+// Demo data seed (npm run seed in server/): demo accounts, packages with parts lists,
+// inventory and settings. Safe to run more than once — it never deletes anything; demo
+// accounts get their passwords reset, other data is only added when missing.
 import mongoose from 'mongoose';
 import { connectDB, disconnectDB } from '../config/db.js';
 import { config } from '../config/env.js';
-import { User, TechnicianProfile, Package, InventoryItem, Setting } from '../models/index.js';
+import User from '../models/User.js';
+import TechnicianProfile from '../models/TechnicianProfile.js';
+import Package from '../models/Package.js';
+import InventoryItem from '../models/InventoryItem.js';
+import Setting from '../models/Setting.js';
 
 // Demo-only credentials, printed at the end. Never use these in production.
 const DEMO_USERS = [
@@ -170,6 +173,7 @@ const SETTINGS = [
   },
 ];
 
+// Creates or updates a demo account (and its technician profile).
 async function upsertUser(data) {
   const { password, profile, ...fields } = data;
   let user = await User.findOne({ email: fields.email });
@@ -189,6 +193,7 @@ async function upsertUser(data) {
   return { user, created };
 }
 
+// Inserts items whose key is not in the database yet; returns how many.
 async function insertMissing(Model, items, keyField) {
   let inserted = 0;
   for (const item of items) {
@@ -198,6 +203,7 @@ async function insertMissing(Model, items, keyField) {
   return inserted;
 }
 
+// Runs the whole seed and prints the demo accounts.
 async function seed() {
   await connectDB();
   // Make sure unique indexes exist before inserting.

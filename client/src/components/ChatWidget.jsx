@@ -1,3 +1,5 @@
+// Floating chat button shown on public and customer pages (public + customer interfaces).
+// The Gemini-powered assistant is connected on Day 3; for now it shows a welcome message.
 import { useState } from 'react';
 import { MessageCircle, X, Sparkles } from 'lucide-react';
 import { LogoMark } from './Logo.jsx';

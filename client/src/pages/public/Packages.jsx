@@ -1,10 +1,13 @@
+// Public packages page: all active packages loaded from the API, with an
+// "Order this package" button (guests log in first).
 import { Link } from 'react-router';
 import { Calculator, ShoppingCart } from 'lucide-react';
 import PackageCard from '../../components/PackageCard.jsx';
 import { LoadingState, ErrorState, PreliminaryLabel } from '../../components/ui.jsx';
-import { useApiData } from '../../lib/useApiData.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Loads the packages and shows one card per package.
 export default function Packages() {
   const { data, error, loading, reload } = useApiData('/packages');
   const settings = useApiData('/settings/public');

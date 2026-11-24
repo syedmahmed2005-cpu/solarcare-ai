@@ -1,4 +1,5 @@
-// Cloudinary client and a helper to upload in-memory files (from multer).
+// Cloudinary client for file uploads (orders module: payment proofs; later photos and
+// manuals) and a helper that uploads an in-memory file.
 import { v2 as cloudinary } from 'cloudinary';
 import { config } from './env.js';
 
@@ -9,6 +10,7 @@ cloudinary.config({
   secure: true,
 });
 
+// Uploads a file held in memory (from multer) to Cloudinary.
 export function uploadBuffer(buffer, options = {}) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({ resource_type: 'image', ...options }, (err, result) => {

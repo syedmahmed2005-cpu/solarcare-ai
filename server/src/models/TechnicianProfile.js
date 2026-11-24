@@ -1,3 +1,5 @@
+// TechnicianProfile model (technicians module): skills, service areas, working days and
+// hours, leave days and workload of a technician. Used by the scheduling engine.
 import mongoose from 'mongoose';
 
 export const TECH_SKILLS = ['installation', 'inverter', 'battery', 'wiring', 'maintenance', 'net-metering'];

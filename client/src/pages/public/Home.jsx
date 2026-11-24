@@ -1,13 +1,14 @@
+// Public home page: hero (as on the proposal cover), how it works in 5 steps,
+// packages preview, estimate call-to-action, FAQ and contact.
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import PackageCard from '../../components/PackageCard.jsx';
-import FaqList from '../../components/FaqList.jsx';
-import ContactCards from '../../components/ContactCards.jsx';
+import { FaqList, ContactCards, HOW_IT_WORKS, faqItems } from './InfoPages.jsx';
 import { LoadingState, ErrorState } from '../../components/ui.jsx';
-import { useApiData } from '../../lib/useApiData.js';
-import { HOW_IT_WORKS, faqItems } from '../../config/content.js';
+import { useApiData } from '../../lib/api.js';
 
+// Label + heading + text used at the top of each home page section.
 function SectionHeading({ label, title, text }) {
   return (
     <div className="max-w-2xl">
@@ -18,6 +19,7 @@ function SectionHeading({ label, title, text }) {
   );
 }
 
+// Loads packages and public settings and renders all home sections.
 export default function Home() {
   const packages = useApiData('/packages');
   const settings = useApiData('/settings/public');

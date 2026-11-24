@@ -39,21 +39,31 @@ Chatwoot is **not** used for now (its free cloud plan has no API). Build our own
 ## 4. Repository layout
 ```
 solarcare-ai/
-  client/        React app (Vite + Tailwind)
-  server/        Express API
+  client/src/
+    App.jsx, main.jsx, index.css
+    lib/          api.js (fetch + useApiData), format.js, pendingQuote.js
+    context/      AuthContext, ThemeContext
+    config/       navigation.js (menus)
+    layouts/      PublicLayout, DashboardLayout
+    components/   ui.jsx (small shared pieces), FormField, Logo, Modal, ... (one file per bigger component)
+    pages/        public/, auth/, customer/, technician/, admin/ (one file per screen)
+  server/
     src/
-      config/      db, cloudinary, env loading
-      models/      Mongoose models
-      routes/      route files per module
-      controllers/
-      services/    notify (email + WhatsApp), ai (gemini, rag), scheduling, estimator
-      middleware/  auth, roles, error handler, upload
-      jobs/        internal endpoints n8n calls
-      seed/        demo data seeding script
+      app.js, server.js
+      config/      env.js, db.js (+ DNS fallback), cloudinary.js
+      routes/      <module>.routes.js   (URLs, role checks, zod input rules)
+      controllers/ <module>.controller.js
+      models/      <Model>.js
+      services/    estimator, scheduling, notify (email + WhatsApp), emailTemplates, ai (Day 3)
+      middleware/  auth (protect/requireRole/allow), validate, upload, errorHandler
+      utils/       ApiError.js, helpers.js
+      seed/        seed.js
+    scripts/       check-services.js
   automation/
     docker-compose.yml   WAHA + n8n
     n8n-workflows/       exported workflow JSON files
   tests/         Playwright tests
+  docs/PROJECT_OVERVIEW.md   architecture, folder map, walkthrough, modules, viva Q&A
   CLAUDE.md
 ```
 
@@ -152,21 +162,21 @@ client/.env: `VITE_API_URL`
 
 ## 10a. Setup notes (verified)
 - `npm run check` in `server/` tests MongoDB, Cloudinary, Brevo and Gemini, printing one PASS/FAIL line each without secrets.
-- **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `src/config/db.js` must call `applyDnsFallback()` from `src/config/dns.js` before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
+- **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `connectDB()` in `src/config/db.js` calls `applyDnsFallback()` (same file) before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
 - **Gemini models:** `gemini-3.6-flash` (chat, sentiment) and `gemini-embedding-001` (RAG, 3072-dimension vectors; the Atlas Vector Search index must use `numDimensions: 3072`).
 - **Brevo:** the sender is a Gmail address, so test emails may land in spam. Check the spam folder during testing.
 
 ## 10b. Conventions in the code (Day 1)
 - **Versions:** Express 5 (async errors reach the error handler without wrappers), Mongoose 9, Zod 4, React 19, React Router 8 (import from `react-router`), Vite 8, Tailwind 4 (theme in `client/src/index.css` via `@theme`; shared classes like `btn-primary`, `card`, `label-caps` are `@utility` blocks).
-- **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`utils/phone.js`).
-- **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; schemas live in `src/validators/`.
-- **Role areas:** `/api/customer` (`routes/customer.routes.js`), `/api/admin` (`routes/admin.routes.js`, controllers in `controllers/admin/`) and `/api/technician` (`routes/area.routes.js`) are behind `protect` + `requireRole`; add new module routes to those routers. Public endpoints (`/api/packages`, `/api/settings/public`, `/api/estimator/*`) live in `routes/public.routes.js`. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`); the sidebar is `client/src/config/navigation.js` and built pages are registered in `BUILT_PAGES` / `EXTRA_ROUTES` in `client/src/App.jsx` (anything else shows a placeholder).
-- **Settings:** read with `getSettings([...keys])` from `services/settings.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`.
+- **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`normalizePkPhone` in `utils/helpers.js`).
+- **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; each module's zod schemas are defined at the top of its `routes/<module>.routes.js`.
+- **Modules & URLs:** each module router (`routes/<module>.routes.js`) is mounted on `/api` in `app.js` and writes full paths: public (`/packages`, `/settings/public`, `/estimator/*`), customer (`/customer/...`), technician (`/technician/...`), admin (`/admin/...`). Protect a route with `allow('customer' | 'technician' | 'admin')` from `middleware/auth.js`. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`); the sidebar is `client/src/config/navigation.js` and built pages are registered in `BUILT_PAGES` / `EXTRA_ROUTES` in `client/src/App.jsx` (anything else shows a placeholder). Background tasks such as emails use `runInBackground()` from `utils/helpers.js`.
+- **Settings:** read with `Setting.getMany([...keys])` from `models/Setting.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`.
 - **Estimator:** `services/estimator.js` is the single source of the formula, appliance list and assumptions text; the client only displays its result. Saved quotes are always recomputed on the server.
 - **Orders & payment:** order IDs `SC-YYYY-NNNN`; advance % is copied from settings onto each order. Payment proof = transaction reference + image (JPG/PNG/WebP ≤ 5 MB) uploaded via multer memory storage to Cloudinary folder `solarcare/payment-proofs`; a reference cannot be reused on another order.
 - **Emails:** only `services/notify.js` sends (Brevo HTTP API), using `services/emailTemplates.js` (table-based, inline styles, PNG logo uploaded once to Cloudinary as `solarcare/brand/logo-mark`). Sending never throws and is fire-and-forget from controllers; every attempt is logged in `Notification`. Addresses ending in `.test` are skipped. Admin alerts go to the `adminNotificationEmail` setting.
 - **Payment verification:** admin approves (→ `payment_verified`, receipt no. `RC-YYYY-NNNN`, receipt email) or rejects with a reason (order stays `pending`, payment `rejected`, customer can resubmit). Every submit/approve/reject is kept in `order.paymentHistory`.
-- **Inventory:** `quantity` = on hand, `reserved` = set aside for scheduled installations, available = quantity − reserved (low-stock when available ≤ `lowStockThreshold`). Change stock only through `services/inventory.js` (`adjustStock`, `reserveStock`), which logs every change in `StockMovement`. Each package has a `components` bill of materials (SKU + quantity) used for the stock check.
+- **Inventory:** `quantity` = on hand, `reserved` = set aside for scheduled installations, available = quantity − reserved (low-stock when available ≤ `lowStockThreshold`). Change stock only through the `InventoryItem` model functions (`InventoryItem.adjustStock`, `InventoryItem.reserveForOrder`; `InventoryItem.checkStock` compares a parts list with stock), which log every change in `StockMovement`. Each package has a `components` bill of materials (SKU + quantity) used for the stock check.
 - **Scheduling engine:** `services/scheduling.js`. Installations take 6 h. Score /100 = service area 35 + skills 20 (requires `installation`; bonus for wiring/inverter/battery/net-metering) + availability 30 (−3 per day after the preferred date) + workload 15 (jobs in the next 7 days). Earliest slot respects working days, hours, leave days, max jobs per day and existing appointments (searches 30 days, Pakistan time). Confirming creates an `Appointment`, reserves stock (refused when short unless the admin ticks "schedule anyway"), sets the order to `scheduled`, and emails the customer and technician.
 - **Test emails:** while testing, send only to `syedmahmed2005+<alias>@gmail.com` addresses (the admin alert setting is currently `syedmahmed2005+admin@gmail.com`).
 - **Guest → customer handoff:** a guest's estimate is kept in `sessionStorage` (`lib/pendingQuote.js`) and saved by `/customer/quote` after login/register; login/register keep `location.state.from` so users return where they were.
@@ -179,4 +189,12 @@ client/.env: `VITE_API_URL`
 - **Day 3:** knowledge base upload + RAG, web chat widget, WhatsApp bot, escalation flows, review sentiment, analytics charts, seed realistic demo data, Playwright tests, deploy (Render + Vercel + tunnel for WAHA/n8n), README with setup and demo accounts.
 
 ## 12. Definition of done for each module
-Works end to end in the browser, errors handled with clear messages, protected by the right role, tested (at least one happy-path test), committed to git, and `.env.example` updated.
+Works end to end in the browser, errors handled with clear messages, protected by the right role, tested (at least one happy-path test), committed to git, `.env.example` updated, and `docs/PROJECT_OVERVIEW.md` updated.
+
+## 13. Code clarity
+- Keep the folder structure simple and predictable: one route, one controller and one model file per module, named after the module (`orders.routes.js`, `orders.controller.js`, `Order.js`). No extra layers, wrappers or abstractions unless clearly needed.
+- Do not create unnecessary files. Prefer one clear file over several tiny ones.
+- Every file starts with a short English comment (2–4 lines) saying what the file does and which interface or module it belongs to.
+- Every important function gets a one-line English comment saying what it does.
+- Use simple, descriptive names. No clever tricks or very compact code.
+- Keep `docs/PROJECT_OVERVIEW.md` (architecture, folder map, request walkthrough, modules, viva questions) up to date as modules are built.

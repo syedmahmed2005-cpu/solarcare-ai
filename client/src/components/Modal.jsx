@@ -1,7 +1,9 @@
+// Dialog window used by admin pages (inventory, technicians). Closes on Escape or a
+// click on the dark backdrop.
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-// Simple accessible dialog. Closes on Escape or the backdrop.
+// Renders the dialog; `wide` makes it larger.
 export default function Modal({ title, onClose, children, wide = false }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();

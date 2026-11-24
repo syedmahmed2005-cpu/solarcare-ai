@@ -1,3 +1,5 @@
+// Quote model (quotes module): the Smart Requirement Form inputs and the estimator result
+// saved by a customer, and the order placed from it.
 import mongoose from 'mongoose';
 import { PROPERTY_TYPES } from '../services/estimator.js';
 

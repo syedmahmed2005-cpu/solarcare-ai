@@ -1,6 +1,8 @@
+// Route guards for the React app: ProtectedRoute lets only the given roles in (guests go to
+// login), GuestOnly keeps logged-in users away from the login/register pages.
 import { Navigate, useLocation } from 'react-router';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
-import Spinner from './Spinner.jsx';
+import { Spinner } from './ui.jsx';
 
 // Only lets users with one of `roles` through. Guests go to /login (and come back
 // afterwards); logged-in users with another role go to their own dashboard.

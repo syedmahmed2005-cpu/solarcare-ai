@@ -1,8 +1,10 @@
+// Estimator result card (public estimate page and customer quotes): recommended size, price,
+// key numbers, warnings, the calculation steps and the "Preliminary" label.
 import { Sun, Zap, Gauge, Ruler } from 'lucide-react';
-import Alert from './Alert.jsx';
-import { PreliminaryLabel } from './ui.jsx';
+import { Alert, PreliminaryLabel } from './ui.jsx';
 import { formatPKR } from '../lib/format.js';
 
+// One small number tile inside the result card.
 function Metric({ icon: Icon, label, value }) {
   return (
     <div className="rounded-xl border border-white/8 bg-navy-950/40 p-4">

@@ -1,9 +1,12 @@
+// Customer interface "My Orders" list (/customer/orders): every order with its
+// order status and payment status; a row opens the order detail.
 import { Link } from 'react-router';
 import { ClipboardList, Plus } from 'lucide-react';
-import { useApiData } from '../../lib/useApiData.js';
 import { formatDate, formatPKR } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
+import { useApiData } from '../../lib/api.js';
 
+// Loads the customer's orders and shows them as a table.
 export default function Orders() {
   const { data, error, loading, reload } = useApiData('/customer/orders');
   const orders = data?.orders;

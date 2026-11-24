@@ -1,3 +1,5 @@
+// Login state for the whole React app: current user, login, register and logout.
+// The JWT is kept in localStorage and checked with /api/auth/me when the app starts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, TOKEN_KEY } from '../lib/api.js';
 
@@ -9,10 +11,12 @@ export const DASHBOARD_PATHS = {
   admin: '/admin',
 };
 
+// Home page of each role after login.
 export function dashboardPathFor(role) {
   return DASHBOARD_PATHS[role] || '/';
 }
 
+// Provides user, loading, login, register and logout to the whole app.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
@@ -61,6 +65,7 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// Hook to read the auth state in any component.
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');

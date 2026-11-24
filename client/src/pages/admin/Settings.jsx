@@ -1,14 +1,16 @@
+// Admin interface settings (/admin/settings): advance %, bank details, WhatsApp numbers,
+// admin notification email, and package prices / visibility.
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Save } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatPKR } from '../../lib/format.js';
-import Alert from '../../components/Alert.jsx';
 import FormField from '../../components/FormField.jsx';
-import { PageHeader, LoadingState, ErrorState, Badge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, Badge } from '../../components/ui.jsx';
 
+// Shows "923001234567" as "03001234567" in the form.
 const toLocalPhone = (p) => (p && /^92\d{10}$/.test(p) ? `0${p.slice(2)}` : p || '');
 
+// Form for advance %, contacts, admin email and bank accounts.
 function GeneralSettings({ settings, onSaved }) {
   const [form, setForm] = useState(() => ({
     advancePaymentPercent: settings.advancePaymentPercent,
@@ -87,6 +89,7 @@ function GeneralSettings({ settings, onSaved }) {
   );
 }
 
+// One package row with its price input and show/hide button.
 function PackageRow({ pkg, onSaved }) {
   const [price, setPrice] = useState(String(pkg.price));
   const [state, setState] = useState({ busy: false, error: '' });
@@ -127,6 +130,7 @@ function PackageRow({ pkg, onSaved }) {
   );
 }
 
+// Loads the settings and package list for the two sections.
 export default function AdminSettings() {
   const { data, error, loading, reload } = useApiData('/admin/settings');
   const [packages, setPackages] = useState(null);

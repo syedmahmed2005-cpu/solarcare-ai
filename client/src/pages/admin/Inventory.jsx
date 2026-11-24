@@ -1,18 +1,21 @@
+// Admin interface inventory (/admin/inventory): stock table with reserved/available and
+// low-stock badges, add/edit/delete items, stock adjustments and stock history.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Plus, Pencil, ArrowUpDown, History, Search, Trash2, Boxes } from 'lucide-react';
-import { api } from '../../lib/api.js';
-import { useApiData } from '../../lib/useApiData.js';
+import { api, useApiData } from '../../lib/api.js';
 import { formatDateTime, formatPKR } from '../../lib/format.js';
 import Modal from '../../components/Modal.jsx';
-import Alert from '../../components/Alert.jsx';
 import FormField, { SelectField } from '../../components/FormField.jsx';
-import { PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
+import { Alert, PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
 
 const CATEGORIES = ['panel', 'inverter', 'battery', 'structure', 'cable', 'protection', 'accessory', 'other'];
+// Stock that is not reserved (can be negative when short).
 const available = (i) => (i.quantity || 0) - (i.reserved || 0);
+// True when available stock is at or below the alert level.
 const isLow = (i) => available(i) <= i.lowStockThreshold;
 
+// Dialog to add a new item or edit / delete an existing one.
 function ItemForm({ item, onSaved, onClose }) {
   const editing = Boolean(item);
   const [form, setForm] = useState({
@@ -91,6 +94,7 @@ function ItemForm({ item, onSaved, onClose }) {
   );
 }
 
+// Dialog to add or remove stock with a reason.
 function AdjustForm({ item, onSaved, onClose }) {
   const [direction, setDirection] = useState('add');
   const [amount, setAmount] = useState('');
@@ -137,6 +141,7 @@ function AdjustForm({ item, onSaved, onClose }) {
   );
 }
 
+// Dialog listing the last stock changes of an item.
 function HistoryModal({ item, onClose }) {
   const { data, error, loading } = useApiData(`/admin/inventory/${item._id}/movements`);
   return (
@@ -164,6 +169,7 @@ function HistoryModal({ item, onClose }) {
   );
 }
 
+// Stock table with search, category filter and low-stock filter.
 export default function AdminInventory() {
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApiData('/admin/inventory');

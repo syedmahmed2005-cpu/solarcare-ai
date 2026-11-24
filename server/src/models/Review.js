@@ -1,6 +1,7 @@
+// Review model (reviews module, Day 3): the customer's own star rating and text; Gemini only
+// adds sentiment and themes.
 import mongoose from 'mongoose';
 
-// The star rating is always the customer's own; Gemini only fills sentiment and themes.
 const reviewSchema = new mongoose.Schema(
   {
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

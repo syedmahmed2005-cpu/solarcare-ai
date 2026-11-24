@@ -1,9 +1,10 @@
-// 404 handler and central error handler. Every error response has the shape
-// { success: false, message, details? } so the client can show a clear message.
+// Central error handling for the whole API: 404 for unknown routes, and one JSON error
+// shape { success: false, message, details? } for validation, database, auth and upload errors.
 import mongoose from 'mongoose';
 import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
 
+// Turns any unknown /api route into a 404 JSON error.
 export function notFound(req, res, next) {
   next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
 }

@@ -1,3 +1,5 @@
+// SolarCare logo (all interfaces): the sun + leaf SVG mark, the "SolarCare" wordmark
+// and the combined linked logo used in headers and sidebars.
 import { useId } from 'react';
 import { Link } from 'react-router';
 
@@ -44,6 +46,7 @@ export function LogoMark({ className = 'h-10 w-10' }) {
   );
 }
 
+// "Solar" in white/navy + "Care" in the green gradient.
 export function Wordmark({ className = 'text-xl' }) {
   return (
     <span className={`font-display font-bold tracking-tight ${className}`}>
@@ -53,6 +56,7 @@ export function Wordmark({ className = 'text-xl' }) {
   );
 }
 
+// Mark + wordmark as a link (used in headers and sidebars).
 export default function Logo({ to = '/', size = 'md', tagline = false }) {
   const mark = size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
   const text = size === 'lg' ? 'text-3xl' : size === 'sm' ? 'text-lg' : 'text-xl';
