@@ -10,9 +10,11 @@ export class ApiRequestError extends Error {
     this.details = details || [];
   }
 
-  // Maps server validation details to { field: message } for forms.
+  // Maps server validation details to { field: message } for forms (first message per field).
   get fieldErrors() {
-    return Object.fromEntries(this.details.filter((d) => d.field).map((d) => [d.field, d.message]));
+    const out = {};
+    for (const d of this.details) if (d.field && !(d.field in out)) out[d.field] = d.message;
+    return out;
   }
 }
 

@@ -39,7 +39,21 @@ const orderSchema = new mongoose.Schema(
       verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       verifiedAt: Date,
       rejectReason: String,
+      rejectedAt: Date,
+      receiptNo: String, // issued when the advance is verified
     },
+    // Every payment event (submitted / verified / rejected), so earlier proofs are never lost.
+    paymentHistory: [
+      {
+        _id: false,
+        action: { type: String, enum: ['submitted', 'verified', 'rejected'] },
+        reference: String,
+        proofUrl: String,
+        note: String,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     installation: {
       technician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
@@ -47,6 +61,8 @@ const orderSchema = new mongoose.Schema(
       completedAt: Date,
       photos: [String],
       notes: String,
+      // Stock set aside for this installation when it was scheduled
+      reservedItems: [{ _id: false, sku: String, name: String, quantity: Number }],
     },
   },
   { timestamps: true },

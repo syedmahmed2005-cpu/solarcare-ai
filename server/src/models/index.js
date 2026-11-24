@@ -6,6 +6,7 @@ export { default as Package } from './Package.js';
 export { default as Quote } from './Quote.js';
 export { default as Order } from './Order.js';
 export { default as InventoryItem } from './InventoryItem.js';
+export { default as StockMovement } from './StockMovement.js';
 export { default as Warranty } from './Warranty.js';
 export { default as Ticket } from './Ticket.js';
 export { default as Appointment } from './Appointment.js';

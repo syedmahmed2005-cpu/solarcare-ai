@@ -130,6 +130,130 @@ export async function notifyOrderPlaced({ order, customer, pkg }) {
   });
 }
 
+const fullAddress = (a = {}) => [a.line1, a.area, a.city].filter(Boolean).join(', ');
+const formatDateTime = (d) =>
+  d
+    ? new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' })
+    : '—';
+
+// Payment verified -> customer, with a digital receipt
+export async function notifyPaymentVerified({ order, customer, pkg }) {
+  const balance = order.totalAmount - order.advanceAmount;
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'payment_verified',
+    subject: `Payment verified — receipt ${order.payment.receiptNo} for ${order.orderId}`,
+    payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo },
+    content: {
+      preheader: `Your advance of ${formatPKR(order.advanceAmount)} for ${order.orderId} is verified.`,
+      label: 'Payment receipt',
+      title: 'Your advance payment is verified',
+      paragraphs: [
+        `Thank you, ${customer.name.split(' ')[0]}! We have verified your advance payment. Your order is confirmed and we will now schedule your installation — you will get the date and technician details shortly.`,
+      ],
+      rows: [
+        ['Receipt no.', order.payment.receiptNo],
+        ['Order ID', order.orderId],
+        ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
+        ['Amount received', formatPKR(order.advanceAmount)],
+        ['Transaction reference', order.payment.reference],
+        ['Verified on', formatDate(order.payment.verifiedAt)],
+        ['Total price', formatPKR(order.totalAmount)],
+        ['Balance due after installation', formatPKR(balance)],
+      ],
+      cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
+      footerLines: ['Keep this email as your receipt for the advance payment.'],
+    },
+  });
+}
+
+// Payment rejected -> customer, with the reason and a link to submit again
+export async function notifyPaymentRejected({ order, customer, pkg }) {
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'payment_rejected',
+    subject: `Action needed: payment proof for ${order.orderId} was not accepted`,
+    payload: { orderId: order.orderId },
+    content: {
+      preheader: `We could not verify your payment proof for ${order.orderId}.`,
+      label: 'Action needed',
+      title: 'We could not verify your payment',
+      paragraphs: [
+        `We checked the payment proof you submitted for order ${order.orderId} (${pkg.name}) but could not accept it. Please check the reason below and submit the correct transaction reference and screenshot again.`,
+      ],
+      rows: [
+        ['Order ID', order.orderId],
+        ['Advance due', formatPKR(order.advanceAmount)],
+        ['Reference you submitted', order.payment.reference || '—'],
+      ],
+      highlight: `Reason: ${order.payment.rejectReason}`,
+      cta: { text: 'Submit payment again', url: `${clientUrl()}/customer/orders/${order.orderId}/payment` },
+    },
+  });
+}
+
+// Installation scheduled -> customer
+export async function notifyInstallationScheduled({ order, customer, pkg, technician, appointment }) {
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'installation_scheduled',
+    subject: `Installation scheduled for ${formatDateTime(appointment.scheduledAt)} — ${order.orderId}`,
+    payload: { orderId: order.orderId, appointmentId: appointment._id },
+    content: {
+      preheader: `Your ${pkg.name} installation is scheduled.`,
+      label: 'Installation scheduled',
+      title: 'Your installation date is confirmed',
+      paragraphs: [`Good news, ${customer.name.split(' ')[0]}! Your solar installation is scheduled. Our technician will contact you before arriving.`],
+      rows: [
+        ['Order ID', order.orderId],
+        ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
+        ['Date & time', formatDateTime(appointment.scheduledAt)],
+        ['Expected duration', `About ${appointment.durationHours} hours`],
+        ['Technician', `${technician.name}${technician.phone ? ` · +${technician.phone}` : ''}`],
+        ['Address', fullAddress(order.address)],
+      ],
+      highlight: 'Please make sure someone is home and the roof is accessible on the day.',
+      cta: { text: 'View your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
+    },
+  });
+}
+
+// New job assigned -> technician
+export async function notifyTechnicianAssigned({ order, customer, pkg, technician, appointment, reservedItems = [] }) {
+  return sendTemplated({
+    to: technician.email,
+    toName: technician.name,
+    userId: technician._id,
+    type: 'technician_assigned',
+    subject: `New installation: ${order.orderId} on ${formatDateTime(appointment.scheduledAt)}`,
+    payload: { orderId: order.orderId, appointmentId: appointment._id },
+    content: {
+      preheader: `${pkg.name} installation at ${fullAddress(order.address)}.`,
+      label: 'New job assigned',
+      title: `New installation job, ${technician.name.split(' ')[0]}`,
+      paragraphs: ['You have been assigned a new installation. Please check the details and equipment before the visit.'],
+      rows: [
+        ['Order ID', order.orderId],
+        ['Date & time', formatDateTime(appointment.scheduledAt)],
+        ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
+        ['Address', fullAddress(order.address)],
+        ['System', `${pkg.name} (${pkg.capacityKw} kW)`],
+        ...(order.customerNotes ? [['Customer notes', order.customerNotes]] : []),
+      ],
+      highlight: reservedItems.length
+        ? `Equipment reserved: ${reservedItems.map((i) => `${i.quantity} × ${i.name}`).join('; ')}`
+        : undefined,
+      cta: appointment.location?.mapUrl ? { text: 'Open location in Maps', url: appointment.location.mapUrl } : undefined,
+    },
+  });
+}
+
 // Payment proof submitted -> customer + admin
 export async function notifyPaymentProofReceived({ order, customer, pkg }) {
   const { adminNotificationEmail } = await getSettings(['adminNotificationEmail']);

@@ -1,0 +1,172 @@
+// Scheduling engine (CLAUDE.md section 7).
+// Ranks technicians for an installation by availability, service area, skills and workload,
+// and finds each technician's earliest free slot from the customer's preferred date.
+import User from '../models/User.js';
+import TechnicianProfile from '../models/TechnicianProfile.js';
+import Appointment from '../models/Appointment.js';
+import { pkDateString } from '../utils/dates.js';
+
+export const INSTALLATION_HOURS = 6;
+const SEARCH_DAYS = 30;
+const ACTIVE_STATUSES = ['scheduled', 'en_route', 'in_progress'];
+
+// Score weights (total 100)
+const W = { area: 35, skills: 20, availability: 30, workload: 15 };
+
+// ---- Pakistan-time date helpers (UTC+5, no daylight saving) ----
+const pkDate = (ymd, hour = 0, minute = 0) =>
+  new Date(`${ymd}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+05:00`);
+const addDays = (ymd, n) => new Date(pkDate(ymd, 12).getTime() + n * 86400000).toISOString().slice(0, 10);
+const weekday = (ymd) => pkDate(ymd, 12).getUTCDay(); // 0 = Sunday
+const toPkYmd = (date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+const pkHour = (date) => (date.getUTCHours() + 5) % 24 + date.getUTCMinutes() / 60;
+const diffDays = (a, b) => Math.round((pkDate(b, 12) - pkDate(a, 12)) / 86400000);
+
+// Skills an installation needs (required) and skills that help (preferred).
+export function requiredSkills(pkg) {
+  const required = ['installation'];
+  const preferred = ['wiring'];
+  if (pkg?.battery?.capacityKwh) preferred.push('battery', 'inverter');
+  else preferred.push('inverter');
+  preferred.push('net-metering');
+  return { required, preferred };
+}
+
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export function areaMatches(serviceAreas = [], area = '') {
+  const a = norm(area);
+  if (!a) return false;
+  return serviceAreas.some((s) => {
+    const n = norm(s);
+    return n && (a.includes(n) || n.includes(a));
+  });
+}
+
+// Earliest start on `ymd` that fits `hours` without overlapping existing jobs.
+function firstFreeStart(ymd, dayJobs, availability, hours) {
+  const { startHour = 9, endHour = 18, maxJobsPerDay = 3 } = availability || {};
+  if (dayJobs.length >= maxJobsPerDay) return null;
+  const busy = dayJobs
+    .map((j) => ({ from: pkHour(j.scheduledAt), to: pkHour(j.scheduledAt) + (j.durationHours || INSTALLATION_HOURS) }))
+    .sort((x, y) => x.from - y.from);
+  let start = startHour;
+  for (const b of busy) {
+    if (start + hours <= b.from) break;
+    start = Math.max(start, b.to);
+  }
+  // Round up to the next half hour.
+  start = Math.ceil(start * 2) / 2;
+  if (start + hours > endHour) return null;
+  return pkDate(ymd, Math.floor(start), (start % 1) * 60);
+}
+
+function isOnLeave(profile, ymd) {
+  return (profile.leaveDays || []).some((d) => toPkYmd(new Date(d)) === ymd);
+}
+
+/**
+ * Suggests technicians for an order.
+ * @returns {Promise<Array>} ranked suggestions (eligible first)
+ */
+export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOURS } = {}) {
+  const tomorrow = pkDateString(1);
+  const preferred = order.preferredDate ? toPkYmd(new Date(order.preferredDate)) : tomorrow;
+  const fromYmd = preferred > tomorrow ? preferred : tomorrow;
+  const toYmd = addDays(fromYmd, SEARCH_DAYS);
+  const { required, preferred: preferredSkills } = requiredSkills(pkg);
+
+  const techs = await User.find({ role: 'technician', isActive: true }).lean();
+  const profiles = await TechnicianProfile.find({ user: { $in: techs.map((t) => t._id) } }).lean();
+  const profileOf = Object.fromEntries(profiles.map((p) => [String(p.user), p]));
+
+  // All active appointments in the search window (plus the coming week for workload).
+  const windowStart = pkDate(pkDateString(0));
+  const appts = await Appointment.find({
+    technician: { $in: techs.map((t) => t._id) },
+    status: { $in: ACTIVE_STATUSES },
+    scheduledAt: { $gte: windowStart, $lt: pkDate(addDays(toYmd, 1)) },
+  }).lean();
+
+  const suggestions = techs.map((tech) => {
+    const profile = profileOf[String(tech._id)] || { skills: [], serviceAreas: [], availability: {} };
+    const mine = appts.filter((a) => String(a.technician) === String(tech._id));
+    const byDay = {};
+    for (const a of mine) (byDay[toPkYmd(new Date(a.scheduledAt))] ||= []).push(a);
+
+    // Earliest free slot
+    let slot = null;
+    for (let i = 0; i <= SEARCH_DAYS && !slot; i += 1) {
+      const ymd = addDays(fromYmd, i);
+      const workDays = profile.availability?.workDays || [1, 2, 3, 4, 5, 6];
+      if (!workDays.includes(weekday(ymd)) || isOnLeave(profile, ymd)) continue;
+      slot = firstFreeStart(ymd, byDay[ymd] || [], profile.availability, hours);
+    }
+
+    const missingSkills = required.filter((s) => !profile.skills?.includes(s));
+    const matchedPreferred = preferredSkills.filter((s) => profile.skills?.includes(s));
+    const inArea = areaMatches(profile.serviceAreas, order.address?.area) || areaMatches(profile.serviceAreas, order.address?.line1);
+    const nextWeekJobs = mine.filter((a) => new Date(a.scheduledAt) < pkDate(addDays(pkDateString(0), 7))).length;
+    const weeklyCapacity = (profile.availability?.maxJobsPerDay || 3) * (profile.availability?.workDays?.length || 6);
+
+    const daysLate = slot ? diffDays(preferred, toPkYmd(slot)) : null;
+    const score = {
+      area: inArea ? W.area : 0,
+      skills: missingSkills.length ? 0 : Math.round(W.skills * (matchedPreferred.length / preferredSkills.length)),
+      availability: slot ? Math.max(0, W.availability - 3 * Math.max(0, daysLate)) : 0,
+      workload: Math.round(W.workload * Math.max(0, 1 - nextWeekJobs / weeklyCapacity)),
+    };
+    const total = score.area + score.skills + score.availability + score.workload;
+
+    const reasons = [];
+    reasons.push(inArea ? `Covers ${order.address?.area}` : `Outside service area (${(profile.serviceAreas || []).join(', ') || 'none set'})`);
+    if (missingSkills.length) reasons.push(`Missing required skill: ${missingSkills.join(', ')}`);
+    else reasons.push(`Skills: ${(profile.skills || []).join(', ')}`);
+    reasons.push(slot ? (daysLate <= 0 ? 'Free on the preferred date' : `Free ${daysLate} day${daysLate > 1 ? 's' : ''} after the preferred date`) : `No free slot in the next ${SEARCH_DAYS} days`);
+    reasons.push(`${nextWeekJobs} job${nextWeekJobs === 1 ? '' : 's'} in the next 7 days`);
+
+    return {
+      technician: { _id: tech._id, name: tech.name, phone: tech.phone, email: tech.email },
+      skills: profile.skills || [],
+      serviceAreas: profile.serviceAreas || [],
+      eligible: !missingSkills.length && Boolean(slot),
+      areaMatch: inArea,
+      missingSkills,
+      earliestSlot: slot,
+      nextWeekJobs,
+      score: total,
+      breakdown: score,
+      reasons,
+    };
+  });
+
+  return suggestions.sort(
+    (a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || (a.earliestSlot || Infinity) - (b.earliestSlot || Infinity),
+  );
+}
+
+// Checks that a technician can take a job at `start` (working day, hours, no overlap, daily limit).
+export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HOURS) {
+  const profile = await TechnicianProfile.findOne({ user: technicianId }).lean();
+  const ymd = toPkYmd(start);
+  const availability = profile?.availability || {};
+  const workDays = availability.workDays || [1, 2, 3, 4, 5, 6];
+  if (!workDays.includes(weekday(ymd))) return 'The technician does not work on that day';
+  if (profile && isOnLeave(profile, ymd)) return 'The technician is on leave that day';
+  const h = pkHour(start);
+  if (h < (availability.startHour ?? 9) || h + hours > (availability.endHour ?? 18)) {
+    return `Choose a start time between ${availability.startHour ?? 9}:00 and ${(availability.endHour ?? 18) - hours}:00`;
+  }
+  const dayJobs = await Appointment.find({
+    technician: technicianId,
+    status: { $in: ACTIVE_STATUSES },
+    scheduledAt: { $gte: pkDate(ymd), $lt: pkDate(addDays(ymd, 1)) },
+  }).lean();
+  if (dayJobs.length >= (availability.maxJobsPerDay || 3)) return 'The technician already has the maximum number of jobs that day';
+  const overlaps = dayJobs.some((j) => {
+    const from = pkHour(new Date(j.scheduledAt));
+    const to = from + (j.durationHours || INSTALLATION_HOURS);
+    return h < to && from < h + hours;
+  });
+  return overlaps ? 'The technician has another job at that time' : null;
+}

@@ -77,7 +77,9 @@ export async function getQuote(req, res) {
 async function findOwnOrder(req) {
   const orderId = String(req.params.orderId || '').toUpperCase();
   if (!/^SC-\d{4}-\d{4,}$/.test(orderId)) throw ApiError.notFound('Order not found');
-  const order = await Order.findOne({ orderId, customer: req.user._id }).populate('package', PACKAGE_FIELDS);
+  const order = await Order.findOne({ orderId, customer: req.user._id })
+    .populate('package', PACKAGE_FIELDS)
+    .populate('installation.technician', 'name phone');
   if (!order) throw ApiError.notFound('Order not found');
   return order;
 }
@@ -168,6 +170,7 @@ export async function submitPayment(req, res) {
     'payment.submittedAt': new Date(),
     'payment.rejectReason': undefined,
   });
+  order.paymentHistory.push({ action: 'submitted', reference, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
 
   background(notifyPaymentProofReceived({ order, customer: req.user, pkg: order.package }), 'payment_proof_received');

@@ -26,6 +26,14 @@ const packageSchema = new mongoose.Schema(
       installation: { type: Number, default: 1 },
     },
     specs: [String],
+    // Bill of materials: inventory needed to install one system (checked/reserved when scheduling)
+    components: [
+      {
+        _id: false,
+        sku: { type: String, required: true, uppercase: true, trim: true },
+        quantity: { type: Number, required: true, min: 0 },
+      },
+    ],
     description: String,
     active: { type: Boolean, default: true },
   },

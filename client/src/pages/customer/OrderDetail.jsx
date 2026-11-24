@@ -89,6 +89,13 @@ export default function OrderDetail() {
                   <InfoRow label="Installation address">{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ')}</InfoRow>
                   <InfoRow label="Preferred date">{formatDate(order.preferredDate)}</InfoRow>
                   {order.installation?.scheduledAt && <InfoRow label="Scheduled for">{formatDate(order.installation.scheduledAt, true)}</InfoRow>}
+                  {order.installation?.technician?.name && (
+                    <InfoRow label="Technician">
+                      {order.installation.technician.name}
+                      {order.installation.technician.phone ? ` · +${order.installation.technician.phone}` : ''}
+                    </InfoRow>
+                  )}
+                  {order.payment?.receiptNo && <InfoRow label="Receipt no.">{order.payment.receiptNo}</InfoRow>}
                   {order.customerNotes && <InfoRow label="Your notes">{order.customerNotes}</InfoRow>}
                 </dl>
               </div>

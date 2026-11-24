@@ -116,6 +116,25 @@ const PACKAGES = [
   },
 ];
 
+// Bill of materials per package (inventory SKUs). Checked and reserved when an installation is scheduled.
+const PACKAGE_COMPONENTS = {
+  'Starter 3 kW': [
+    ['PNL-585-NB', 6], ['INV-OG-3K', 1], ['STR-GI-KW', 3], ['CBL-DC-6', 40], ['CBL-AC-10', 20], ['ACC-MC4', 4], ['PRT-DCB', 1], ['PRT-EARTH', 1],
+  ],
+  'Home 5 kW': [
+    ['PNL-585-NB', 9], ['INV-HY-6K', 1], ['BAT-LFP-5', 1], ['STR-GI-KW', 5], ['CBL-DC-6', 60], ['CBL-AC-10', 20], ['ACC-MC4', 6], ['PRT-DCB', 1], ['PRT-EARTH', 1],
+  ],
+  'Family 8 kW': [
+    ['PNL-585-NB', 14], ['INV-HY-8K', 1], ['BAT-LFP-5', 1], ['STR-GI-KW', 8], ['CBL-DC-6', 90], ['CBL-AC-10', 25], ['ACC-MC4', 8], ['PRT-DCB', 1], ['PRT-EARTH', 1],
+  ],
+  'Premium 10 kW': [
+    ['PNL-585-NB', 18], ['INV-HY-10K', 1], ['BAT-LFP-10', 1], ['STR-GI-KW', 10], ['CBL-DC-6', 110], ['CBL-AC-10', 25], ['ACC-MC4', 10], ['PRT-DCB', 1], ['PRT-EARTH', 1],
+  ],
+  'Commercial 15 kW': [
+    ['PNL-585-NB', 26], ['INV-OG-15K', 1], ['STR-GI-KW', 15], ['CBL-DC-6', 150], ['CBL-AC-10', 30], ['ACC-MC4', 14], ['PRT-DCB', 2], ['PRT-EARTH', 1],
+  ],
+};
+
 const INVENTORY = [
   { name: `${PANEL} panel`, category: 'panel', sku: 'PNL-585-NB', quantity: 140, unit: 'pcs', lowStockThreshold: 30, unitCost: 32000 },
   { name: 'On-grid inverter 3 kW', category: 'inverter', sku: 'INV-OG-3K', quantity: 6, unit: 'pcs', lowStockThreshold: 2, unitCost: 140000 },
@@ -195,7 +214,19 @@ async function seed() {
   const invCount = await insertMissing(InventoryItem, INVENTORY, 'sku');
   const setCount = await insertMissing(Setting, SETTINGS, 'key');
 
+  // Add the bill of materials to packages that do not have one yet (admin edits are kept).
+  let bomCount = 0;
+  for (const [name, list] of Object.entries(PACKAGE_COMPONENTS)) {
+    const components = list.map(([sku, quantity]) => ({ sku, quantity }));
+    const res = await Package.updateOne(
+      { name, $or: [{ components: { $exists: false } }, { components: { $size: 0 } }] },
+      { $set: { components } },
+    );
+    bomCount += res.modifiedCount;
+  }
+
   console.log('\nSeed complete');
+  console.log(`  package parts lists: ${bomCount} added`);
   console.log(`  packages:  ${pkgCount} added (${PACKAGES.length} total in seed)`);
   console.log(`  inventory: ${invCount} added (${INVENTORY.length} total in seed)`);
   console.log(`  settings:  ${setCount} added (${SETTINGS.length} total in seed)`);

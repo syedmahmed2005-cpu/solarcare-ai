@@ -19,6 +19,16 @@ import Orders from './pages/customer/Orders.jsx';
 import OrderDetail from './pages/customer/OrderDetail.jsx';
 import Payment from './pages/customer/Payment.jsx';
 import Payments from './pages/customer/Payments.jsx';
+import AdminDashboard from './pages/admin/Dashboard.jsx';
+import AdminOrders from './pages/admin/Orders.jsx';
+import AdminOrderDetail from './pages/admin/OrderDetail.jsx';
+import AdminPayments from './pages/admin/Payments.jsx';
+import AdminScheduling from './pages/admin/Scheduling.jsx';
+import AdminInventory from './pages/admin/Inventory.jsx';
+import AdminTechnicians from './pages/admin/Technicians.jsx';
+import AdminCustomers from './pages/admin/Customers.jsx';
+import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
+import AdminSettings from './pages/admin/Settings.jsx';
 import { AREAS } from './config/navigation.js';
 
 // Built pages per area, keyed by sidebar path ('' = dashboard home).
@@ -30,6 +40,16 @@ const BUILT_PAGES = {
     orders: Orders,
     payments: Payments,
   },
+  admin: {
+    '': AdminDashboard,
+    orders: AdminOrders,
+    payments: AdminPayments,
+    scheduling: AdminScheduling,
+    inventory: AdminInventory,
+    technicians: AdminTechnicians,
+    customers: AdminCustomers,
+    settings: AdminSettings,
+  },
 };
 
 // Routes that are not sidebar items.
@@ -38,6 +58,10 @@ const EXTRA_ROUTES = {
     { path: 'orders/new', Component: NewOrder },
     { path: 'orders/:orderId', Component: OrderDetail },
     { path: 'orders/:orderId/payment', Component: Payment },
+  ],
+  admin: [
+    { path: 'orders/:orderId', Component: AdminOrderDetail },
+    { path: 'customers/:id', Component: AdminCustomerDetail },
   ],
   technician: [
     {

@@ -73,6 +73,36 @@ export const PaymentStatusBadge = ({ status = 'not_submitted' }) => (
   <Badge tone={PAYMENT_TONE[status]}>{PAYMENT_STATUS_LABELS[status] || status}</Badge>
 );
 
+// Number tile for dashboards. `tone` highlights tiles that need attention.
+export function StatCard({ icon: Icon, label, value, to, tone = 'green', hint }) {
+  const toneClass = {
+    green: 'bg-leaf-500/10 text-leaf-fg',
+    orange: 'bg-solar-500/10 text-solar-fg',
+    red: 'bg-red-500/10 text-danger-fg',
+    sky: 'bg-sky-500/10 text-sky-fg',
+  }[tone];
+  const body = (
+    <>
+      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="font-display text-2xl font-bold text-white">{value}</p>
+        <p className="text-sm text-mist-400">{label}</p>
+        {hint && <p className="text-xs text-mist-500">{hint}</p>}
+      </div>
+    </>
+  );
+  const cls = 'card flex items-center gap-4 p-5';
+  return to ? (
+    <Link to={to} className={`${cls} transition hover:ring-1 hover:ring-leaf-500/40`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
 // Label / value pair for detail cards.
 export function InfoRow({ label, children }) {
   return (

@@ -12,6 +12,28 @@ export const formatDate = (d, withTime = false) =>
       })
     : '—';
 
+export const formatDateTime = (d) =>
+  d
+    ? new Date(d).toLocaleString('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Karachi',
+      })
+    : '—';
+
+// <input type="datetime-local"> works in Pakistan time regardless of the browser's zone.
+export function toPkInputValue(date) {
+  if (!date) return '';
+  const pk = new Date(new Date(date).getTime() + 5 * 3600000); // shift to UTC+5
+  return pk.toISOString().slice(0, 16);
+}
+export const fromPkInputValue = (value) => (value ? new Date(`${value}:00+05:00`).toISOString() : '');
+
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 // "923001234567" -> "+92 300 1234567"
 export const formatPhone = (p) => (p && /^92\d{10}$/.test(p) ? `+92 ${p.slice(2, 5)} ${p.slice(5)}` : p || '');
 

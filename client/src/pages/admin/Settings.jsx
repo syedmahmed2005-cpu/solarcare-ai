@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Save } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { useApiData } from '../../lib/useApiData.js';
+import { formatPKR } from '../../lib/format.js';
+import Alert from '../../components/Alert.jsx';
+import FormField from '../../components/FormField.jsx';
+import { PageHeader, LoadingState, ErrorState, Badge } from '../../components/ui.jsx';
+
+const toLocalPhone = (p) => (p && /^92\d{10}$/.test(p) ? `0${p.slice(2)}` : p || '');
+
+function GeneralSettings({ settings, onSaved }) {
+  const [form, setForm] = useState(() => ({
+    advancePaymentPercent: settings.advancePaymentPercent,
+    supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
+    adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
+    adminNotificationEmail: settings.adminNotificationEmail,
+    paymentAccounts: settings.paymentAccounts?.length ? settings.paymentAccounts : [{ method: 'Bank transfer', title: '', account: '' }],
+  }));
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const set = (name, value) => {
+    setForm((f) => ({ ...f, [name]: value }));
+    setErrors((e) => ({ ...e, [name]: undefined }));
+  };
+  const setAccount = (i, key, value) => {
+    set('paymentAccounts', form.paymentAccounts.map((a, j) => (j === i ? { ...a, [key]: value } : a)));
+    setErrors((e) => ({ ...e, [`paymentAccounts.${i}.${key}`]: undefined }));
+  };
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      const data = await api('/admin/settings', {
+        method: 'PUT',
+        body: { ...form, paymentAccounts: form.paymentAccounts.filter((a) => a.method || a.title || a.account) },
+      });
+      setMessage({ type: 'success', text: 'Settings saved. The new advance percentage applies to new orders.' });
+      onSaved(data.settings);
+    } catch (err) {
+      setErrors(err.fieldErrors);
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="card space-y-6" noValidate>
+      <h2 className="text-lg font-semibold">Payments & contacts</h2>
+      {message && <Alert type={message.type}>{message.text}</Alert>}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Advance payment (%)" name="advancePaymentPercent" type="number" min="5" max="100" value={form.advancePaymentPercent} onChange={(e) => set('advancePaymentPercent', e.target.value)} error={errors.advancePaymentPercent} hint="Applies to orders placed after saving." />
+        <FormField label="Admin notification email" name="adminNotificationEmail" type="email" value={form.adminNotificationEmail} onChange={(e) => set('adminNotificationEmail', e.target.value)} error={errors.adminNotificationEmail} hint="Receives alerts such as new payment proofs." />
+        <FormField label="Support WhatsApp" name="supportWhatsapp" type="tel" placeholder="0300 1234567" value={form.supportWhatsapp} onChange={(e) => set('supportWhatsapp', e.target.value)} error={errors.supportWhatsapp} hint="Shown on the website; receives escalations." />
+        <FormField label="Admin WhatsApp" name="adminWhatsapp" type="tel" placeholder="0300 1234567" value={form.adminWhatsapp} onChange={(e) => set('adminWhatsapp', e.target.value)} error={errors.adminWhatsapp} hint="Receives daily summaries." />
+      </div>
+
+      <fieldset>
+        <legend className="field-label">Bank details for the advance payment</legend>
+        <div className="space-y-3">
+          {form.paymentAccounts.map((a, i) => (
+            <div key={i} className="grid gap-3 rounded-xl border border-white/8 p-3 sm:grid-cols-[1fr_1.2fr_1.4fr_auto] sm:items-end">
+              <FormField label="Method" name={`method-${i}`} placeholder="Bank transfer" value={a.method} onChange={(e) => setAccount(i, 'method', e.target.value)} error={errors[`paymentAccounts.${i}.method`]} />
+              <FormField label="Account title" name={`title-${i}`} placeholder="SolarCare Pvt Ltd" value={a.title} onChange={(e) => setAccount(i, 'title', e.target.value)} error={errors[`paymentAccounts.${i}.title`]} />
+              <FormField label="Account no. / IBAN" name={`account-${i}`} placeholder="PK00 XXXX 0000 0000 0000 0000" value={a.account} onChange={(e) => setAccount(i, 'account', e.target.value)} error={errors[`paymentAccounts.${i}.account`]} />
+              <button type="button" className="btn-ghost h-11 px-3" onClick={() => set('paymentAccounts', form.paymentAccounts.filter((_, j) => j !== i))} aria-label={`Remove account ${i + 1}`}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+        {form.paymentAccounts.length < 5 && (
+          <button type="button" className="btn-ghost mt-3" onClick={() => set('paymentAccounts', [...form.paymentAccounts, { method: '', title: '', account: '' }])}>
+            <Plus className="h-4 w-4" /> Add account
+          </button>
+        )}
+      </fieldset>
+
+      <button className="btn-primary" disabled={busy}><Save className="h-4 w-4" /> {busy ? 'Saving…' : 'Save settings'}</button>
+    </form>
+  );
+}
+
+function PackageRow({ pkg, onSaved }) {
+  const [price, setPrice] = useState(String(pkg.price));
+  const [state, setState] = useState({ busy: false, error: '' });
+  useEffect(() => setPrice(String(pkg.price)), [pkg.price]);
+
+  async function save(body) {
+    setState({ busy: true, error: '' });
+    try {
+      const data = await api(`/admin/packages/${pkg._id}`, { method: 'PATCH', body });
+      onSaved(data.package);
+      setState({ busy: false, error: '' });
+    } catch (err) {
+      setState({ busy: false, error: err.fieldErrors.price || err.message });
+    }
+  }
+
+  const changed = Number(price) !== pkg.price;
+  return (
+    <tr>
+      <td className="px-5 py-3">
+        <span className="font-medium text-white">{pkg.name}</span>
+        <span className="block text-xs text-mist-500">{pkg.capacityKw} kW · {pkg.systemType}</span>
+      </td>
+      <td className="px-5 py-3">
+        <div className="flex items-center gap-2">
+          <input className={`input w-40 ${state.error ? 'input-error' : ''}`} type="number" min="10000" step="1000" value={price} onChange={(e) => setPrice(e.target.value)} aria-label={`Price for ${pkg.name}`} />
+          <button className="btn-primary px-3 py-2" disabled={!changed || state.busy} onClick={() => save({ price: Number(price) })}>{state.busy ? '…' : 'Save'}</button>
+        </div>
+        {state.error ? <p className="mt-1 text-xs text-danger-fg">{state.error}</p> : <p className="mt-1 text-xs text-mist-500">Now {formatPKR(pkg.price)}</p>}
+      </td>
+      <td className="px-5 py-3">
+        <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => save({ active: !pkg.active })} disabled={state.busy}>
+          {pkg.active ? <Badge tone="green">Active</Badge> : <Badge tone="gray">Hidden</Badge>}
+          <span className="ml-1">{pkg.active ? 'Hide' : 'Show'}</span>
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+export default function AdminSettings() {
+  const { data, error, loading, reload } = useApiData('/admin/settings');
+  const [packages, setPackages] = useState(null);
+  const list = packages || data?.packages || [];
+
+  return (
+    <div className="space-y-8">
+      <PageHeader label="Settings" title="Business settings" subtitle="Changes apply immediately across the website, emails and new orders." />
+      {loading && <LoadingState />}
+      {error && <ErrorState error={error} onRetry={reload} />}
+      {data && (
+        <>
+          <GeneralSettings settings={data.settings} onSaved={() => {}} />
+          <section className="card overflow-x-auto p-0">
+            <div className="px-6 pt-6">
+              <h2 className="text-lg font-semibold">Package prices</h2>
+              <p className="mt-1 text-sm text-mist-400">New prices are used for new estimates and orders; existing orders keep their price.</p>
+            </div>
+            <table className="mt-4 w-full min-w-[620px] text-left text-sm">
+              <thead className="border-y border-white/8 text-xs uppercase tracking-wider text-mist-500">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Package</th>
+                  <th className="px-5 py-3 font-semibold">Price (PKR)</th>
+                  <th className="px-5 py-3 font-semibold">On website</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/8">
+                {list.map((p) => (
+                  <PackageRow key={p._id} pkg={p} onSaved={(updated) => setPackages(list.map((x) => (x._id === updated._id ? { ...x, ...updated } : x)))} />
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

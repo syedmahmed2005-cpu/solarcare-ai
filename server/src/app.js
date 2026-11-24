@@ -9,7 +9,8 @@ import { config } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import publicRoutes from './routes/public.routes.js';
 import customerRouter from './routes/customer.routes.js';
-import { technicianRouter, adminRouter } from './routes/area.routes.js';
+import adminRouter from './routes/admin.routes.js';
+import { technicianRouter } from './routes/area.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();

@@ -1,0 +1,55 @@
+import { Link } from 'react-router';
+import { CalendarClock, CalendarCheck, ArrowRight } from 'lucide-react';
+import { useApiData } from '../../lib/useApiData.js';
+import { formatDate, formatDateTime } from '../../lib/format.js';
+import { PageHeader, LoadingState, ErrorState, EmptyState } from '../../components/ui.jsx';
+
+export default function AdminScheduling() {
+  const waiting = useApiData('/admin/orders?status=payment_verified');
+  const scheduled = useApiData('/admin/orders?status=scheduled');
+
+  return (
+    <div className="space-y-10">
+      <div>
+        <PageHeader
+          label="Scheduling"
+          title="Orders to schedule"
+          subtitle="Paid orders waiting for an installation date. Open one to see stock and the suggested technicians."
+        />
+        {waiting.loading && <LoadingState />}
+        {waiting.error && <ErrorState error={waiting.error} onRetry={waiting.reload} />}
+        {waiting.data?.orders.length === 0 && <EmptyState icon={CalendarClock} title="Nothing to schedule" text="Orders appear here once their advance payment is verified." />}
+        <div className="space-y-3">
+          {waiting.data?.orders.map((o) => (
+            <Link key={o._id} to={`/admin/orders/${o.orderId}#schedule`} className="card flex flex-wrap items-center justify-between gap-4 p-5 transition hover:ring-1 hover:ring-leaf-500/40">
+              <div>
+                <p className="font-display font-semibold text-white">{o.orderId} · {o.package?.name}</p>
+                <p className="text-sm text-mist-400">{o.customer?.name} · {o.address?.area}, {o.address?.city} · preferred {formatDate(o.preferredDate)}</p>
+              </div>
+              <span className="btn-primary">Schedule <ArrowRight className="h-4 w-4" /></span>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-4 text-lg font-semibold">Scheduled installations</h2>
+        {scheduled.data?.orders.length === 0 && <EmptyState icon={CalendarCheck} title="No installations scheduled" />}
+        <div className="space-y-3">
+          {scheduled.data?.orders
+            .slice()
+            .sort((a, b) => new Date(a.installation?.scheduledAt) - new Date(b.installation?.scheduledAt))
+            .map((o) => (
+              <Link key={o._id} to={`/admin/orders/${o.orderId}`} className="card flex flex-wrap items-center justify-between gap-4 p-5 transition hover:ring-1 hover:ring-leaf-500/40">
+                <div>
+                  <p className="font-display font-semibold text-white">{formatDateTime(o.installation?.scheduledAt)}</p>
+                  <p className="text-sm text-mist-400">{o.orderId} · {o.customer?.name} · {o.address?.area}</p>
+                </div>
+                <span className="text-sm text-mist-300">{o.installation?.technician?.name}</span>
+              </Link>
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}
