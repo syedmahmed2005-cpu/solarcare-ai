@@ -1,7 +1,8 @@
 // Estimator service (quotes module, CLAUDE.md section 7): component-based sizing.
 // Needed kW = max(monthly units / 30 / (peak sun hours × efficiency), appliance load).
 // A system is a whole number of panels (panelWattage setting); its kW = panels × wattage.
-// Each system gets the smallest standard inverter >= its kW (the cheapest pair above 12 kW);
+// Each system gets the smallest standard inverter whose rating × maxDcAcRatio (setting, 1.10)
+// covers its kW, i.e. panels may exceed the inverter rating by up to 10% (the cheapest pair above that);
 // the roof area caps every option. Price = kW × panel rate + inverter price + installation fee.
 // Cards: "Full coverage", plus "Best value" (only on a smaller inverter) or "Best within your budget".
 import Package from '../models/Package.js';
@@ -62,6 +63,7 @@ export function loadPricing() {
     'electricityRatePerUnit',
     'advancePaymentPercent',
     'panelWattage',
+    'maxDcAcRatio',
     'panelRatePerKw',
     'inverterPrices',
     'installationFee',
@@ -88,13 +90,18 @@ function inverterSetups(pricing) {
   return [...singles, ...pairs];
 }
 
-// Inverter(s) for a system: the smallest single inverter >= kW; above 12 kW the cheapest pair.
+// Largest panel kW an inverter setup may run: its rating × maxDcAcRatio (e.g. 10 kW × 1.10 = 11 kW).
+const maxPanelKwFor = (capacityKw, pricing) => capacityKw * Number(pricing.maxDcAcRatio);
+
+// Inverter(s) for a system: the smallest single inverter that may run its panels;
+// if no single inverter is big enough, the cheapest pair.
 export function chooseInverters(kw, pricing) {
   const setups = inverterSetups(pricing);
-  const single = setups.find((s) => s.sizes.length === 1 && s.capacityKw >= kw - 1e-9);
+  const fits = (s) => maxPanelKwFor(s.capacityKw, pricing) >= kw - 1e-9;
+  const single = setups.find((s) => s.sizes.length === 1 && fits(s));
   if (single) return single;
   return setups
-    .filter((s) => s.sizes.length === 2 && s.capacityKw >= kw - 1e-9)
+    .filter((s) => s.sizes.length === 2 && fits(s))
     .sort((x, y) => x.price - y.price || x.capacityKw - y.capacityKw)[0];
 }
 
@@ -249,7 +256,7 @@ export async function estimate(inputs) {
   const bestValue = () => {
     const smallerCapacities = inverterSetups(pricing).map((s) => s.capacityKw).filter((c) => c < full.inverterKw);
     if (!smallerCapacities.length) return null;
-    const panels = Math.floor(Math.max(...smallerCapacities) / panelKw + 1e-9);
+    const panels = Math.floor(maxPanelKwFor(Math.max(...smallerCapacities), pricing) / panelKw + 1e-9);
     if (panels < minPanels || panels >= fullPanels || coverageOf(panels) < VALUE_MIN_COVERAGE) return null;
     const option = makeOption('value', 'Best value', panels);
     return option.inverterKw < full.inverterKw ? option : null;
@@ -286,7 +293,11 @@ export async function estimate(inputs) {
   assumptions.push(
     `Price = kW × Rs ${Number(pricing.panelRatePerKw).toLocaleString('en-PK')} per kW (panels, structure, cabling, protection) + inverter + installation (${pkr(pricing.installationFee)}).`,
   );
-  assumptions.push('Each system uses the smallest standard inverter (3, 5, 8, 10 or 12 kW) at least as large as its panels; above 12 kW the cheapest pair of inverters.');
+  const oversizePercent = Math.round((Number(pricing.maxDcAcRatio) - 1) * 100);
+  assumptions.push(
+    `Each system uses the smallest standard inverter (3, 5, 8, 10 or 12 kW) that can run its panels, or the cheapest pair of inverters for larger systems. ` +
+      `Panels may exceed the inverter rating by up to ${oversizePercent}% (DC/AC ratio ${Number(pricing.maxDcAcRatio).toFixed(2)}), normal installer practice since panels rarely produce full rated power.`,
+  );
   if (!budget) {
     assumptions.push(`Best value = the most panels on the next smaller inverter, shown only if it still covers at least ${VALUE_MIN_COVERAGE}% of your units.`);
   }

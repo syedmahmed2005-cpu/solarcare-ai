@@ -167,7 +167,7 @@ The customer fills in the order form and clicks **Place order**.
 |---|---|---|---|---|
 | **Auth** | Register (customers only), login, "who am I", JWT + roles | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All |
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
-| **Settings** | Advance %, estimator pricing (panel wattage, panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
+| **Settings** | Advance %, estimator pricing (panel wattage, max DC/AC ratio, panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
 | **Quotes / estimator** | Smart Requirement Form → component-based "Full coverage" and "Best value" / "Best within your budget" cards (panels + inverter + installation) with savings and payback; customers save or order either card | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
 | **Orders & payments** | Place order (estimator design or fixed package), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
 | **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
@@ -203,12 +203,13 @@ The customer fills in the order form and clicks **Place order**.
 5. **How does the estimator work?** (component-based, `services/estimator.js`)
    - Needed kW = the larger of: monthly units ÷ 30 ÷ (5 peak sun hours × 0.8 efficiency), and the appliance load (ACs, fans, others × 60% running at the same time).
    - A system is a **whole number of panels**: panels = needed kW ÷ panel size, rounded up, and the real size = panels × panel wattage (setting, 585 W). So 1225 units → 10.21 kW → 18 panels = 10.53 kW.
-   - Each system gets the **smallest standard inverter ≥ its kW** (3, 5, 8, 10 or 12 kW); above 12 kW, the **cheapest pair** of inverters.
+   - Each system gets the **smallest standard inverter** (3, 5, 8, 10 or 12 kW) that can run its panels; if none is big enough, the **cheapest pair** of inverters.
+   - Panels may exceed the inverter rating by up to 10% (`maxDcAcRatio` setting, 1.10): normal installer practice, because panels rarely produce their full rated power. So 9 panels (5.27 kW) run on a 5 kW inverter (limit 5.5 kW).
    - **Roof limit:** about 70 sq ft per kW (41 sq ft per 585 W panel). If the roof fits fewer panels, **every option is capped** and a warning gives the coverage of the capped system; otherwise a note says the roof is big enough.
    - **Price** = system kW × panel rate (panels, structure, cabling, protection) + inverter price + installation fee. All rates are admin settings.
    - **Cards** (at most two, never the same system):
      - *Full coverage*: the needed panels (or *Largest for your roof* when capped).
-     - *Best value* (no budget): the most panels that fit the **next smaller inverter**, shown only if it covers at least 85% of the units (1225 units → 17 panels = 9.95 kW on a 10 kW inverter, 97%). Never a card on the same inverter.
+     - *Best value* (no budget): the most panels that fit the **next smaller inverter** (rating × 1.10), shown only if it covers at least 85% of the units (1225 units → 17 panels = 9.95 kW on a 10 kW inverter, 97%). Never a card on the same inverter.
      - *Budget*: if it covers full coverage, only that card plus a note. If it is below, the second card is *Best within your budget*: the highest coverage that fits the budget.
    - Each card shows panels, inverter, price breakdown, advance, monthly generation (kW × 5 × 0.8 × 30), % of units covered, monthly savings (covered units × electricity rate), payback (price ÷ yearly savings) and the closest fixed package for information.
    - An order from a quote stores the design in `order.system` (panel count and wattage, kW, inverter sizes, price breakdown, parts list). The stock check and reservation use that parts list.
