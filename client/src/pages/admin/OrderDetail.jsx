@@ -213,7 +213,11 @@ export default function AdminOrderDetail() {
                 <dl className="mt-4 divide-y divide-white/8">
                   <InfoRow label={order.system?.custom ? 'System' : 'Package'}>
                     {systemName(order)}
-                    {order.system?.custom && <span className="block text-xs text-mist-500">Custom size · parts scaled from the {order.package?.name} package</span>}
+                    {order.system?.custom && (
+                      <span className="block text-xs text-mist-500">
+                        {order.system.panelCount} × 585 W panels · {order.system.inverterLabel}
+                      </span>
+                    )}
                   </InfoRow>
                   <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
                   <InfoRow label={`Advance (${order.advancePercent}%)`}>{formatPKR(order.advanceAmount)}</InfoRow>

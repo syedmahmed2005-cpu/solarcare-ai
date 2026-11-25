@@ -1,23 +1,31 @@
 // Quote model (quotes module): the Smart Requirement Form inputs and the estimator result
-// saved by a customer, which option they chose (recommended or budget), and the order placed from it.
+// saved by a customer, which option card they chose, and the order placed from it.
 import mongoose from 'mongoose';
 import { PROPERTY_TYPES } from '../services/estimator.js';
+
+// Option keys: 'full' (Full coverage), 'value' (Best value), 'budget' (Best within your budget).
+// 'recommended' is kept only for quotes saved before component-based sizing.
+export const OPTION_KEYS = ['full', 'value', 'budget', 'recommended'];
 
 // One estimator option card (see services/estimator.js makeOption).
 const optionSchema = new mongoose.Schema(
   {
-    key: { type: String, enum: ['recommended', 'budget'] },
+    key: { type: String, enum: OPTION_KEYS },
     title: String,
-    custom: Boolean, // true = custom size, priced between two packages
-    name: String,
-    capacityKw: Number,
+    name: String, // "10.5 kW solar system"
+    capacityKw: Number, // panel kW
+    panelCount: Number,
+    inverters: [Number], // inverter sizes in kW, e.g. [12] or [10, 5]
+    inverterLabel: String,
     price: Number,
+    breakdown: { panels: Number, inverter: Number, installation: Number },
     advanceAmount: Number,
     monthlyGeneration: Number,
     coveragePercent: Number,
     monthlySavings: Number,
     paybackYears: Number,
-    package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' }, // the package, or the nearest one for a custom size
+    closestPackage: { name: String, capacityKw: Number, price: Number }, // information only
+    package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' }, // older quotes only
   },
   { _id: false },
 );
@@ -42,7 +50,7 @@ const quoteSchema = new mongoose.Schema(
       loadKw: Number,
       requiredKw: Number,
       recommendedKw: Number,
-      package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' },
+      package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' }, // older quotes only
       estimatedPrice: Number,
       estimatedMonthlyGeneration: Number,
       coveragePercent: Number,
@@ -53,7 +61,7 @@ const quoteSchema = new mongoose.Schema(
       assumptions: [String],
       warnings: [String],
     },
-    selectedOption: { type: String, enum: ['recommended', 'budget'], default: 'recommended' }, // the card the customer saved
+    selectedOption: { type: String, enum: OPTION_KEYS, default: 'full' }, // the card the customer saved
     status: { type: String, enum: ['draft', 'saved', 'ordered'], default: 'draft' },
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
   },

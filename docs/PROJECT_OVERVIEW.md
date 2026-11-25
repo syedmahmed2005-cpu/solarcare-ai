@@ -89,7 +89,7 @@ solarcare-ai/
 | `src/components/Logo.jsx` | Sun + leaf logo mark and "SolarCare" wordmark |
 | `src/components/ProtectedRoute.jsx` | Lets only the right role into a page; keeps logged-in users off login/register |
 | `src/components/PackageCard.jsx` | One package card |
-| `src/components/EstimateResult.jsx` | Estimator result: "Recommended" and "Best within your budget" cards (price, advance, generation, coverage, savings, payback), assumptions and the "Preliminary" label |
+| `src/components/EstimateResult.jsx` | Estimator result: "Full coverage" and "Best value" / "Best within your budget" cards (panel kW, inverter, price breakdown, advance, generation, coverage, savings, payback, closest fixed package), assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
 | `src/components/ChatWidget.jsx` | Floating chat button (AI assistant connected on Day 3) |
@@ -115,7 +115,7 @@ solarcare-ai/
 | `src/routes/*.routes.js` | One file per module: URLs, role checks and input rules |
 | `src/controllers/*.controller.js` | One file per module: what each request does |
 | `src/models/*.js` | Mongoose models (database collections), one per entity |
-| `src/services/estimator.js` | Solar size and price calculation (CLAUDE.md section 7), budget option, custom-size pricing (`priceForSize`, `nearestPackage`) |
+| `src/services/estimator.js` | Component-based sizing and pricing (CLAUDE.md section 7): panel kW in 0.5 kW steps, standard inverters (`INVERTERS`, `chooseInverters`), roof limit, price, parts list (`designSystem`, `systemComponents`) and the option cards |
 | `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
@@ -167,9 +167,9 @@ The customer fills in the order form and clicks **Place order**.
 |---|---|---|---|---|
 | **Auth** | Register (customers only), login, "who am I", JWT + roles | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All |
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
-| **Settings** | Advance %, electricity rate per unit (estimator savings), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
-| **Quotes / estimator** | Smart Requirement Form → "Recommended" package and "Best within your budget" (package or custom size) with savings and payback; customers save either card | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
-| **Orders & payments** | Place order (package or custom size), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
+| **Settings** | Advance %, estimator pricing (panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
+| **Quotes / estimator** | Smart Requirement Form → component-based "Full coverage" and "Best value" / "Best within your budget" cards (panels + inverter + installation) with savings and payback; customers save or order either card | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
+| **Orders & payments** | Place order (estimator design or fixed package), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
 | **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
 | **Inventory** | Items, reserved/available stock, adjustments with history, low-stock alerts | `inventory.routes.js`, `inventory.controller.js`, `InventoryItem.js`, `StockMovement.js` | admin `Inventory.jsx` | Admin |
 | **Technicians** | Create/edit/deactivate technician accounts with skills, areas, hours | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js` | admin `Technicians.jsx` | Admin (technician home) |
@@ -200,15 +200,18 @@ The customer fills in the order form and clicks **Place order**.
 4. **Where is input validated?**
    - Twice. First in the browser, for quick feedback. Then on the server with **zod** schemas in each `*.routes.js` file, through `validate()`.
    - The server never trusts the browser.
-5. **How does the estimator work?**
-   - Daily units = monthly units ÷ 30.
-   - kW = daily units ÷ (5 peak sun hours × 0.8 efficiency).
-   - This is cross-checked with the appliance load (ACs, fans, others × 60% running at the same time). The larger value is rounded **up** to the nearest package.
-   - Roof area adds warnings. The result is labelled *preliminary*.
-   - A second card, **"Best within your budget"**, may be any size in 0.5 kW steps from the smallest package up to the recommended size. Its price is a **linear interpolation** between the two nearest package prices (4 kW = halfway between the 3 kW and 5 kW prices). The largest size within the budget is chosen.
-     - No budget: one step below the recommended size. Budget covers the recommended system: only that card, with a note. Budget below the smallest system: a note and the smallest package.
-   - Each card shows the advance, monthly generation (kW × 5 × 0.8 × 30), % of usage covered, monthly savings (covered units × the admin's electricity rate, default Rs 60) and payback (price ÷ yearly savings).
-   - A custom order stores its kW and price in `order.system`. For the stock check, the nearest package's parts list is scaled to the custom size (`componentsForSize` in `Package.js`): per-kW parts are scaled and rounded up, single items such as the inverter stay at 1.
+5. **How does the estimator work?** (component-based, `services/estimator.js`)
+   - Needed kW = the larger of: monthly units ÷ 30 ÷ (5 peak sun hours × 0.8 efficiency), and the appliance load (ACs, fans, others × 60% running at the same time).
+   - Panels are sized in **0.5 kW steps** (never jumping to a fixed package). Each system gets the **smallest standard inverter ≥ its size** (3, 5, 8, 10 or 12 kW); above 12 kW, the **cheapest pair** of inverters.
+   - **Roof limit:** about 70 sq ft per kW. If the roof is smaller, the system is capped at what fits and a warning is shown.
+   - **Price** = panel kW × panel rate (panels, structure, cabling, protection) + inverter price + installation fee. All rates are admin settings.
+   - **Cards** (at most two, never the same size):
+     - *Full coverage*: needed kW rounded up to the next 0.5 kW.
+     - *Best value*: the largest size on the next smaller inverter if it still covers at least 85% of the units (need 10.21 kW → 10 kW on a 10 kW inverter, 98%); otherwise 0.5 kW below full coverage.
+     - With a budget below the full-coverage price, the second card is *Best within your budget*: the highest coverage that fits the budget.
+   - Each card shows the advance, monthly generation (kW × 5 × 0.8 × 30), % of units covered, monthly savings (covered units × electricity rate), payback (price ÷ yearly savings) and the closest fixed package for information.
+   - An order from a quote stores the design in `order.system` (panel kW, panel count, inverter sizes, price breakdown, parts list). The stock check and reservation use that parts list.
+   - The result is labelled *preliminary — subject to site inspection*.
 6. **How is the order ID `SC-2026-0001` generated safely?**
    - A **Counter** document per prefix and year is increased with an atomic `$inc` (`findOneAndUpdate` with upsert).
    - So two orders placed at the same moment can never get the same number.

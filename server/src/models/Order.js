@@ -11,14 +11,19 @@ const orderSchema = new mongoose.Schema(
   {
     orderId: { type: String, unique: true }, // SC-2026-0001
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package', required: true },
+    package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' }, // set when a fixed package is ordered
     quote: { type: mongoose.Schema.Types.ObjectId, ref: 'Quote' },
-    // What was ordered: a package, or a custom size (then `package` is the nearest package,
-    // whose parts list is scaled to capacityKw for the stock check).
+    // What was ordered: a fixed package, or a system designed by the estimator
+    // (custom = true: panel kW, inverter sizes, price breakdown and the parts list for the stock check).
     system: {
-      name: String, // "Home 5 kW" or "Custom 4 kW system"
-      capacityKw: Number,
+      name: String, // "Home 5 kW" or "10.5 kW solar system"
+      capacityKw: Number, // panel kW
       custom: { type: Boolean, default: false },
+      panelCount: Number,
+      inverters: [Number], // inverter sizes in kW
+      inverterLabel: String,
+      breakdown: { panels: Number, inverter: Number, installation: Number },
+      components: [{ _id: false, sku: String, quantity: Number }],
     },
     address: {
       line1: { type: String, required: true },

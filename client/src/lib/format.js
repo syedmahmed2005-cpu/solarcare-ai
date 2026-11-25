@@ -82,7 +82,7 @@ export const PROPERTY_LABELS = {
   other: 'Other',
 };
 
-// Option cards of an estimate ("Recommended" and "Best within your budget").
+// Option cards of an estimate ("Full coverage" and "Best value" / "Best within your budget").
 // Quotes saved before options existed only have the recommended package.
 export function estimateOptions(result) {
   if (!result) return [];

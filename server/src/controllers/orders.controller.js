@@ -3,7 +3,7 @@
 // installations with the scheduling engine (services/scheduling.js).
 import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import Quote from '../models/Quote.js';
-import Package, { componentsForSize } from '../models/Package.js';
+import Package from '../models/Package.js';
 import Setting from '../models/Setting.js';
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
@@ -13,7 +13,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
-import { priceForSize, nearestPackage, customSystemName } from '../services/estimator.js';
+import { designSystem, loadPricing } from '../services/estimator.js';
 import {
   notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
   notifyInstallationScheduled, notifyTechnicianAssigned,
@@ -22,10 +22,9 @@ import {
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
 
-// Parts needed for an order: the package's parts list, or for a custom size the nearest
-// package's list scaled to the custom kW.
+// Parts needed for an order: the designed system's parts list, or the package's.
 function orderComponents(order) {
-  if (order.system?.custom && order.package) return componentsForSize(order.package, order.system.capacityKw);
+  if (order.system?.custom) return order.system.components || [];
   return order.package?.components || [];
 }
 
@@ -55,43 +54,48 @@ async function findMyOrder(req) {
 }
 
 // POST /api/customer/orders — places an order from a saved quote (the option card the customer
-// chose: a package or a custom size) or directly from a package.
+// chose: panel kW + inverter, priced again from today's rates) or directly from a fixed package.
 export async function createOrder(req, res) {
   const { quoteId, packageId, address, preferredDate, customerNotes } = req.body;
 
   let quote = null;
-  let pkg;
-  let system = null;
-  let totalAmount;
+  let pkg = null;
+  let system;
   if (quoteId) {
     quote = await Quote.findOne({ _id: quoteId, customer: req.user._id });
     if (!quote) throw ApiError.notFound('Quote not found');
     if (quote.status === 'ordered') throw ApiError.conflict('An order has already been placed for this quote');
     const choice = quote.result.options?.find((o) => o.key === quote.selectedOption);
-    if (choice?.custom) {
-      // Custom size: priced again from today's package prices; parts come from the nearest package.
-      const packages = await Package.find({ active: true }).sort({ capacityKw: 1 });
-      if (packages.length) {
-        pkg = nearestPackage(packages, choice.capacityKw);
-        totalAmount = priceForSize(packages, choice.capacityKw);
-        system = { name: customSystemName(choice.capacityKw), capacityKw: choice.capacityKw, custom: true };
-      }
+    if (choice?.inverters?.length) {
+      const design = designSystem(choice.capacityKw, await loadPricing());
+      system = { ...design, custom: true };
     } else {
+      // Quote saved before component-based sizing: order its package.
       pkg = await Package.findOne({ _id: choice?.package || quote.result.package, active: true });
+      if (!pkg) throw ApiError.badRequest('This package is no longer available. Please calculate a new estimate.');
     }
   } else {
     pkg = await Package.findOne({ _id: packageId, active: true });
+    if (!pkg) throw ApiError.badRequest('This package is no longer available. Please choose another one.');
   }
-  if (!pkg) throw ApiError.badRequest('This package is no longer available. Please choose another one.');
-  system ||= { name: pkg.name, capacityKw: pkg.capacityKw, custom: false };
-  totalAmount ??= pkg.price;
+  if (pkg) system = { name: pkg.name, capacityKw: pkg.capacityKw, custom: false };
+  const totalAmount = system.custom ? system.price : pkg.price;
 
   const { advancePaymentPercent } = await Setting.getMany(['advancePaymentPercent']);
   const order = await Order.create({
     customer: req.user._id,
-    package: pkg._id,
+    package: pkg?._id,
     quote: quote?._id,
-    system,
+    system: {
+      name: system.name,
+      capacityKw: system.capacityKw,
+      custom: system.custom,
+      panelCount: system.panelCount,
+      inverters: system.inverters,
+      inverterLabel: system.inverterLabel,
+      breakdown: system.breakdown,
+      components: system.components,
+    },
     address,
     preferredDate: pkDateFromString(preferredDate),
     customerNotes,

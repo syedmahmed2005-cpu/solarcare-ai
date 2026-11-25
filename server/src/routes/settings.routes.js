@@ -2,6 +2,7 @@
 // (admin Settings page: read and save). Request body rules are defined here.
 import { Router } from 'express';
 import { z } from 'zod';
+import { INVERTER_SIZES } from '../services/estimator.js';
 import { getPublicSettings, getAdminSettings, updateAdminSettings } from '../controllers/settings.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -24,6 +25,21 @@ const settingsSchema = z.object({
     .number({ error: 'Enter the electricity rate per unit' })
     .min(1, { error: 'At least Rs 1 per unit' })
     .max(500, { error: 'At most Rs 500 per unit' }),
+  panelRatePerKw: z.coerce
+    .number({ error: 'Enter the panel rate per kW' })
+    .min(10000, { error: 'At least Rs 10,000 per kW' })
+    .max(1000000, { error: 'At most Rs 1,000,000 per kW' }),
+  installationFee: z.coerce.number({ error: 'Enter the installation fee' }).min(0, { error: 'Cannot be negative' }).max(5000000),
+  // One price per standard inverter size, e.g. { "3": 160000, "5": 230000, ... }
+  inverterPrices: z.object(
+    Object.fromEntries(
+      INVERTER_SIZES.map((kw) => [
+        String(kw),
+        z.coerce.number({ error: `Enter the ${kw} kW inverter price` }).min(10000, { error: 'At least Rs 10,000' }).max(10000000),
+      ]),
+    ),
+    { error: 'Enter the inverter prices' },
+  ),
   supportWhatsapp: optionalPhoneField,
   adminWhatsapp: optionalPhoneField,
   adminNotificationEmail: z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })),

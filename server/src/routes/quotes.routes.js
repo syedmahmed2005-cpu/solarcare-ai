@@ -27,7 +27,7 @@ const estimateSchema = z.object({
 
 // Saving a quote: the same inputs plus which option card the customer chose.
 const saveQuoteSchema = estimateSchema.extend({
-  option: z.enum(['recommended', 'budget'], { error: 'Choose the recommended or the budget option' }).default('recommended'),
+  option: z.enum(['full', 'value', 'budget'], { error: 'Choose one of the option cards' }).default('full'),
 });
 
 const router = Router();

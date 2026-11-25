@@ -1,7 +1,7 @@
-// Estimator result (public estimate page and customer quotes): the "Recommended" card and the
-// "Best within your budget" card (a package or a custom size), each with price, advance,
-// generation, coverage, savings and payback, plus warnings, the calculation steps and the
-// "Preliminary" label.
+// Estimator result (public estimate page and customer quotes): up to two option cards
+// ("Full coverage" and "Best value" / "Best within your budget"), each with panel kW, inverter,
+// price breakdown, advance, generation, coverage, savings, payback and the closest fixed package
+// (information only), plus warnings, the calculation steps and the "Preliminary" label.
 import { Sun, Zap, Ruler } from 'lucide-react';
 import { Alert, Badge, PreliminaryLabel } from './ui.jsx';
 import { estimateOptions, formatPKR } from '../lib/format.js';
@@ -28,31 +28,41 @@ function Row({ label, children }) {
   );
 }
 
-// What the system includes: package parts, or which package a custom size is based on.
-function partsText(option) {
-  const pkg = option.package;
+// Parts of a package (only for quotes saved before component-based sizing).
+function packageText(pkg) {
   if (!pkg || typeof pkg !== 'object') return '';
-  if (option.custom) return `Parts based on the ${pkg.name} package, sized to ${option.capacityKw} kW. Final design at the site inspection.`;
   return `${pkg.panels?.count} × ${pkg.panels?.wattage} W panels, ${pkg.inverter?.model}${pkg.battery?.capacityKwh ? ` and ${pkg.battery.model}` : ''}.`;
 }
 
-// One option card: size, price and the numbers that help the customer compare.
+// One option card: panels, inverter, price and the numbers that help the customer compare.
 function OptionCard({ option, selected, actions }) {
-  const isRecommended = option.key === 'recommended';
+  const isFirst = option.key === 'full' || option.key === 'recommended';
   return (
     <div className={`flex flex-col rounded-2xl border p-5 ${selected ? 'border-leaf-500/60 bg-leaf-500/5' : 'border-white/8 bg-navy-950/30'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className={`label-caps ${isRecommended ? 'text-leaf-fg' : 'text-solar-fg'}`}>{option.title}</p>
+        <p className={`label-caps ${isFirst ? 'text-leaf-fg' : 'text-solar-fg'}`}>{option.title}</p>
         {selected && <Badge tone="green">Your choice</Badge>}
       </div>
 
       <p className="mt-3 font-display text-4xl font-bold text-white">
         {option.capacityKw}
-        <span className="ml-1 text-xl text-mist-400">kW</span>
+        <span className="ml-1 text-xl text-mist-400">kW panels</span>
       </p>
-      <p className="text-mist-300">{option.name}</p>
+      {option.inverterLabel ? (
+        <p className="text-mist-300">
+          {option.panelCount} × 585 W panels · <span className="font-semibold text-white">{option.inverterLabel}</span>
+        </p>
+      ) : (
+        <p className="text-mist-300">{option.name}</p>
+      )}
       <p className="mt-3 font-display text-2xl font-bold text-gradient-solar">{formatPKR(option.price)}</p>
       <p className="text-xs text-mist-500">Estimated price</p>
+      {option.breakdown && (
+        <p className="mt-1 text-xs text-mist-500">
+          Panels {formatPKR(option.breakdown.panels)} + inverter {formatPKR(option.breakdown.inverter)} + installation{' '}
+          {formatPKR(option.breakdown.installation)}
+        </p>
+      )}
 
       <dl className="mt-4 divide-y divide-white/8 border-t border-white/8">
         {option.advanceAmount != null && <Row label="Advance to confirm">{formatPKR(option.advanceAmount)}</Row>}
@@ -62,7 +72,12 @@ function OptionCard({ option, selected, actions }) {
         {option.paybackYears != null && <Row label="Payback">≈ {option.paybackYears} years</Row>}
       </dl>
 
-      {partsText(option) && <p className="mt-3 text-xs text-mist-400">{partsText(option)}</p>}
+      {option.closestPackage && (
+        <p className="mt-3 text-xs text-mist-400">
+          Closest fixed package (for information): {option.closestPackage.name}, {formatPKR(option.closestPackage.price)}
+        </p>
+      )}
+      {!option.inverterLabel && packageText(option.package) && <p className="mt-3 text-xs text-mist-400">{packageText(option.package)}</p>}
       {actions && <div className="mt-auto flex flex-col gap-2 pt-5">{actions}</div>}
     </div>
   );
@@ -83,7 +98,7 @@ export default function EstimateResult({ result, renderActions, selectedKey }) {
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Metric icon={Sun} label="Daily usage" value={`${result.dailyUnits} units`} />
         <Metric icon={Zap} label="Size needed" value={`${result.requiredKw} kW`} />
-        <Metric icon={Ruler} label="Roof space (recommended)" value={`${result.roofAreaNeededSqft} sq ft`} />
+        <Metric icon={Ruler} label="Roof space needed" value={`${result.roofAreaNeededSqft} sq ft`} />
       </div>
 
       {result.budgetNote && (

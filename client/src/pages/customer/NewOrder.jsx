@@ -46,9 +46,11 @@ export default function NewOrder() {
 
   const loading = quote.loading || pkgData.loading || settings.loading;
   const loadError = quote.error || pkgData.error || settings.error;
-  // From a quote: the card the customer chose (a package or a custom size); otherwise the package.
+  // From a quote: the card the customer chose (panel kW + inverter); otherwise a fixed package.
+  // Quotes saved before component-based sizing carry a package in their card.
   const choice = quoteId ? chosenOption(quote.data?.quote) : null;
-  const pkg = quoteId ? choice?.package : pkgData.data?.package;
+  const designed = Boolean(choice?.inverterLabel);
+  const pkg = quoteId ? (designed ? null : choice?.package) : pkgData.data?.package;
   const alreadyOrdered = quote.data?.quote?.status === 'ordered';
   const total = quoteId ? choice?.price : pkg?.price;
   const advancePercent = settings.data?.settings?.advancePaymentPercent ?? 30;
@@ -101,7 +103,7 @@ export default function NewOrder() {
         </Alert>
       )}
 
-      {pkg && !alreadyOrdered && (
+      {(designed || pkg) && !alreadyOrdered && (
         <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
           <form onSubmit={onSubmit} className="card space-y-5" noValidate>
             {message && <Alert type="error">{message}</Alert>}
@@ -142,14 +144,14 @@ export default function NewOrder() {
 
           <aside className="card">
             <p className="label-caps">Order summary</p>
-            <h2 className="mt-2 text-xl font-semibold">{choice?.name || pkg.name}</h2>
+            <h2 className="mt-2 text-xl font-semibold">{designed ? choice.name : pkg.name}</h2>
             <p className="text-sm text-mist-400">
-              {choice?.custom
-                ? `${choice.capacityKw} kW custom size · parts based on the ${pkg.name} package`
+              {designed
+                ? `${choice.panelCount} × 585 W panels · ${choice.inverterLabel}`
                 : `${pkg.capacityKw} kW · ${pkg.panels?.count} × ${pkg.panels?.wattage} W panels`}
             </p>
             <dl className="mt-5 divide-y divide-white/8">
-              <InfoRow label={choice?.custom ? 'Estimated price' : 'Package price'}>{formatPKR(total)}</InfoRow>
+              <InfoRow label={designed ? 'Estimated price' : 'Package price'}>{formatPKR(total)}</InfoRow>
               <InfoRow label={`Advance to confirm (${advancePercent}%)`}>
                 <span className="text-gradient-solar font-display text-lg font-bold">{formatPKR(advanceAmount)}</span>
               </InfoRow>

@@ -86,7 +86,14 @@ export default function OrderDetail() {
               <div className="card">
                 <h2 className="text-lg font-semibold">Details</h2>
                 <dl className="mt-4 divide-y divide-white/8">
-                  <InfoRow label={order.system?.custom ? 'System' : 'Package'}>{systemName(order)} ({systemKw(order)} kW)</InfoRow>
+                  <InfoRow label={order.system?.custom ? 'System' : 'Package'}>
+                    {systemName(order)} ({systemKw(order)} kW)
+                    {order.system?.custom && (
+                      <span className="block text-xs text-mist-500">
+                        {order.system.panelCount} × 585 W panels · {order.system.inverterLabel}
+                      </span>
+                    )}
+                  </InfoRow>
                   <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
                   <InfoRow label="Installation address">{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ')}</InfoRow>
                   <InfoRow label="Preferred date">{formatDate(order.preferredDate)}</InfoRow>

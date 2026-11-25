@@ -10,6 +10,10 @@ export const SETTING_DEFAULTS = {
   peakSunHours: 5,
   systemEfficiency: 0.8,
   electricityRatePerUnit: 60, // PKR per unit, used for savings and payback in the estimator
+  // Estimator pricing (demo PKR): price = panel kW x panelRatePerKw + inverter + installationFee
+  panelRatePerKw: 65000, // panels + structure + cabling + protection, per kW
+  inverterPrices: { 3: 160000, 5: 230000, 8: 330000, 10: 410000, 12: 490000 }, // per standard size (kW)
+  installationFee: 50000, // per system
   supportWhatsapp: config.supportWhatsapp || '',
   adminWhatsapp: config.adminWhatsapp || '',
   adminNotificationEmail: config.brevo.senderEmail || '',
@@ -20,7 +24,7 @@ export const SETTING_DEFAULTS = {
 export const PUBLIC_SETTING_KEYS = ['advancePaymentPercent', 'peakSunHours', 'systemEfficiency', 'supportWhatsapp', 'paymentAccounts'];
 
 // Settings the admin can change on the Settings page.
-export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'electricityRatePerUnit', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts'];
+export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'electricityRatePerUnit', 'panelRatePerKw', 'inverterPrices', 'installationFee', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts'];
 
 const settingSchema = new mongoose.Schema(
   {

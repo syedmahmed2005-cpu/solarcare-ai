@@ -141,6 +141,10 @@ const PACKAGE_COMPONENTS = {
 const INVENTORY = [
   { name: `${PANEL} panel`, category: 'panel', sku: 'PNL-585-NB', quantity: 140, unit: 'pcs', lowStockThreshold: 30, unitCost: 32000 },
   { name: 'On-grid inverter 3 kW', category: 'inverter', sku: 'INV-OG-3K', quantity: 6, unit: 'pcs', lowStockThreshold: 2, unitCost: 140000 },
+  // Standard inverter sizes used by the estimator (3, 5, 8, 10, 12 kW; see services/estimator.js INVERTERS)
+  { name: 'Hybrid inverter 3 kW', category: 'inverter', sku: 'INV-HY-3K', quantity: 6, unit: 'pcs', lowStockThreshold: 2, unitCost: 130000 },
+  { name: 'Hybrid inverter 5 kW', category: 'inverter', sku: 'INV-HY-5K', quantity: 8, unit: 'pcs', lowStockThreshold: 3, unitCost: 190000 },
+  { name: 'Hybrid inverter 12 kW', category: 'inverter', sku: 'INV-HY-12K', quantity: 3, unit: 'pcs', lowStockThreshold: 1, unitCost: 400000 },
   { name: 'Hybrid inverter 6 kW', category: 'inverter', sku: 'INV-HY-6K', quantity: 8, unit: 'pcs', lowStockThreshold: 3, unitCost: 260000 },
   { name: 'Hybrid inverter 8 kW', category: 'inverter', sku: 'INV-HY-8K', quantity: 4, unit: 'pcs', lowStockThreshold: 2, unitCost: 340000 },
   { name: 'Hybrid inverter 10 kW', category: 'inverter', sku: 'INV-HY-10K', quantity: 2, unit: 'pcs', lowStockThreshold: 3, unitCost: 420000 },
@@ -162,6 +166,9 @@ const SETTINGS = [
   { key: 'peakSunHours', value: 5, description: 'Average peak sun hours per day used by the estimator (Pakistan)' },
   { key: 'systemEfficiency', value: 0.8, description: 'Overall system efficiency used by the estimator' },
   { key: 'electricityRatePerUnit', value: 60, description: 'Electricity rate (PKR per unit) used for savings and payback in the estimator' },
+  { key: 'panelRatePerKw', value: 65000, description: 'Estimator: panels + structure + cabling + protection, PKR per kW' },
+  { key: 'inverterPrices', value: { 3: 160000, 5: 230000, 8: 330000, 10: 410000, 12: 490000 }, description: 'Estimator: price per standard inverter size (kW to PKR)' },
+  { key: 'installationFee', value: 50000, description: 'Estimator: installation fee per system (PKR)' },
   {
     key: 'paymentAccounts',
     value: [{ method: 'Bank transfer', title: 'SolarCare (Demo)', account: 'Demo account – details set by admin' }],

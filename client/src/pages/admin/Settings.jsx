@@ -10,11 +10,17 @@ import { Alert, PageHeader, LoadingState, ErrorState, Badge } from '../../compon
 // Shows "923001234567" as "03001234567" in the form.
 const toLocalPhone = (p) => (p && /^92\d{10}$/.test(p) ? `0${p.slice(2)}` : p || '');
 
-// Form for advance %, electricity rate (estimator savings), contacts, admin email and bank accounts.
+// Standard inverter sizes priced in the estimator (same list as server services/estimator.js).
+const INVERTER_SIZES = [3, 5, 8, 10, 12];
+
+// Form for advance %, contacts, admin email, estimator pricing and bank accounts.
 function GeneralSettings({ settings, onSaved }) {
   const [form, setForm] = useState(() => ({
     advancePaymentPercent: settings.advancePaymentPercent,
     electricityRatePerUnit: settings.electricityRatePerUnit,
+    panelRatePerKw: settings.panelRatePerKw,
+    installationFee: settings.installationFee,
+    inverterPrices: { ...settings.inverterPrices },
     supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
     adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
     adminNotificationEmail: settings.adminNotificationEmail,
@@ -27,6 +33,11 @@ function GeneralSettings({ settings, onSaved }) {
   const set = (name, value) => {
     setForm((f) => ({ ...f, [name]: value }));
     setErrors((e) => ({ ...e, [name]: undefined }));
+  };
+  // Changes the price of one standard inverter size.
+  const setInverterPrice = (kw, value) => {
+    set('inverterPrices', { ...form.inverterPrices, [kw]: value });
+    setErrors((e) => ({ ...e, [`inverterPrices.${kw}`]: undefined }));
   };
   const setAccount = (i, key, value) => {
     set('paymentAccounts', form.paymentAccounts.map((a, j) => (j === i ? { ...a, [key]: value } : a)));
@@ -59,11 +70,35 @@ function GeneralSettings({ settings, onSaved }) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Advance payment (%)" name="advancePaymentPercent" type="number" min="5" max="100" value={form.advancePaymentPercent} onChange={(e) => set('advancePaymentPercent', e.target.value)} error={errors.advancePaymentPercent} hint="Applies to orders placed after saving." />
-        <FormField label="Electricity rate (Rs per unit)" name="electricityRatePerUnit" type="number" min="1" max="500" step="0.5" value={form.electricityRatePerUnit} onChange={(e) => set('electricityRatePerUnit', e.target.value)} error={errors.electricityRatePerUnit} hint="Used by the estimator for monthly savings and payback." />
         <FormField label="Admin notification email" name="adminNotificationEmail" type="email" value={form.adminNotificationEmail} onChange={(e) => set('adminNotificationEmail', e.target.value)} error={errors.adminNotificationEmail} hint="Receives alerts such as new payment proofs." />
         <FormField label="Support WhatsApp" name="supportWhatsapp" type="tel" placeholder="0300 1234567" value={form.supportWhatsapp} onChange={(e) => set('supportWhatsapp', e.target.value)} error={errors.supportWhatsapp} hint="Shown on the website; receives escalations." />
         <FormField label="Admin WhatsApp" name="adminWhatsapp" type="tel" placeholder="0300 1234567" value={form.adminWhatsapp} onChange={(e) => set('adminWhatsapp', e.target.value)} error={errors.adminWhatsapp} hint="Receives daily summaries." />
       </div>
+
+      <fieldset>
+        <legend className="field-label">Estimator pricing</legend>
+        <p className="mb-3 text-sm text-mist-400">Price of a system = panel kW × panel rate + inverter price + installation fee. Applies to new estimates and orders.</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label="Panel rate (Rs per kW)" name="panelRatePerKw" type="number" min="10000" step="1000" value={form.panelRatePerKw} onChange={(e) => set('panelRatePerKw', e.target.value)} error={errors.panelRatePerKw} hint="Panels, structure, cabling and protection." />
+          <FormField label="Installation fee (Rs)" name="installationFee" type="number" min="0" step="1000" value={form.installationFee} onChange={(e) => set('installationFee', e.target.value)} error={errors.installationFee} hint="Per system." />
+          <FormField label="Electricity rate (Rs per unit)" name="electricityRatePerUnit" type="number" min="1" max="500" step="0.5" value={form.electricityRatePerUnit} onChange={(e) => set('electricityRatePerUnit', e.target.value)} error={errors.electricityRatePerUnit} hint="For monthly savings and payback." />
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {INVERTER_SIZES.map((kw) => (
+            <FormField
+              key={kw}
+              label={`${kw} kW inverter (Rs)`}
+              name={`inverter-${kw}`}
+              type="number"
+              min="10000"
+              step="1000"
+              value={form.inverterPrices[kw] ?? ''}
+              onChange={(e) => setInverterPrice(kw, e.target.value)}
+              error={errors[`inverterPrices.${kw}`]}
+            />
+          ))}
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="field-label">Bank details for the advance payment</legend>

@@ -1,7 +1,9 @@
-// Estimator service (quotes module, CLAUDE.md section 7): daily units = monthly / 30;
-// kW = daily units / (peak sun hours × efficiency); cross-checked with the appliance load
-// and rounded up to the nearest package ("Recommended"). A second "Best within your budget"
-// option can be any size in 0.5 kW steps, priced between the two nearest package prices.
+// Estimator service (quotes module, CLAUDE.md section 7): component-based sizing.
+// Needed kW = max(monthly units / 30 / (peak sun hours × efficiency), appliance load).
+// Panels are sized in 0.5 kW steps; each system gets the smallest standard inverter >= its size
+// (the cheapest pair of inverters above 12 kW); the roof area can cap the size.
+// Price = panel kW × panel rate + inverter price + installation fee (all admin settings).
+// The result has up to two option cards: "Full coverage" and "Best value" / "Best within your budget".
 import Package from '../models/Package.js';
 import Setting from '../models/Setting.js';
 
@@ -9,7 +11,22 @@ export const AC_KW = 1.5; // running power of a 1.5-ton inverter AC
 export const FAN_KW = 0.08; // ceiling fan
 export const DIVERSITY = 0.6; // share of connected load running at the same time
 export const SQFT_PER_KW = 70; // roof area per kW including panel spacing
-export const STEP_KW = 0.5; // size step for custom systems
+export const STEP_KW = 0.5; // panel size step
+export const MIN_KW = 1; // smallest system we design
+export const MAX_KW = 24; // largest system: two 12 kW inverters
+export const PANEL_WATTS = 585; // one Tier-1 panel (inventory item PNL-585-NB)
+export const VALUE_MIN_COVERAGE = 85; // "Best value" must still cover this % of monthly units
+
+// Standard inverter sizes and their inventory items (prices are in the inverterPrices setting).
+export const INVERTERS = [
+  { kw: 3, sku: 'INV-HY-3K', name: 'Hybrid inverter 3 kW' },
+  { kw: 5, sku: 'INV-HY-5K', name: 'Hybrid inverter 5 kW' },
+  { kw: 8, sku: 'INV-HY-8K', name: 'Hybrid inverter 8 kW' },
+  { kw: 10, sku: 'INV-HY-10K', name: 'Hybrid inverter 10 kW' },
+  { kw: 12, sku: 'INV-HY-12K', name: 'Hybrid inverter 12 kW' },
+];
+export const INVERTER_SIZES = INVERTERS.map((i) => i.kw);
+const LARGEST_INVERTER_KW = Math.max(...INVERTER_SIZES);
 
 // Other appliances the form offers as checkboxes, with typical running power.
 export const APPLIANCES = [
@@ -31,6 +48,9 @@ export const PROPERTY_TYPES = ['house', 'apartment', 'shop', 'office', 'factory'
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // Money in rupees for messages.
 const pkr = (n) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
+// Rounds a size up / down to the 0.5 kW step.
+const stepUp = (kw) => round(Math.ceil(kw / STEP_KW - 1e-9) * STEP_KW);
+const stepDown = (kw) => round(Math.floor(kw / STEP_KW + 1e-9) * STEP_KW);
 
 // Constants and appliance list for the Smart Requirement Form.
 export async function getEstimatorConfig() {
@@ -38,61 +58,100 @@ export async function getEstimatorConfig() {
   return { peakSunHours, systemEfficiency, acKw: AC_KW, fanKw: FAN_KW, diversity: DIVERSITY, sqftPerKw: SQFT_PER_KW, appliances: APPLIANCES, propertyTypes: PROPERTY_TYPES };
 }
 
-// The package fields shown in the estimate result.
-const packageSummary = (p) =>
-  p && {
-    _id: p._id,
-    name: p.name,
-    systemType: p.systemType,
-    capacityKw: p.capacityKw,
-    price: p.price,
-    panels: p.panels,
-    inverter: p.inverter,
-    battery: p.battery,
-    warrantyYears: p.warrantyYears,
-    specs: p.specs,
-  };
-
-// Price of any size: linear interpolation between the two nearest package prices
-// (e.g. 4 kW is halfway between the 3 kW and 5 kW prices), rounded to Rs 1,000.
-// `packages` must be sorted by capacity. Outside the package range the nearest price per kW is used.
-export function priceForSize(packages, kw) {
-  const exact = packages.find((p) => p.capacityKw === kw);
-  if (exact) return exact.price;
-  const lower = [...packages].reverse().find((p) => p.capacityKw < kw);
-  const upper = packages.find((p) => p.capacityKw > kw);
-  let price;
-  if (lower && upper) {
-    price = lower.price + ((upper.price - lower.price) * (kw - lower.capacityKw)) / (upper.capacityKw - lower.capacityKw);
-  } else {
-    const nearest = lower || upper;
-    price = (nearest.price / nearest.capacityKw) * kw;
-  }
-  return Math.round(price / 1000) * 1000;
-}
-
-// The package closest in size (a tie goes to the larger one); custom systems use its parts list.
-export function nearestPackage(packages, kw) {
-  let best = packages[0];
-  for (const p of packages) {
-    if (Math.abs(p.capacityKw - kw) <= Math.abs(best.capacityKw - kw)) best = p;
-  }
-  return best;
-}
-
-// Name shown for a custom size.
-export const customSystemName = (kw) => `Custom ${kw} kW system`;
-
-// Calculates the recommended system for the form inputs (see the file header).
-export async function estimate(inputs) {
-  const { peakSunHours, systemEfficiency, electricityRatePerUnit, advancePaymentPercent } = await Setting.getMany([
+// All settings the estimator needs (sun hours, efficiency, rates and prices).
+export function loadPricing() {
+  return Setting.getMany([
     'peakSunHours',
     'systemEfficiency',
     'electricityRatePerUnit',
     'advancePaymentPercent',
+    'panelRatePerKw',
+    'inverterPrices',
+    'installationFee',
   ]);
+}
+
+// Price of one inverter size from the settings.
+const inverterPrice = (pricing, kw) => Number(pricing.inverterPrices[kw]);
+
+// Every inverter setup we install: one standard inverter, or two inverters for more than 12 kW.
+function inverterSetups(pricing) {
+  const singles = INVERTER_SIZES.map((kw) => ({ sizes: [kw], capacityKw: kw, price: inverterPrice(pricing, kw) }));
+  const pairs = [];
+  INVERTER_SIZES.forEach((a, i) => {
+    INVERTER_SIZES.slice(i).forEach((b) => {
+      if (a + b > LARGEST_INVERTER_KW) pairs.push({ sizes: [b, a], capacityKw: a + b, price: inverterPrice(pricing, a) + inverterPrice(pricing, b) });
+    });
+  });
+  return [...singles, ...pairs];
+}
+
+// Inverter(s) for a system: the smallest single inverter >= kW; above 12 kW the cheapest pair.
+export function chooseInverters(kw, pricing) {
+  const setups = inverterSetups(pricing);
+  const single = setups.find((s) => s.sizes.length === 1 && s.capacityKw >= kw - 1e-9);
+  if (single) return single;
+  return setups
+    .filter((s) => s.sizes.length === 2 && s.capacityKw >= kw - 1e-9)
+    .sort((x, y) => x.price - y.price || x.capacityKw - y.capacityKw)[0];
+}
+
+// Parts list for one system (used for the stock check and reservation when scheduling).
+export function systemComponents(kw, panelCount, inverterSizes) {
+  const parts = [
+    { sku: 'PNL-585-NB', quantity: panelCount },
+    { sku: 'STR-GI-KW', quantity: Math.ceil(kw - 1e-9) }, // mounting structure per kW
+    { sku: 'CBL-DC-6', quantity: Math.ceil(kw * 12) }, // about 12 m DC cable per kW
+    { sku: 'CBL-AC-10', quantity: Math.ceil(15 + kw) }, // inverter to distribution board
+    { sku: 'ACC-MC4', quantity: Math.ceil(panelCount / 1.5) },
+    { sku: 'PRT-DCB', quantity: inverterSizes.length }, // one DC breaker box per inverter
+    { sku: 'PRT-EARTH', quantity: 1 },
+  ];
+  for (const size of inverterSizes) {
+    const sku = INVERTERS.find((i) => i.kw === size).sku;
+    const line = parts.find((p) => p.sku === sku);
+    if (line) line.quantity += 1;
+    else parts.push({ sku, quantity: 1 });
+  }
+  return parts;
+}
+
+// Designs one system of `kw` panels: panel count, inverter(s), price breakdown and parts list.
+export function designSystem(kw, pricing) {
+  const setup = chooseInverters(kw, pricing);
+  const panelCount = Math.ceil((kw * 1000) / PANEL_WATTS - 1e-9);
+  const breakdown = {
+    panels: Math.round(kw * Number(pricing.panelRatePerKw)),
+    inverter: setup.price,
+    installation: Number(pricing.installationFee),
+  };
+  return {
+    name: `${kw} kW solar system`,
+    capacityKw: kw,
+    panelCount,
+    inverters: setup.sizes,
+    inverterLabel: `${setup.sizes.map((s) => `${s} kW`).join(' + ')} inverter${setup.sizes.length > 1 ? 's' : ''}`,
+    price: breakdown.panels + breakdown.inverter + breakdown.installation,
+    breakdown,
+    components: systemComponents(kw, panelCount, setup.sizes),
+  };
+}
+
+// The fixed package closest in size (a tie goes to the larger one); shown as information only.
+function closestPackage(packages, kw) {
+  if (!packages.length) return null;
+  let best = packages[0];
+  for (const p of packages) {
+    if (Math.abs(p.capacityKw - kw) <= Math.abs(best.capacityKw - kw)) best = p;
+  }
+  return { _id: best._id, name: best.name, capacityKw: best.capacityKw, price: best.price };
+}
+
+// Calculates the option cards for the form inputs (see the file header).
+export async function estimate(inputs) {
+  const pricing = await loadPricing();
+  const { peakSunHours, systemEfficiency, electricityRatePerUnit, advancePaymentPercent } = pricing;
   const packages = await Package.find({ active: true }).sort({ capacityKw: 1 }).lean();
-  if (!packages.length) throw new Error('No active packages are configured');
 
   const { monthlyUnits, acs = 0, fans = 0, otherAppliances = [], roofAreaSqft, budget } = inputs;
   const assumptions = [];
@@ -120,109 +179,116 @@ export async function estimate(inputs) {
     );
   }
 
-  // 3. Pick the larger requirement and round up to a package
-  const requiredKw = Math.max(energyKw, loadKw);
+  // 3. Needed size, rounded up to the next 0.5 kW of panels
+  const neededKw = Math.max(energyKw, loadKw);
   const basis = loadKw > energyKw ? 'appliance load' : 'monthly usage';
-  let pkg = packages.find((p) => p.capacityKw >= requiredKw - 1e-9);
-  if (pkg) {
-    assumptions.push(`Required size = ${round(requiredKw)} kW (based on ${basis}), rounded up to the ${pkg.capacityKw} kW package.`);
-  } else {
-    pkg = packages[packages.length - 1];
-    assumptions.push(`Required size = ${round(requiredKw)} kW (based on ${basis}), more than our largest ${pkg.capacityKw} kW package.`);
-    warnings.push(
-      `Your needs (about ${round(requiredKw, 1)} kW) are larger than our biggest standard package. We will design a custom system at the site inspection; the ${pkg.name} is shown as a starting point.`,
-    );
+  let fullKw = Math.max(MIN_KW, stepUp(neededKw));
+  let fullTitle = 'Full coverage';
+  assumptions.push(`Needed size = ${round(neededKw)} kW (based on ${basis}), rounded up to ${fullKw} kW of panels (${STEP_KW} kW steps).`);
+  if (fullKw > MAX_KW) {
+    warnings.push(`Your needs (about ${round(neededKw, 1)} kW) are larger than our ${MAX_KW} kW standard design. We will design a larger system at the site inspection.`);
+    fullKw = MAX_KW;
+    fullTitle = 'Largest standard system';
   }
 
-  const monthlyGeneration = pkg.capacityKw * peakSunHours * systemEfficiency * 30;
-  const coveragePercent = Math.min(100, Math.round((monthlyGeneration / monthlyUnits) * 100));
-  const article = /^(8|11|18)/.test(String(pkg.capacityKw)) ? 'An' : 'A';
-  assumptions.push(`${article} ${pkg.capacityKw} kW system produces about ${Math.round(monthlyGeneration)} units/month (${coveragePercent}% of your usage).`);
-  assumptions.push('Price is the standard package price. Roof type, structure height and cable lengths can change the final price.');
-
-  // 4. Roof area check
-  const roofAreaNeededSqft = Math.round(pkg.capacityKw * SQFT_PER_KW);
+  // 4. Roof limit
+  const roofAreaNeededSqft = Math.round(fullKw * SQFT_PER_KW);
   if (roofAreaSqft) {
-    assumptions.push(`Roof space: about ${SQFT_PER_KW} sq ft per kW → ${roofAreaNeededSqft} sq ft needed.`);
-    if (roofAreaSqft < roofAreaNeededSqft) {
-      warnings.push(`Your roof area (${roofAreaSqft} sq ft) may be too small for ${pkg.capacityKw} kW, which needs about ${roofAreaNeededSqft} sq ft. A raised structure or smaller system may be needed.`);
+    const roofMaxKw = Math.max(MIN_KW, stepDown(roofAreaSqft / SQFT_PER_KW));
+    assumptions.push(`Roof space: about ${SQFT_PER_KW} sq ft per kW → your ${roofAreaSqft} sq ft fits up to ${roofMaxKw} kW.`);
+    if (roofMaxKw < fullKw) {
+      warnings.push(
+        `Your roof (${roofAreaSqft} sq ft) fits about ${roofMaxKw} kW, but ${fullKw} kW needs about ${roofAreaNeededSqft} sq ft. The system is limited to ${roofMaxKw} kW; a raised structure may allow more.`,
+      );
+      fullKw = roofMaxKw;
+      fullTitle = 'Largest for your roof';
     }
   }
 
-  // 5. Options: generation, coverage, savings and payback for one size and price.
-  const makeOption = ({ key, title, kw, pkg: base, custom }) => {
-    const price = custom ? priceForSize(packages, kw) : base.price;
+  // 5. One option card: design, price, generation, coverage, savings and payback.
+  const coverageOf = (kw) => Math.min(100, ((kw * peakSunHours * systemEfficiency * 30) / monthlyUnits) * 100);
+  const makeOption = (key, title, kw) => {
+    const system = designSystem(kw, pricing);
     const generation = kw * peakSunHours * systemEfficiency * 30;
     const monthlySavings = Math.round(Math.min(generation, monthlyUnits) * electricityRatePerUnit);
     return {
       key,
       title,
-      custom,
-      name: custom ? customSystemName(kw) : base.name,
-      capacityKw: kw,
-      price,
-      advanceAmount: Math.round((price * advancePaymentPercent) / 100),
+      ...system,
+      advanceAmount: Math.round((system.price * advancePaymentPercent) / 100),
       monthlyGeneration: Math.round(generation),
-      coveragePercent: Math.min(100, Math.round((generation / monthlyUnits) * 100)),
+      coveragePercent: Math.round(coverageOf(kw)),
       monthlySavings,
-      paybackYears: monthlySavings > 0 ? round(price / (monthlySavings * 12), 1) : null,
-      package: packageSummary(base), // the package itself, or the nearest one whose parts a custom size uses
+      paybackYears: monthlySavings > 0 ? round(system.price / (monthlySavings * 12), 1) : null,
+      closestPackage: closestPackage(packages, kw),
     };
   };
-  // A size as an option: the package of that exact size, otherwise a custom system.
-  const sizeOption = (kw, key, title) => {
-    const exact = packages.find((p) => p.capacityKw === kw);
-    return exact ? makeOption({ key, title, kw, pkg: exact, custom: false }) : makeOption({ key, title, kw, pkg: nearestPackage(packages, kw), custom: true });
+
+  const full = makeOption('full', fullTitle, fullKw);
+
+  // "Best value": the largest size on the next smaller inverter setup if it still covers
+  // at least 85% of the units; otherwise one 0.5 kW step below full coverage.
+  const bestValue = () => {
+    const smallerCapacities = inverterSetups(pricing).map((s) => s.capacityKw).filter((c) => c < fullKw - 1e-9);
+    if (smallerCapacities.length) {
+      const kw = stepDown(Math.max(...smallerCapacities));
+      if (kw >= MIN_KW && coverageOf(kw) >= VALUE_MIN_COVERAGE) return makeOption('value', 'Best value', kw);
+    }
+    const kw = round(fullKw - STEP_KW);
+    return kw >= MIN_KW ? makeOption('value', 'Best value', kw) : null;
   };
 
-  const recommended = makeOption({ key: 'recommended', title: 'Recommended', kw: pkg.capacityKw, pkg, custom: false });
-
-  // Smaller sizes in 0.5 kW steps, from the smallest package up to (not including) the recommended size.
-  const smallest = packages[0];
-  const smallerSizes = [];
-  for (let kw = smallest.capacityKw; kw < pkg.capacityKw - 1e-9; kw = round(kw + STEP_KW)) smallerSizes.push(kw);
-
-  let budgetOption = null;
+  let second = null;
   let budgetNote = '';
   if (budget) {
-    if (budget >= recommended.price) {
-      budgetNote = `Your budget of ${pkr(budget)} covers the recommended system.`;
+    if (full.price <= budget) {
+      second = bestValue();
+      budgetNote = `Your budget of ${pkr(budget)} covers the ${fullTitle.toLowerCase()} system (${pkr(full.price)}).`;
     } else {
-      const fitKw = [...smallerSizes].reverse().find((kw) => priceForSize(packages, kw) <= budget);
-      if (fitKw !== undefined) {
-        budgetOption = sizeOption(fitKw, 'budget', 'Best within your budget');
-        budgetNote = `The recommended system is above your budget of ${pkr(budget)}. The largest system within it is ${fitKw} kW (${pkr(budgetOption.price)}), covering about ${budgetOption.coveragePercent}% of your usage.`;
-      } else if (smallest !== pkg) {
-        budgetOption = makeOption({ key: 'budget', title: 'Smallest system', kw: smallest.capacityKw, pkg: smallest, custom: false });
-        budgetNote = `Your budget of ${pkr(budget)} is below our smallest system, the ${smallest.name} (${pkr(smallest.price)}), shown below. Ask us about instalment options.`;
+      // Highest coverage within the budget (the cheaper one when coverage is equal).
+      let bestKw = null;
+      for (let kw = round(fullKw - STEP_KW); kw >= MIN_KW - 1e-9; kw = round(kw - STEP_KW)) {
+        if (designSystem(kw, pricing).price > budget) continue;
+        if (bestKw === null || coverageOf(kw) > coverageOf(bestKw)) bestKw = kw;
+        else if (coverageOf(kw) === coverageOf(bestKw)) bestKw = kw; // same coverage, smaller and cheaper
+      }
+      if (bestKw !== null) {
+        second = makeOption('budget', 'Best within your budget', bestKw);
+        budgetNote = `The ${fullTitle.toLowerCase()} system (${pkr(full.price)}) is above your budget of ${pkr(budget)}. The best system within it is ${bestKw} kW (${pkr(second.price)}), covering about ${second.coveragePercent}% of your usage.`;
+      } else if (fullKw > MIN_KW) {
+        second = makeOption('budget', 'Smallest system', MIN_KW);
+        budgetNote = `Your budget of ${pkr(budget)} is below our smallest system (${MIN_KW} kW, ${pkr(second.price)}), shown below. Ask us about instalment options.`;
       } else {
-        budgetNote = `Your budget of ${pkr(budget)} is below the price of the recommended system, which is already our smallest. Ask us about instalment options.`;
+        budgetNote = `Your budget of ${pkr(budget)} is below the price of this system. Ask us about instalment options.`;
       }
     }
-  } else if (smallerSizes.length) {
-    const kw = smallerSizes[smallerSizes.length - 1];
-    budgetOption = sizeOption(kw, 'budget', 'Lower-cost option');
-    budgetNote = `No budget entered, so a lower-cost option one step (${STEP_KW} kW) below the recommended size is shown too. Add your budget to see the best system within it.`;
+  } else {
+    second = bestValue();
   }
 
-  if (budgetOption?.custom) {
-    assumptions.push(`Custom sizes are priced between the two nearest package prices; parts are based on the nearest package (${budgetOption.package.name}).`);
+  assumptions.push(
+    `Price = panels (Rs ${Number(pricing.panelRatePerKw).toLocaleString('en-PK')} per kW incl. structure, cabling and protection) + inverter + installation (${pkr(pricing.installationFee)}).`,
+  );
+  assumptions.push('Each system uses the smallest standard inverter (3, 5, 8, 10 or 12 kW) at least as large as the panels; above 12 kW the cheapest pair of inverters.');
+  if (second?.key === 'value') {
+    assumptions.push(`Best value = the largest size on the next smaller inverter if it still covers at least ${VALUE_MIN_COVERAGE}% of your units, otherwise ${STEP_KW} kW below full coverage.`);
   }
   assumptions.push(`Savings use an electricity rate of Rs ${electricityRatePerUnit} per unit; payback = price ÷ yearly savings.`);
+  assumptions.push('Batteries are not included (the hybrid inverter can take one later); fixed packages with a battery cost more.');
+  assumptions.push('Roof type, structure height and cable lengths can change the final price.');
 
   return {
     dailyUnits: round(dailyUnits, 1),
     energyKw: round(energyKw),
     connectedLoadKw: round(connectedLoadKw),
     loadKw: round(loadKw),
-    requiredKw: round(requiredKw),
-    recommendedKw: pkg.capacityKw,
-    package: packageSummary(pkg),
-    estimatedPrice: pkg.price,
-    estimatedMonthlyGeneration: Math.round(monthlyGeneration),
-    coveragePercent,
+    requiredKw: round(neededKw),
+    recommendedKw: full.capacityKw,
+    estimatedPrice: full.price,
+    estimatedMonthlyGeneration: full.monthlyGeneration,
+    coveragePercent: full.coveragePercent,
     roofAreaNeededSqft,
-    options: [recommended, budgetOption].filter(Boolean),
+    options: [full, second].filter(Boolean),
     budgetNote,
     electricityRatePerUnit,
     assumptions,

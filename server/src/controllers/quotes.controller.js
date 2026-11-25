@@ -6,7 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { estimate, getEstimatorConfig } from '../services/estimator.js';
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs';
-// Populates the recommended package and the package of each option card.
+// Populates the packages of quotes saved before component-based sizing.
 const QUOTE_POPULATE = [
   { path: 'result.package', select: PACKAGE_FIELDS },
   { path: 'result.options.package', select: PACKAGE_FIELDS },
@@ -23,7 +23,7 @@ export async function runEstimate(req, res) {
 }
 
 // POST /api/customer/quotes — recalculates on the server and saves the quote with the
-// option card the customer chose ('recommended' or 'budget') (customer).
+// option card the customer chose ('full', 'value' or 'budget') (customer).
 export async function saveQuote(req, res) {
   const { option, ...inputs } = req.body;
   const result = await estimate(inputs);
@@ -33,11 +33,7 @@ export async function saveQuote(req, res) {
   const quote = await Quote.create({
     customer: req.user._id,
     inputs,
-    result: {
-      ...result,
-      package: result.package._id,
-      options: result.options.map((o) => ({ ...o, package: o.package._id })),
-    },
+    result,
     selectedOption: option,
     status: 'saved',
   });
