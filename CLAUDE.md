@@ -170,14 +170,14 @@ Keep this list updated as we build (status: done / partial / pending).
 ## 9. UI theme (from the proposal cover page) — light AND dark
 Two themes; **every page must work in both.** Default follows the system setting; the toggle (sun/moon) in the public navbar and every dashboard top bar saves the choice in `localStorage` (`solarcare_theme`, always wrapped in try/catch). An inline script in `client/index.html` applies the theme before React renders (no flash).
 
-**Dark theme (original, keep as is)**
-- Background: deep navy / dark teal (around `#0B1A2B` to `#0F2A3A`)
+**Dark theme**
+- Backgrounds: black / near-black (`#0A0A0A` page, `#1A1A1A` cards, `#121212` sidebar and inputs, borders around `#262626`)
 - Accent 1: sunset orange / solar yellow (around `#F59E0B` to `#FBBF24`)
 - Accent 2: green gradient (around `#22C55E` → `#10B981`), used for the "Care" wordmark and primary buttons
 - Text: white and soft grey; thin teal-green underline accents
 
 **Light theme**
-- Backgrounds: white / soft warm cream (`#FFFBF5` page, `#FFFFFF` cards, `#F6EFE4` sand for sidebars and inputs)
+- Backgrounds: warm white (`#FFFBF5` page, `#FFFFFF` cards with a soft warm border `#F3E6D0`, `#FFF7EC` sidebar and inputs)
 - Text: navy (`#0B1A2B` headings, `#1F3445` body, slate greys for muted text)
 - Same solar-orange and green gradient buttons and the same logo mark; accent *text* uses deeper shades for contrast (orange `#B45309`, green `#047857`)
 
@@ -187,7 +187,7 @@ Two themes; **every page must work in both.** Default follows the system setting
 - Fully responsive, polished, consistent; dashboards may use a slightly lighter surface for cards.
 
 **How to build pages for both themes** (`client/src/index.css`): the light theme only overrides CSS variables, so use the palette as *roles*, never raw hex or Tailwind default colours:
-- `bg-navy-900/800/950` = page / card / inset surfaces; `text-white` = strongest text (navy in light); `text-mist-100/300/400/500` = body → faint text; `border-white/8`, `bg-white/5` = lines and hover tints (navy-tinted in light).
+- `bg-navy-900/800/950` = page / card / inset surfaces (the colour names stay "navy" although the dark theme is black; printable pages use the fixed `.paper` colours); `text-white` = strongest text (navy in light); `text-mist-100/300/400/500` = body → faint text; `border-white/8`, `bg-white/5` = lines and hover tints (navy-tinted in light).
 - Accent text: `text-solar-fg`, `text-solar-fg-soft`, `text-leaf-fg`, `text-leaf-fg-soft`, `text-sky-fg`, `text-danger-fg`, `text-danger-fg-strong`. Text on orange/green fills: `text-ink` (always dark).
 - Accent fills and gradients stay `from-leaf-500 to-leaf-600`, `from-solar-400 to-solar-500`, `bg-leaf-500/10`, etc.
 - Shared pieces: `btn-primary`, `btn-solar`, `btn-ghost`, `card`, `input`, `label-caps`, `accent-underline`, `text-gradient-care/solar`, `<Alert>`, `<Badge>`, `components/ui.jsx`. Use the `light:` / `dark:` variants only for rare one-off tweaks.

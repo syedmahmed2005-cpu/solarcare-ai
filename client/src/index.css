@@ -10,7 +10,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
-/* SolarCare theme (CLAUDE.md section 9): deep navy / dark teal background,
+/* SolarCare theme (CLAUDE.md section 9; experiment: black / near-black dark background),
    solar orange-yellow accent, green gradient for "Care" and primary buttons.
    The values below are the DARK theme. The light theme only overrides variables
    (see :root[data-theme="light"] further down), so the same classes work in both:
@@ -20,12 +20,13 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  --color-navy-950: #07131f;
-  --color-navy-900: #0b1a2b;
-  --color-navy-850: #0d2232;
-  --color-navy-800: #0f2a3a;
-  --color-navy-700: #143749;
-  --color-navy-600: #1c475c;
+  /* Surfaces (dark theme: black / near-black; the names stay "navy" so no class changes) */
+  --color-navy-950: #121212; /* sidebar, inputs, insets */
+  --color-navy-900: #0a0a0a; /* page */
+  --color-navy-850: #141414;
+  --color-navy-800: #1a1a1a; /* cards */
+  --color-navy-700: #202020;
+  --color-navy-600: #262626; /* borders, raised elements */
 
   --color-solar-300: #fcd34d;
   --color-solar-400: #fbbf24;
@@ -61,9 +62,38 @@
   --color-sun-to: #f59e0b;
 }
 
-/* LIGHT THEME: white / soft warm backgrounds, navy text, same accents.
-   `.paper` uses the same colours for printable documents (warranty, receipts) in both themes. */
-:root[data-theme="light"],
+/* LIGHT THEME: warm white backgrounds, navy text, same accents. */
+:root[data-theme="light"] {
+  --color-navy-950: #fff7ec; /* sidebar, inputs, insets */
+  --color-navy-900: #fffbf5; /* page */
+  --color-navy-850: #fff8ee;
+  --color-navy-800: #ffffff; /* cards */
+  --color-navy-700: #fdf3e3;
+  --color-navy-600: #f3e6d0; /* soft warm borders */
+
+  --color-white: #0b1a2b;
+
+  --color-mist-100: #1f3445;
+  --color-mist-300: #3e5566;
+  --color-mist-400: #586d7c;
+  --color-mist-500: #7a8b97;
+
+  --color-solar-fg: #b45309;
+  --color-solar-fg-soft: #92400e;
+  --color-leaf-fg: #047857;
+  --color-leaf-fg-soft: #047857;
+  --color-sky-fg: #0369a1;
+  --color-danger-fg: #b91c1c;
+  --color-danger-fg-strong: #991b1b;
+
+  --color-care-from: #16a34a;
+  --color-care-to: #059669;
+  --color-sun-from: #d97706;
+  --color-sun-to: #b45309;
+}
+
+/* PRINTABLE DOCUMENTS (warranty, receipts): fixed light "paper" colours in both themes,
+   independent of the light theme above so theme changes never alter printed documents. */
 .paper {
   --color-navy-950: #f6efe4;
   --color-navy-900: #fffbf5;
@@ -105,7 +135,7 @@
     background-image:
       radial-gradient(1200px 600px at 85% -10%, rgb(245 158 11 / 0.1), transparent 60%),
       radial-gradient(900px 500px at -10% 110%, rgb(16 185 129 / 0.08), transparent 60%),
-      linear-gradient(180deg, var(--color-navy-900), var(--color-navy-800));
+      linear-gradient(180deg, var(--color-navy-900), var(--color-navy-850));
     background-attachment: fixed;
   }
   h1, h2, h3, h4 {
@@ -148,7 +178,7 @@
 }
 
 @utility card {
-  @apply rounded-2xl border border-white/8 bg-navy-800/70 p-6 shadow-xl shadow-black/20 backdrop-blur light:shadow-black/5;
+  @apply rounded-2xl border border-white/8 bg-navy-800/70 p-6 shadow-xl shadow-black/20 backdrop-blur light:border-navy-600 light:shadow-black/5;
 }
 
 @utility field-label {
