@@ -1,5 +1,6 @@
-// Appointment model (orders / scheduling, later tickets): an installation or service visit
-// with technician, customer, time, location and status.
+// Appointment model (orders / scheduling and the technician interface, later tickets): an
+// installation or service visit with technician, customer, time, location, status, the
+// technician's notes and photos.
 import mongoose from 'mongoose';
 
 export const APPOINTMENT_STATUSES = ['scheduled', 'en_route', 'in_progress', 'completed', 'cancelled', 'missed'];
@@ -23,8 +24,27 @@ const appointmentSchema = new mongoose.Schema(
       mapUrl: String,
     },
     equipment: [String],
-    notes: String,
-    photos: [String],
+    notes: String, // admin notes when scheduling
+    // Notes the technician adds during the job
+    workNotes: [
+      {
+        _id: false,
+        text: String,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now },
+      },
+    ],
+    // Every status change: scheduled -> en_route (on the way) -> in_progress -> completed
+    statusHistory: [
+      {
+        _id: false,
+        status: { type: String, enum: APPOINTMENT_STATUSES },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now },
+      },
+    ],
+    photos: [String], // Cloudinary URLs (installation / service photos)
+    startedAt: Date,
     completedAt: Date,
   },
   { timestamps: true },

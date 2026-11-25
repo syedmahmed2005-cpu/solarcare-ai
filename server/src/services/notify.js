@@ -310,3 +310,46 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
 
   return Promise.all([toCustomer, toAdmin]);
 }
+
+// Installation completed -> customer: digital installation receipt (order, equipment, date,
+// payment record, warranty) and a request to rate the service.
+export async function notifyInstallationCompleted({ order, customer, technician, warranty }) {
+  const system = order.system?.name || order.package?.name;
+  const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
+  const balance = order.totalAmount - advancePaid;
+  const warrantyLines = (warranty?.equipment || []).map(
+    (e) => [`Warranty: ${e.item}`, `${e.warrantyYears} year${e.warrantyYears === 1 ? '' : 's'} (until ${formatDate(e.endDate)})`],
+  );
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'installation_completed',
+    subject: `Installation complete — receipt ${order.installation.receiptNo} for ${order.orderId}`,
+    payload: { orderId: order.orderId, receiptNo: order.installation.receiptNo, warrantyId: warranty?._id },
+    content: {
+      preheader: `Your ${system} is installed and your warranty is active.`,
+      label: 'Installation receipt',
+      title: 'Your solar system is installed',
+      paragraphs: [
+        `Congratulations, ${customer.name.split(' ')[0]}! ${technician.name} has completed your installation and your warranty is now active. Keep this email as your installation receipt.`,
+      ],
+      rows: [
+        ['Receipt no.', order.installation.receiptNo],
+        ['Order ID', order.orderId],
+        ['System', system],
+        ['Equipment', (warranty?.equipment || []).map((e) => `${e.item}: ${e.model}`).join('; ')],
+        ['Installation date', formatDate(order.installation.completedAt)],
+        ['Installed by', technician.name],
+        ['Address', fullAddress(order.address)],
+        ['Total price', formatPKR(order.totalAmount)],
+        ['Advance paid', advancePaid ? `${formatPKR(advancePaid)} (receipt ${order.payment.receiptNo}, ref ${order.payment.reference}, ${formatDate(order.payment.verifiedAt)})` : 'Not recorded'],
+        ['Balance due', formatPKR(balance)],
+        ...warrantyLines,
+      ],
+      highlight: 'How did we do? Please rate your installation from 1 to 5 stars — it takes less than a minute and helps our technicians improve.',
+      cta: { text: 'Rate your installation', url: `${clientUrl()}/customer/reviews?order=${order.orderId}` },
+      footerLines: ['Your warranty details are also in your SolarCare account.'],
+    },
+  });
+}

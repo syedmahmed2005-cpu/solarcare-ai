@@ -74,6 +74,35 @@ inventoryItemSchema.statics.reserveForOrder = async function reserveForOrder(com
   return reserved;
 };
 
+// Uses up the stock reserved for a completed installation: on-hand and reserved both go
+// down by the reserved quantity (never below zero), and each line is logged as consumption.
+inventoryItemSchema.statics.consumeForOrder = async function consumeForOrder(reservedItems, order, userId) {
+  const consumed = [];
+  for (const line of reservedItems || []) {
+    const item = await this.findOne({ sku: line.sku });
+    if (!item) continue;
+    const quantityChange = -Math.min(line.quantity, item.quantity);
+    const reservedChange = -Math.min(line.quantity, item.reserved);
+    item.quantity += quantityChange;
+    item.reserved += reservedChange;
+    await item.save();
+    consumed.push({ sku: item.sku, name: item.name, quantity: line.quantity });
+    await StockMovement.create({
+      item: item._id,
+      sku: item.sku,
+      type: 'consumption',
+      quantityChange,
+      reservedChange,
+      quantityAfter: item.quantity,
+      reservedAfter: item.reserved,
+      reason: `Installed for order ${order.orderId}`,
+      order: order._id,
+      by: userId,
+    });
+  }
+  return consumed;
+};
+
 // Adds (+) or removes (-) stock by hand with a reason, and logs it.
 inventoryItemSchema.statics.adjustStock = async function adjustStock(itemId, change, reason, userId) {
   const item = await this.findById(itemId);

@@ -53,6 +53,16 @@ const settingsSchema = z.object({
     ),
     { error: 'Enter the inverter prices' },
   ),
+  // Warranty period in years per part, activated when an installation is completed
+  warrantyYears: z.object(
+    Object.fromEntries(
+      ['panels', 'inverter', 'battery', 'installation'].map((part) => [
+        part,
+        z.coerce.number({ error: 'Enter the years' }).int({ error: 'Whole years only' }).min(0, { error: 'At least 0' }).max(30, { error: 'At most 30 years' }),
+      ]),
+    ),
+    { error: 'Enter the warranty periods' },
+  ),
   supportWhatsapp: optionalPhoneField,
   adminWhatsapp: optionalPhoneField,
   adminNotificationEmail: z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })),

@@ -72,6 +72,20 @@ export const PAYMENT_STATUS_LABELS = {
   rejected: 'Rejected',
 };
 
+// Technician job (appointment) statuses.
+export const JOB_STATUS_LABELS = {
+  scheduled: 'Scheduled',
+  en_route: 'On the way',
+  in_progress: 'In progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  missed: 'Missed',
+};
+
+// Google Maps link for a job: the saved map link, or a search for its address.
+export const jobMapUrl = (job) =>
+  job?.location?.mapUrl || (job?.location?.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location.address)}` : '');
+
 export const PROPERTY_LABELS = {
   house: 'House',
   apartment: 'Apartment',

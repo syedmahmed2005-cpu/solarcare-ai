@@ -21,13 +21,14 @@ export const SETTING_DEFAULTS = {
   adminWhatsapp: config.adminWhatsapp || '',
   adminNotificationEmail: config.brevo.senderEmail || '',
   paymentAccounts: [],
+  warrantyYears: { panels: 10, inverter: 5, battery: 5, installation: 1 }, // activated on installation completion
 };
 
 // Settings that anyone (including guests) may read.
 export const PUBLIC_SETTING_KEYS = ['advancePaymentPercent', 'peakSunHours', 'systemEfficiency', 'supportWhatsapp', 'paymentAccounts'];
 
 // Settings the admin can change on the Settings page.
-export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'electricityRatePerUnit', 'panelWattage', 'maxDcAcRatio', 'minBestValueSavingPct', 'panelRatePerKw', 'inverterPrices', 'installationFee', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts'];
+export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'electricityRatePerUnit', 'panelWattage', 'maxDcAcRatio', 'minBestValueSavingPct', 'panelRatePerKw', 'inverterPrices', 'installationFee', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts', 'warrantyYears'];
 
 const settingSchema = new mongoose.Schema(
   {

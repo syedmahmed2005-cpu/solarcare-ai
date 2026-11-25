@@ -46,9 +46,9 @@ export const AREAS = {
     title: 'Technician Portal',
     base: '/technician',
     nav: [
-      { path: '', label: "Today's Jobs", icon: Sun, summary: "Today's installations and service visits, in order.", day: 2 },
+      { path: '', label: 'Dashboard', icon: Sun, summary: "Today's jobs, upcoming jobs, jobs completed this month and your rating.", day: 2 },
       { path: 'schedule', label: 'Schedule', icon: CalendarDays, summary: 'Upcoming jobs for the coming days and weeks.', day: 2 },
-      { path: 'jobs', label: 'All Jobs', icon: Briefcase, summary: 'Job details with customer, address, map link, complaint summary and equipment. Update status, upload photos and mark complete.', day: 2 },
+      { path: 'jobs', label: 'My Jobs', icon: Briefcase, summary: 'Job details with customer, address, map link, complaint summary and equipment. Update status, upload photos and mark complete.', day: 2 },
       { path: 'availability', label: 'Availability', icon: CalendarClock, summary: 'Set working days, hours and leave days.', day: 2 },
       { path: 'ratings', label: 'My Ratings', icon: Star, summary: 'Your customer ratings and feedback.', day: 3 },
       { path: 'profile', label: 'Profile', icon: User, summary: 'Your contact details, skills and service areas.', day: 2 },

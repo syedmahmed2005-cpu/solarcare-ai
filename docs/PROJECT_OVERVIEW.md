@@ -3,7 +3,7 @@
 > Presentation guide for the Web Technologies final project (COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105).
 > **Keep this file updated** whenever a module is added or changed (CLAUDE.md sections 12 and 13).
 
-**Status:** Day 1 (foundation, public site, customer ordering, email) and the Day 2 admin interface are built. The technician interface, warranty, tickets, WhatsApp/n8n automations, the AI assistant, reviews and charts are still to come. They are marked *(planned)* below.
+**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface and the Day 2 technician interface (jobs, completion, warranty activation, installation receipt) are built. Tickets, n8n automations, the AI assistant, reviews and charts are still to come; WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
 
 ---
 
@@ -28,12 +28,14 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - The React app calls the **Express API** (Node.js) with JSON requests. A logged-in user sends a **JWT token** in the `Authorization` header, so the API knows who they are and which role they have.
 - The API reads and writes data in **MongoDB Atlas** through **Mongoose** models.
 - Outside services:
-  - **Cloudinary** stores uploaded images, such as payment screenshots.
+  - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
   - **Brevo** sends emails through its HTTP API.
-  - **Google Gemini** *(planned)* will power the AI chat and the document search.
-  - **WAHA** *(planned)* will send WhatsApp messages.
+  - **Google Gemini** *(planned)* will power the AI bot and the document search.
+  - **Chatwoot** *(planned, waits for a WhatsApp number)* runs the website chat and the human handoff. Our Gemini bot is connected to it as a Chatwoot **Agent Bot** through a webhook; we do not build our own chat widget.
+  - **WAHA** *(planned, waits for a WhatsApp number)* will send WhatsApp messages and be the bot's WhatsApp channel.
   - **n8n** *(planned)* will run scheduled jobs such as reminders and daily summaries, by calling protected `/api/internal/*` endpoints.
-- **Hosting plan:** the React app on **Vercel**, the API on **Render**, and WAHA + n8n in Docker on the laptop, reached through a tunnel.
+- The bot is one channel-independent service with thin adapters (Chatwoot web, WhatsApp via WAHA).
+- **Hosting plan:** the React app on **Vercel**, the API on **Render**, and WAHA + n8n + Chatwoot in Docker on the laptop, reached through a tunnel.
 
 ```mermaid
 flowchart LR
@@ -46,6 +48,7 @@ flowchart LR
   API -- "emails (HTTP API)" --> BR["Brevo"]
   API -. "chat + embeddings (planned)" .-> GE["Google Gemini"]
   API -. "WhatsApp messages (planned)" .-> WA["WAHA (Docker)"]
+  CW["Chatwoot (Docker, planned)<br/>website chat + human handoff"] -. "Agent Bot webhook" .-> API
   N8N["n8n workflows (Docker, planned)"] -. "X-Internal-Key<br/>/api/internal/*" .-> API
   N8N -. "WhatsApp" .-> WA
 ```
@@ -92,11 +95,13 @@ solarcare-ai/
 | `src/components/EstimateResult.jsx` | Estimator result: "Full coverage" and "Best value" / "Best within your budget" cards (panel kW, inverter, price breakdown, advance, generation, coverage, savings, payback, closest fixed package), assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
-| `src/components/ChatWidget.jsx` | Floating chat button (AI assistant connected on Day 3) |
+| `src/components/ChatWidget.jsx` | Floating chat button placeholder; to be replaced by the Chatwoot website widget |
+| `src/components/JobCard.jsx` | One job in the technician lists (time, customer, address, system, status) |
 | `src/pages/public/` | `Home` (hero + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments` |
 | `src/pages/admin/` | `Dashboard`, `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians`, `Customers`, `CustomerDetail`, `Settings` |
+| `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave) |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
 
 ### server/ — Express API
@@ -110,7 +115,7 @@ solarcare-ai/
 | `src/config/cloudinary.js` | Cloudinary client and in-memory upload helper |
 | `src/middleware/auth.js` | `protect` (valid JWT), `requireRole`, `allow('admin')`, `signToken` |
 | `src/middleware/validate.js` | Checks request bodies with zod schemas (400 with a message per field) |
-| `src/middleware/upload.js` | Multer upload for images (JPG/PNG/WebP, ≤ 5 MB, kept in memory) |
+| `src/middleware/upload.js` | Multer upload for images (JPG/PNG/WebP, ≤ 5 MB, kept in memory): one payment screenshot, or up to 5 job photos |
 | `src/middleware/errorHandler.js` | 404 handler and one JSON error format for the whole API |
 | `src/routes/*.routes.js` | One file per module: URLs, role checks and input rules |
 | `src/controllers/*.controller.js` | One file per module: what each request does |
@@ -172,15 +177,15 @@ The customer fills in the order form and clicks **Place order**.
 | **Orders & payments** | Place order (estimator design or fixed package), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
 | **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
 | **Inventory** | Items, reserved/available stock, adjustments with history, low-stock alerts | `inventory.routes.js`, `inventory.controller.js`, `InventoryItem.js`, `StockMovement.js` | admin `Inventory.jsx` | Admin |
-| **Technicians** | Create/edit/deactivate technician accounts with skills, areas, hours | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js` | admin `Technicians.jsx` | Admin (technician home) |
+| **Technicians** | Admin: create/edit/deactivate technician accounts with skills, areas, hours. Technician: dashboard, jobs, status (on the way, in progress), notes, photos, completing installations, availability | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js`, `Appointment.js` | admin `Technicians.jsx`; technician `Dashboard`, `Schedule`, `Jobs`, `JobDetail`, `Availability`, `JobCard.jsx` | Admin, technician |
 | **Customers** | Customer list and detail (orders, quotes, payment history) | `customers.routes.js`, `customers.controller.js` | admin `Customers.jsx`, `CustomerDetail.jsx` | Admin |
 | **Dashboard** | Admin numbers (today's orders, to verify, to schedule, low stock); customer overview | `dashboard.routes.js`, `dashboard.controller.js` | admin `Dashboard.jsx`, customer `Overview.jsx` | Admin, customer |
 | **Notifications** | Themed emails at each step; every attempt logged | `services/notify.js`, `services/emailTemplates.js`, `Notification.js` | — | All |
 | **Theme & UI** | Light/dark theme, shared components | — | `ThemeContext.jsx`, `index.css`, `components/ui.jsx` | All |
-| *Technician interface (planned)* | Today's jobs, job detail, status, photos, availability | — | technician pages | Technician |
-| *Warranty, receipts, tickets (planned)* | Warranty activation, digital receipts, complaints and escalations | `Warranty.js`, `Ticket.js` | — | Customer, admin |
-| *WhatsApp + n8n (planned)* | WAHA messages, reminders, daily summaries, `/api/internal/*` | — | — | — |
-| *AI assistant + RAG (planned)* | Gemini chat on web and WhatsApp, knowledge base search | `ChatSession.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js` | `ChatWidget.jsx` | Public, customer |
+| **Warranty + installation receipt** | Warranty activated automatically on completion (periods from the `warrantyYears` setting); installation receipt + rating request emailed | `Warranty.js` (`activateForOrder`, `orderEquipment`), `technicians.controller.js` (`completeJob`), `services/notify.js` | technician `JobDetail`; admin `Settings` | Technician, customer |
+| *Customer warranty page, tickets (planned)* | Warranty cards in the customer interface, complaints and escalations | `Warranty.js`, `Ticket.js` | — | Customer, admin |
+| *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
+| *AI assistant + RAG (planned)* | Gemini bot as a Chatwoot Agent Bot (web) and on WhatsApp via WAHA, knowledge base search, human handoff in Chatwoot | `ChatSession.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js` | Chatwoot website widget | Public, customer |
 | *Reviews + analytics (planned)* | Star ratings with AI sentiment; dashboard charts | `Review.js` | — | Customer, admin |
 
 ---
@@ -249,6 +254,12 @@ The customer fills in the order form and clicks **Place order**.
 14. **How does the light/dark theme work?**
     - The theme follows the system setting, and a toggle saves the user's choice.
     - The light theme only overrides CSS variables, so the same Tailwind classes work in both themes. An inline script applies the theme before React loads, to avoid a flash.
-15. **How is the project organised, and how would you add a module?**
+15. **What happens when a technician completes an installation?** (`completeJob` in `technicians.controller.js`)
+    - The job must be *In progress* and have at least one photo (uploaded to Cloudinary).
+    - **Stock:** `InventoryItem.consumeForOrder` removes the reserved parts from on-hand and reserved stock, logging each line as *consumption* in StockMovement.
+    - **Warranty:** `Warranty.activateForOrder` lists the equipment (panels, inverter, battery if any, installation work) with years from the `warrantyYears` setting, starting today. It runs once per order.
+    - **Order:** status *Completed*, installation date, receipt number `IR-YYYY-NNNN` and the technician's notes; the job is completed and the technician's workload goes down.
+    - **Email:** `notifyInstallationCompleted` sends the digital installation receipt (order ID, equipment, date, payment record, warranty periods) with a "Rate your installation" button.
+16. **How is the project organised, and how would you add a module?**
     - Each module has one routes file, one controller file and one model, named after the module.
     - Adding a module means: create those three files, mount the router in `app.js`, add the page(s) to `App.jsx` and `navigation.js`, and update this document.

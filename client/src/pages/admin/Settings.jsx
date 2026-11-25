@@ -12,6 +12,13 @@ const toLocalPhone = (p) => (p && /^92\d{10}$/.test(p) ? `0${p.slice(2)}` : p ||
 
 // Standard inverter sizes priced in the estimator (same list as server services/estimator.js).
 const INVERTER_SIZES = [3, 5, 8, 10, 12];
+// Warranty parts and their labels (same keys as the server warrantyYears setting).
+const WARRANTY_PARTS = [
+  ['panels', 'Solar panels'],
+  ['inverter', 'Inverter'],
+  ['battery', 'Battery'],
+  ['installation', 'Installation work'],
+];
 
 // Form for advance %, contacts, admin email, estimator pricing and bank accounts.
 function GeneralSettings({ settings, onSaved }) {
@@ -24,6 +31,7 @@ function GeneralSettings({ settings, onSaved }) {
     panelRatePerKw: settings.panelRatePerKw,
     installationFee: settings.installationFee,
     inverterPrices: { ...settings.inverterPrices },
+    warrantyYears: { ...settings.warrantyYears },
     supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
     adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
     adminNotificationEmail: settings.adminNotificationEmail,
@@ -101,6 +109,29 @@ function GeneralSettings({ settings, onSaved }) {
               value={form.inverterPrices[kw] ?? ''}
               onChange={(e) => setInverterPrice(kw, e.target.value)}
               error={errors[`inverterPrices.${kw}`]}
+            />
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className="field-label">Warranty periods (years)</legend>
+        <p className="mb-3 text-sm text-mist-400">Activated automatically when a technician completes an installation.</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {WARRANTY_PARTS.map(([part, label]) => (
+            <FormField
+              key={part}
+              label={label}
+              name={`warranty-${part}`}
+              type="number"
+              min="0"
+              max="30"
+              value={form.warrantyYears[part] ?? ''}
+              onChange={(e) => {
+                set('warrantyYears', { ...form.warrantyYears, [part]: e.target.value });
+                setErrors((er) => ({ ...er, [`warrantyYears.${part}`]: undefined }));
+              }}
+              error={errors[`warrantyYears.${part}`]}
             />
           ))}
         </div>

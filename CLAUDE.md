@@ -28,13 +28,16 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 | Email | Brevo transactional email **HTTP API** (not SMTP — SMTP ports may be blocked on Render) |
 | WhatsApp | WAHA (self-hosted in Docker on the user's laptop) |
 | Automations | n8n (self-hosted in Docker on the user's laptop) |
+| Customer chat + human handoff | Chatwoot (self-hosted in Docker on the user's laptop, with WAHA and n8n) |
 | AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
 | RAG | Gemini embeddings `gemini-embedding-001` (3072 dimensions) + MongoDB Atlas Vector Search (fallback: cosine similarity in Node if the index cannot be created) |
 | Testing | Manual testing by the user + quick checks in the Claude browser pane (no automated test suite) |
-| Hosting | Backend on Render, frontend on Vercel, WAHA + n8n local via tunnel |
+| Hosting | Backend on Render, frontend on Vercel, WAHA + n8n + Chatwoot local via tunnel |
 | Version control | Git + GitHub (repo: syedmahmed2005-cpu/solarcare-ai) |
 
-Chatwoot is **not** used for now (its free cloud plan has no API). Build our own chat widget. Design the bot so channels are adapters (web widget, WhatsApp, and possibly a Chatwoot webhook later) over one shared bot service.
+**Chatwoot is required.** It is self-hosted in Docker on the user's laptop together with WAHA and n8n (set up later). The website chat and the human handoff run through Chatwoot (its website widget and agent inbox); our Gemini bot is connected as a Chatwoot **Agent Bot** via webhook. **Do not build our own chat widget.** Keep the bot a channel-independent service (`services/ai`) with thin adapters: Chatwoot (web) and WhatsApp (via WAHA).
+
+**Postponed:** all WAHA and Chatwoot work (Docker setup, WhatsApp notifications, the bot adapters, handoff) waits until a WhatsApp number is arranged. Build everything else first.
 
 ## 4. Repository layout
 ```
@@ -60,7 +63,7 @@ solarcare-ai/
       seed/        seed.js
     scripts/       check-services.js
   automation/
-    docker-compose.yml   WAHA + n8n
+    docker-compose.yml   WAHA + n8n + Chatwoot
     n8n-workflows/       exported workflow JSON files
   docs/PROJECT_OVERVIEW.md   architecture, folder map, walkthrough, modules, viva Q&A
   CLAUDE.md
@@ -70,7 +73,7 @@ solarcare-ai/
 **Public (no login)**
 - Home page with sections (#about, #how-it-works, #faq, #contact; navbar scrolls to them with scroll-spy), plus separate Packages and Get Estimate pages. Old /about, /faq, /contact URLs redirect to the sections
 - Smart Requirement Form → recommended system capacity, package specs and approximate price, clearly labelled "Preliminary — subject to site inspection"
-- Chat widget (Gemini RAG bot) available on every page
+- Chat on every page through the Chatwoot website widget (Gemini RAG bot as Agent Bot, human handoff in Chatwoot); postponed until WAHA/Chatwoot are set up
 - Login / Register
 
 **Customer (role: customer)**
@@ -170,7 +173,7 @@ client/.env: `VITE_API_URL`
 - **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`normalizePkPhone` in `utils/helpers.js`).
 - **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; each module's zod schemas are defined at the top of its `routes/<module>.routes.js`.
 - **Modules & URLs:** each module router (`routes/<module>.routes.js`) is mounted on `/api` in `app.js` and writes full paths: public (`/packages`, `/settings/public`, `/estimator/*`), customer (`/customer/...`), technician (`/technician/...`), admin (`/admin/...`). Protect a route with `allow('customer' | 'technician' | 'admin')` from `middleware/auth.js`. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`); the sidebar is `client/src/config/navigation.js` and built pages are registered in `BUILT_PAGES` / `EXTRA_ROUTES` in `client/src/App.jsx` (anything else shows a placeholder). Background tasks such as emails use `runInBackground()` from `utils/helpers.js`.
-- **Settings:** read with `Setting.getMany([...keys])` from `models/Setting.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `electricityRatePerUnit` (default 60 PKR), `panelWattage` (585), `maxDcAcRatio` (1.10), `minBestValueSavingPct` (10), `panelRatePerKw`, `inverterPrices` (`{ "3": …, "12": … }`), `installationFee`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`.
+- **Settings:** read with `Setting.getMany([...keys])` from `models/Setting.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `electricityRatePerUnit` (default 60 PKR), `panelWattage` (585), `maxDcAcRatio` (1.10), `minBestValueSavingPct` (10), `panelRatePerKw`, `inverterPrices` (`{ "3": …, "12": … }`), `installationFee`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`, `warrantyYears` (`{ panels, inverter, battery, installation }`).
 - **Estimator:** `services/estimator.js` is the single source of the formula, appliance list and assumptions text; the client only displays its result. Saved quotes are always recomputed on the server. The result has `options` (keys `full`, `value`, `budget`); each is a design from `designSystem(panelCount, pricing)` (panel count, inverter sizes, price breakdown, parts list from `systemComponents`). A quote stores the chosen card in `selectedOption`; an order from a quote stores `system { name, capacityKw, custom: true, panelCount, inverters, inverterLabel, breakdown, components }` (no package) and is priced again from current rates; its stock check uses `system.components`. Direct package orders keep `package`. Standard inverter SKUs: `INV-HY-3K/5K/8K/10K/12K`. Show order names with `systemName(order)` from `lib/format.js`.
 - **Orders & payment:** order IDs `SC-YYYY-NNNN`; advance % is copied from settings onto each order. Payment proof = transaction reference + image (JPG/PNG/WebP ≤ 5 MB) uploaded via multer memory storage to Cloudinary folder `solarcare/payment-proofs`; a reference cannot be reused on another order.
 - **Emails:** only `services/notify.js` sends (Brevo HTTP API), using `services/emailTemplates.js` (table-based, inline styles, PNG logo uploaded once to Cloudinary as `solarcare/brand/logo-mark`). Sending never throws and is fire-and-forget from controllers; every attempt is logged in `Notification`. Addresses ending in `.test` are skipped. Admin alerts go to the `adminNotificationEmail` setting.
@@ -178,14 +181,15 @@ client/.env: `VITE_API_URL`
 - **Inventory:** `quantity` = on hand, `reserved` = set aside for scheduled installations, available = quantity − reserved (low-stock when available ≤ `lowStockThreshold`). Change stock only through the `InventoryItem` model functions (`InventoryItem.adjustStock`, `InventoryItem.reserveForOrder`; `InventoryItem.checkStock` compares a parts list with stock), which log every change in `StockMovement`. Each package has a `components` bill of materials (SKU + quantity) used for the stock check.
 - **Scheduling engine:** `services/scheduling.js`. Installations take 6 h. Score /100 = service area 35 + skills 20 (requires `installation`; bonus for wiring/inverter/battery/net-metering) + availability 30 (−3 per day after the preferred date) + workload 15 (jobs in the next 7 days). Earliest slot respects working days, hours, leave days, max jobs per day and existing appointments (searches 30 days, Pakistan time). Confirming creates an `Appointment`, reserves stock (refused when short unless the admin ticks "schedule anyway"), sets the order to `scheduled`, and emails the customer and technician.
 - **Test emails:** while testing, send only to `syedmahmed2005+<alias>@gmail.com` addresses (the admin alert setting is currently `syedmahmed2005+admin@gmail.com`).
+- **Technician interface:** `/api/technician/*` in `technicians.routes.js` / `technicians.controller.js`. Job = `Appointment`; status flow scheduled → `en_route` (On the way) → `in_progress` → completed (the order becomes `in_progress` when work starts). Notes in `appointment.workNotes`, photos (≤ 5 per upload, ≤ 20 per job) in Cloudinary `solarcare/installation-photos` on the appointment and `order.installation.photos`. Completing needs `in_progress` + at least one photo, then: `InventoryItem.consumeForOrder` (reserved parts used up), `Warranty.activateForOrder` (years from `warrantyYears`), order `completed` with receipt `IR-YYYY-NNNN`, and `notifyInstallationCompleted` (receipt + rating request). Technicians edit their working days, hours and leave days (a leave day with an open job is refused); max jobs per day stays with the admin.
 - **Guest → customer handoff:** a guest's estimate is kept in `sessionStorage` (`lib/pendingQuote.js`) and saved by `/customer/quote` after login/register; login/register keep `location.state.from` so users return where they were.
 - **Readable IDs:** `nextReadableId('SC')` / `('TK')` in `models/Counter.js` gives `SC-2026-0001` style IDs.
 - **Seed:** `npm run seed` never deletes data; it upserts demo accounts (resetting their passwords) and only inserts missing packages, inventory and settings. Demo emails use the `solarcare.test` domain, so emails to them cannot be delivered.
 
 ## 11. Build order (about 3 days)
 - **Day 1:** project scaffolding, env loading + connection checks for every service (MongoDB, Cloudinary, Brevo test email, Gemini test call), models, auth + roles, public site + estimator, packages, order + payment upload, customer dashboard, email notifications.
-- **Day 2:** admin panel (orders, payment verification, inventory, technicians, settings), technician interface, scheduling engine, warranty + receipts, tickets, Docker setup for WAHA + n8n, WhatsApp notifications, n8n workflows + internal endpoints.
-- **Day 3:** knowledge base upload + RAG, web chat widget, WhatsApp bot, escalation flows, review sentiment, analytics charts, seed realistic demo data, manual end-to-end testing, deploy (Render + Vercel + tunnel for WAHA/n8n), README with setup and demo accounts.
+- **Day 2:** admin panel (orders, payment verification, inventory, technicians, settings), technician interface, scheduling engine, warranty + receipts, tickets, n8n workflows + internal endpoints. *(Postponed until a WhatsApp number is arranged: Docker setup for WAHA + Chatwoot, WhatsApp notifications.)*
+- **Day 3:** knowledge base upload + RAG, bot service with Chatwoot Agent Bot and WhatsApp adapters (postponed with WAHA/Chatwoot), escalation flows, review sentiment, analytics charts, seed realistic demo data, manual end-to-end testing, deploy (Render + Vercel + tunnel for WAHA/n8n/Chatwoot), README with setup and demo accounts.
 
 ## 12. Definition of done for each module
 Works end to end in the browser, errors handled with clear messages, protected by the right role, tested manually in the browser (happy path at least), committed to git, `.env.example` updated, and `docs/PROJECT_OVERVIEW.md` updated.

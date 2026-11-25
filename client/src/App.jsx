@@ -27,6 +27,11 @@ import AdminTechnicians from './pages/admin/Technicians.jsx';
 import AdminCustomers from './pages/admin/Customers.jsx';
 import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
+import TechnicianDashboard from './pages/technician/Dashboard.jsx';
+import TechnicianSchedule from './pages/technician/Schedule.jsx';
+import TechnicianJobs from './pages/technician/Jobs.jsx';
+import TechnicianJobDetail from './pages/technician/JobDetail.jsx';
+import TechnicianAvailability from './pages/technician/Availability.jsx';
 import { AREAS } from './config/navigation.js';
 
 // Built pages per area, keyed by sidebar path ('' = dashboard home).
@@ -37,6 +42,12 @@ const BUILT_PAGES = {
     quote: QuotePage,
     orders: Orders,
     payments: Payments,
+  },
+  technician: {
+    '': TechnicianDashboard,
+    schedule: TechnicianSchedule,
+    jobs: TechnicianJobs,
+    availability: TechnicianAvailability,
   },
   admin: {
     '': AdminDashboard,
@@ -61,12 +72,7 @@ const EXTRA_ROUTES = {
     { path: 'orders/:orderId', Component: AdminOrderDetail },
     { path: 'customers/:id', Component: AdminCustomerDetail },
   ],
-  technician: [
-    {
-      path: 'jobs/:jobId',
-      item: { label: 'Job Detail', summary: 'Customer, address, map link, complaint summary and equipment for one job. Update status, upload photos and mark complete.', day: 2 },
-    },
-  ],
+  technician: [{ path: 'jobs/:jobId', Component: TechnicianJobDetail }],
 };
 
 // Builds the protected routes for one interface (customer, technician or admin).

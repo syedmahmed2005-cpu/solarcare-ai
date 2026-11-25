@@ -1,11 +1,16 @@
-// Technicians module routes. Technician interface: /api/technician.
-// Admin interface: /api/admin/technicians (create, list, edit, deactivate).
+// Technicians module routes. Technician interface: /api/technician/... (dashboard, jobs, status,
+// notes, photos, completion, availability). Admin interface: /api/admin/technicians
+// (create, list, edit, deactivate).
 import { Router } from 'express';
 import { z } from 'zod';
-import { technicianHome, listTechnicians, createTechnician, updateTechnician } from '../controllers/technicians.controller.js';
+import {
+  getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
+  getMyAvailability, updateMyAvailability, listTechnicians, createTechnician, updateTechnician,
+} from '../controllers/technicians.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { pkPhoneField, passwordField } from '../utils/helpers.js';
+import { uploadPhotos, MAX_PHOTOS_PER_UPLOAD } from '../middleware/upload.js';
+import { pkPhoneField, passwordField, pkDateString } from '../utils/helpers.js';
 import { TECH_SKILLS } from '../models/TechnicianProfile.js';
 
 const availabilitySchema = z
@@ -29,9 +34,54 @@ const technicianFields = {
 const createTechnicianSchema = z.object({ ...technicianFields, password: passwordField() });
 const updateTechnicianSchema = z.object({ ...technicianFields, isActive: z.boolean() }).partial();
 
+// Technician: move a job to "On the way" or "In progress".
+const jobStatusSchema = z.object({
+  status: z.enum(['en_route', 'in_progress'], { error: 'Choose "On the way" or "In progress"' }),
+});
+
+// Technician: a work note.
+const jobNoteSchema = z.object({
+  text: z.string({ error: 'Write a note' }).trim().min(2, { error: 'Write a note' }).max(1000, { error: 'Keep the note under 1000 characters' }),
+});
+
+// Technician: optional final note when completing.
+const completeJobSchema = z.object({
+  note: z.string().trim().max(1000, { error: 'Keep the note under 1000 characters' }).optional(),
+});
+
+// Technician: own working days, hours and leave days (maximum jobs per day stays with the admin).
+const myAvailabilitySchema = z
+  .object({
+    workDays: z.array(z.number().int().min(0).max(6)).min(1, { error: 'Choose at least one working day' }),
+    startHour: z.coerce.number().int().min(5).max(20),
+    endHour: z.coerce.number().int().min(8).max(23),
+    leaveDays: z
+      .array(
+        z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'Use a valid date' })
+          .refine((d) => d >= pkDateString(), { error: 'Leave days must be today or later' })
+          .refine((d) => d <= pkDateString(365), { error: 'Leave days must be within the next year' }),
+      )
+      .max(60, { error: 'At most 60 leave days' })
+      .default([]),
+  })
+  .refine((a) => a.endHour - a.startHour >= 6, { error: 'The working day must be at least 6 hours long', path: ['endHour'] });
+
 const router = Router();
 
-router.get('/technician', allow('technician'), technicianHome);
+// Technician interface
+router.get('/technician/dashboard', allow('technician'), getDashboard);
+router.get('/technician/jobs', allow('technician'), listMyJobs);
+router.get('/technician/jobs/:id', allow('technician'), getMyJob);
+router.patch('/technician/jobs/:id/status', allow('technician'), validate(jobStatusSchema), updateJobStatus);
+router.post('/technician/jobs/:id/notes', allow('technician'), validate(jobNoteSchema), addJobNote);
+router.post('/technician/jobs/:id/photos', allow('technician'), uploadPhotos.array('photos', MAX_PHOTOS_PER_UPLOAD), uploadJobPhotos);
+router.post('/technician/jobs/:id/complete', allow('technician'), validate(completeJobSchema), completeJob);
+router.get('/technician/availability', allow('technician'), getMyAvailability);
+router.put('/technician/availability', allow('technician'), validate(myAvailabilitySchema), updateMyAvailability);
+
+// Admin interface
 
 router.get('/admin/technicians', allow('admin'), listTechnicians);
 router.post('/admin/technicians', allow('admin'), validate(createTechnicianSchema), createTechnician);

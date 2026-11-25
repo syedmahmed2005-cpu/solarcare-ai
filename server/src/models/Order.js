@@ -78,7 +78,9 @@ const orderSchema = new mongoose.Schema(
       notes: String,
       // Stock set aside for this installation when it was scheduled
       reservedItems: [{ _id: false, sku: String, name: String, quantity: Number }],
+      receiptNo: String, // installation receipt, issued on completion (IR-2026-0001)
     },
+    warranty: { type: mongoose.Schema.Types.ObjectId, ref: 'Warranty' }, // activated on completion
   },
   { timestamps: true },
 );
