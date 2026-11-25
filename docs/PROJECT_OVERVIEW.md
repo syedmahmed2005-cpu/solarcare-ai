@@ -3,7 +3,7 @@
 > Presentation guide for the Web Technologies final project (COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105).
 > **Keep this file updated** whenever a module is added or changed (CLAUDE.md sections 12 and 13).
 
-**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface, the technician interface (jobs, completion, warranty activation, installation receipt) and the tickets + service visits module (Gemini classification, duplicates, safety, visits) are built. n8n workflows, the AI chatbot, reviews and charts are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
+**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface, the technician interface (jobs, completion, warranty activation, installation receipt) the tickets + service visits module (Gemini classification, duplicates, safety, automatic visit booking) and the customer records (warranty, receipts, service history) and reviews (Gemini sentiment) are built. n8n workflows, the AI chatbot and charts are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
 
 ---
 
@@ -99,11 +99,13 @@ solarcare-ai/
 | `src/components/JobCard.jsx` | One job in the technician lists (time, customer, address, system or complaint, status) |
 | `src/components/TicketTimeline.jsx` | Ticket steps Open → In review → Visit scheduled → Resolved → Closed, with the dated history |
 | `src/components/TicketMessages.jsx` | Ticket conversation (customer, support, technician, system) with a reply box |
+| `src/components/StarRating.jsx` | 1–5 stars, read-only or as a picker |
+| `src/components/PrintSheet.jsx` | Printable "paper" page with letterhead and a Print button (warranty, receipts); light in both themes |
 | `src/pages/public/` | `Home` (hero + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
-| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` |
-| `src/pages/admin/` | `Dashboard`, `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail` (reply, status, book a visit) |
-| `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave) |
+| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews` |
+| `src/pages/admin/` | `Dashboard`, `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail` (reply, status, book or move a visit), `Reviews` (filters, Gemini summary per technician) |
+| `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
 
 ### server/ — Express API
@@ -125,7 +127,7 @@ solarcare-ai/
 | `src/services/estimator.js` | Component-based sizing and pricing (CLAUDE.md section 7): whole panels × panel wattage, standard inverters (`INVERTERS`, `chooseInverters`), roof limit, price, parts list (`designSystem`, `systemComponents`) and the option cards |
 | `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot (installations, and service visits with skills from the complaint) |
 | `src/services/ai.js` | The only place that calls Gemini: `generateJson`, `classifyComplaint` (category check, safety, summary, duplicate) |
-| `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails |
+| `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails; books or moves visits (`bookServiceVisit`) and books safety visits automatically (`autoBookVisit`) |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
 | `src/utils/ApiError.js` | Error class for expected failures (404, 409, …) |
@@ -135,7 +137,7 @@ solarcare-ai/
 | `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo and Gemini |
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
-`auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `customers` (User) · `dashboard` (reads several models).
+`auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
 Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`.
 Models for the planned modules already exist: Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
@@ -187,12 +189,13 @@ The customer fills in the order form and clicks **Place order**.
 | **Dashboard** | Admin numbers (today's orders, to verify, to schedule, low stock); customer overview | `dashboard.routes.js`, `dashboard.controller.js` | admin `Dashboard.jsx`, customer `Overview.jsx` | Admin, customer |
 | **Notifications** | Themed emails at each step; every attempt logged | `services/notify.js`, `services/emailTemplates.js`, `Notification.js` | — | All |
 | **Theme & UI** | Light/dark theme, shared components | — | `ThemeContext.jsx`, `index.css`, `components/ui.jsx` | All |
-| **Warranty + installation receipt** | Warranty activated automatically on completion (periods from the `warrantyYears` setting); installation receipt emailed (still includes a "Rate your installation" button) | `Warranty.js` (`activateForOrder`, `orderEquipment`), `technicians.controller.js` (`completeJob`), `services/notify.js` | technician `JobDetail`; admin `Settings` | Technician, customer |
+| **Warranty + installation receipt** | Warranty activated automatically on completion (periods from the `warrantyYears` setting); installation receipt emailed (rating requests come from n8n) | `Warranty.js` (`activateForOrder`, `orderEquipment`), `technicians.controller.js` (`completeJob`), `services/notify.js` | technician `JobDetail`; admin `Settings` | Technician, customer |
 | **Tickets + service visits** | Customer complaints (order, category, description, photos) → Gemini classification (keywords only if Gemini fails), duplicate linking, safety advice + high priority + required visit, warranty check, overdue flag; admin reply, status, visit booking with the scheduling engine; the technician completes the visit → ticket resolved + service record; emails at each step | `tickets.routes.js`, `tickets.controller.js`, `Ticket.js`, `services/tickets.js`, `services/ai.js`, `technicians.controller.js` (visits) | customer `Tickets`, `NewTicket`, `TicketDetail`; admin `Tickets`, `TicketDetail`; technician `JobDetail`, `JobCard` | Customer, admin, technician |
-| *Customer warranty page (planned)* | Warranty cards and service history in the customer interface | `Warranty.js`, `Order.serviceHistory` | — | Customer |
+| **Customer records** | Warranty (equipment, dates, days left, status, printable certificate), receipts RC-/IR- (printable), service history per order (installation + visits with photos) | `warranties.routes.js`, `warranties.controller.js`, `Warranty.js`; `orders.controller.js` (`listMyReceipts`, `getMyReceipt`, `getMyServiceHistory`) | customer `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `PrintSheet.jsx` | Customer |
 | *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
 | *AI assistant + RAG (planned)* | Gemini bot as a Chatwoot Agent Bot (web) and on WhatsApp via WAHA, knowledge base search, human handoff in Chatwoot | `ChatSession.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js` | Chatwoot website widget | Public, customer |
-| *Reviews + analytics (planned)* | Star ratings with AI sentiment; dashboard charts | `Review.js` | — | Customer, admin |
+| **Reviews** | Customer rates each completed installation / visit (real stars + text); Gemini sentiment + themes (keyword fallback); technician average; admin filters and Gemini summary of recurring issues per technician; internal endpoints for n8n rating requests | `reviews.routes.js`, `reviews.controller.js`, `Review.js`, `services/ai.js` | customer `Reviews`; technician `Ratings`; admin `Reviews`; `StarRating.jsx` | Customer, technician, admin |
+| *Analytics charts (planned)* | Sales, revenue, complaints and satisfaction charts on the admin dashboard | — | admin `Dashboard` | Admin |
 
 ---
 
@@ -276,6 +279,14 @@ The customer fills in the order form and clicks **Place order**.
 17. **Why are overdue alerts not a backend timer?**
     - Rule in CLAUDE.md 8a: scheduled and follow-up automations run in **n8n**, never as hard-coded backend cron jobs.
     - The backend only computes the **overdue flag** (open / in review longer than `ticketOverdueHours`, default 48) and exposes `GET /api/internal/tickets/overdue`, protected by `X-Internal-Key`. n8n calls it on a schedule and sends the alerts.
-18. **How is the project organised, and how would you add a module?**
+18. **How are safety visits booked without the admin?** (`autoBookVisit` in `services/tickets.js`, proposal section 4.3)
+    - A safety ticket (or a bot escalation that needs a technician) runs the **scheduling engine** at once with the skills for its category; the best eligible technician's earliest slot is booked.
+    - The appointment is created, the ticket becomes *Visit scheduled*, and the customer, technician and admin are emailed.
+    - The customer confirms the time or asks for another one in the portal; the admin can move the visit (same appointment, workload moved if the technician changes).
+19. **How do reviews stay honest?**
+    - The customer's **stars are stored exactly as given**; the average rating is computed from them.
+    - Gemini only labels the **sentiment** and extracts **themes** (keyword rule if Gemini fails), and writes the admin's per-technician summary of recurring issues.
+    - Rating requests are a follow-up automation, so they are sent by **n8n** using `/api/internal/reviews/requests-due`, not by a button in backend emails.
+20. **How is the project organised, and how would you add a module?**
     - Each module has one routes file, one controller file and one model, named after the module.
     - Adding a module means: create those three files, mount the router in `app.js`, add the page(s) to `App.jsx` and `navigation.js`, and update this document.

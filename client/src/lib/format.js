@@ -147,3 +147,12 @@ export function chosenOption(quote) {
 export const systemName = (order) => order?.system?.name || order?.package?.name;
 // Size of an order's system in kW.
 export const systemKw = (order) => order?.system?.capacityKw ?? order?.package?.capacityKw;
+
+// Days left as a short phrase ("3 years 2 months", "45 days").
+export function daysLeftText(days) {
+  if (days <= 0) return 'Ended';
+  if (days < 60) return `${days} day${days === 1 ? '' : 's'} left`;
+  const years = Math.floor(days / 365);
+  const months = Math.floor((days % 365) / 30);
+  return `${years ? `${years} year${years > 1 ? 's' : ''} ` : ''}${months ? `${months} month${months > 1 ? 's' : ''}` : ''}`.trim() + ' left';
+}

@@ -19,6 +19,15 @@ const technicianProfileSchema = new mongoose.Schema(
     activeJobs: { type: Number, default: 0, min: 0 },
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
+    // Gemini summary of this technician's reviews for the admin (generated on request)
+    reviewSummary: {
+      summary: String,
+      issues: [String],
+      strengths: [String],
+      generatedBy: { type: String, enum: ['gemini', 'themes'] },
+      reviewCount: Number,
+      generatedAt: Date,
+    },
   },
   { timestamps: true },
 );

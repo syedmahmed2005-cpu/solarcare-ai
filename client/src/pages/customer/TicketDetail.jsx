@@ -1,13 +1,78 @@
 // Customer interface ticket detail (/customer/tickets/:ticketId): safety advice when needed,
-// warranty for this complaint, status timeline, the visit, photos and the conversation.
+// warranty for this complaint, status timeline, the visit (confirm it or ask for another time),
+// photos and the conversation.
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { ShieldAlert, ShieldCheck, ShieldX, Wrench } from 'lucide-react';
+import { CalendarCheck, CalendarClock, ShieldAlert, ShieldCheck, ShieldX, Wrench } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatDate, formatDateTime, TICKET_CATEGORY_LABELS } from '../../lib/format.js';
 import { Alert, BackLink, ErrorState, InfoRow, JobStatusBadge, LoadingState, PageHeader, TicketStatusBadge } from '../../components/ui.jsx';
 import TicketTimeline from '../../components/TicketTimeline.jsx';
 import TicketMessages from '../../components/TicketMessages.jsx';
+
+// Booked visit with buttons to confirm it or ask for another time.
+function VisitCard({ ticket, onAnswered }) {
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const visit = ticket.appointment;
+  const answer = ticket.visitConfirmation?.status;
+  const canAnswer = ticket.status === 'visit_scheduled' && visit?.status === 'scheduled';
+
+  // Sends "confirm" or "change" (with the times that suit better).
+  async function respond(response) {
+    if (response === 'change' && note.trim().length < 5) return setError('Tell us which days or times suit you better.');
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/customer/tickets/${ticket.ticketId}/visit-response`, { method: 'POST', body: { response, ...(response === 'change' ? { note: note.trim() } : {}) } });
+      setAsking(false);
+      setNote('');
+      onAnswered();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><Wrench className="h-5 w-5 text-solar-fg" /> Technician visit</h2>
+      <dl className="mt-3 divide-y divide-white/8">
+        <InfoRow label="When">{formatDateTime(visit.scheduledAt)}</InfoRow>
+        <InfoRow label="Technician">{ticket.assignedTechnician?.name}</InfoRow>
+        <InfoRow label="Visit status"><JobStatusBadge status={visit.status} /></InfoRow>
+      </dl>
+      {canAnswer && (
+        <div className="mt-4 space-y-3">
+          {error && <Alert type="error">{error}</Alert>}
+          {answer === 'confirmed' && <Alert type="success">You confirmed this time. Thank you!</Alert>}
+          {answer === 'change_requested' && <Alert type="info">You asked for another time ({ticket.visitConfirmation.note}). We will send you the new time.</Alert>}
+          {answer !== 'confirmed' && !asking && (
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" onClick={() => respond('confirm')} disabled={busy}><CalendarCheck className="h-4 w-4" /> Confirm this time</button>
+              <button className="btn-ghost" onClick={() => setAsking(true)} disabled={busy}><CalendarClock className="h-4 w-4" /> Request another time</button>
+            </div>
+          )}
+          {answer === 'confirmed' && !asking && (
+            <button className="btn-ghost" onClick={() => setAsking(true)}><CalendarClock className="h-4 w-4" /> Need another time?</button>
+          )}
+          {asking && (
+            <div className="space-y-2">
+              <textarea className="input" rows={2} placeholder="e.g. Any weekday after 2 pm, or Saturday morning" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Times that suit you" />
+              <div className="flex gap-2">
+                <button className="btn-primary" onClick={() => respond('change')} disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
+                <button className="btn-ghost" onClick={() => setAsking(false)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 // Loads the ticket and shows all sections.
 export default function CustomerTicketDetail() {
@@ -99,16 +164,7 @@ export default function CustomerTicketDetail() {
                 </p>
               </section>
 
-              {ticket.appointment && (
-                <section className="card">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold"><Wrench className="h-5 w-5 text-solar-fg" /> Technician visit</h2>
-                  <dl className="mt-3 divide-y divide-white/8">
-                    <InfoRow label="When">{formatDateTime(ticket.appointment.scheduledAt)}</InfoRow>
-                    <InfoRow label="Technician">{ticket.assignedTechnician?.name}</InfoRow>
-                    <InfoRow label="Visit status"><JobStatusBadge status={ticket.appointment.status} /></InfoRow>
-                  </dl>
-                </section>
-              )}
+              {ticket.appointment && <VisitCard ticket={ticket} onAnswered={reload} />}
 
               <p className="text-sm text-mist-400">
                 Need anything else? <Link to="/customer/tickets/new" className="font-semibold text-leaf-fg hover:underline">Report another problem</Link>

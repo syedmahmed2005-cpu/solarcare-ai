@@ -312,7 +312,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
 }
 
 // Installation completed -> customer: digital installation receipt (order, equipment, date,
-// payment record, warranty) and a request to rate the service.
+// payment record, warranty). The rating request is sent later by n8n (CLAUDE.md 8a).
 export async function notifyInstallationCompleted({ order, customer, technician, warranty }) {
   const system = order.system?.name || order.package?.name;
   const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
@@ -347,8 +347,7 @@ export async function notifyInstallationCompleted({ order, customer, technician,
         ['Balance due', formatPKR(balance)],
         ...warrantyLines,
       ],
-      highlight: 'How did we do? Please rate your installation from 1 to 5 stars — it takes less than a minute and helps our technicians improve.',
-      cta: { text: 'Rate your installation', url: `${clientUrl()}/customer/reviews?order=${order.orderId}` },
+      cta: { text: 'View your warranty', url: `${clientUrl()}/customer/warranty` },
       footerLines: ['Your warranty details are also in your SolarCare account.'],
     },
   });
@@ -420,21 +419,28 @@ export async function notifyTicketCreated({ ticket, customer, order, categoryLab
   return Promise.all([toCustomer, toAdmin]);
 }
 
-// Service visit scheduled -> customer + technician
-export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel }) {
+// Service visit booked or moved -> customer (confirm or ask for another time in the portal) +
+// technician, and the admin when the visit was booked automatically (safety / bot escalation).
+export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel, auto = false, moved = false }) {
   const when = formatDateTime(appointment.scheduledAt);
+  const ticketUrl = `${clientUrl()}/customer/tickets/${ticket.ticketId}`;
   const toCustomer = sendTemplated({
     to: customer.email,
     toName: customer.name,
     userId: customer._id,
-    type: 'visit_scheduled',
-    subject: `Technician visit on ${when} — ${ticket.ticketId}`,
-    payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+    type: moved ? 'visit_moved' : 'visit_scheduled',
+    subject: `${moved ? 'New time for your' : 'Technician'} visit on ${when} — ${ticket.ticketId}`,
+    payload: { ticketId: ticket.ticketId, appointmentId: appointment._id, auto, moved },
     content: {
-      preheader: `${technician.name} will visit for ${ticket.ticketId}.`,
+      preheader: `${technician.name} will visit for ${ticket.ticketId}. Please confirm the time.`,
       label: 'Service visit',
-      title: 'Your technician visit is scheduled',
-      paragraphs: [`${technician.name} will visit to look at your complaint. The technician will contact you before arriving.`],
+      title: moved ? 'Your technician visit has a new time' : 'Your technician visit is booked',
+      paragraphs: [
+        auto
+          ? `Because your complaint may be a safety risk, we booked the earliest technician visit for you. ${technician.name} will contact you before arriving.`
+          : `${technician.name} will visit to look at your complaint. The technician will contact you before arriving.`,
+        'Please open your ticket to confirm this time, or ask for another time that suits you better.',
+      ],
       rows: [
         ['Ticket', ticket.ticketId],
         ['Problem', categoryLabel],
@@ -444,7 +450,7 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
         ['Warranty', ticket.warranty?.note || '—'],
       ],
       highlight: ticket.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : undefined,
-      cta: { text: 'View your ticket', url: `${clientUrl()}/customer/tickets/${ticket.ticketId}` },
+      cta: { text: 'Confirm or change the time', url: ticketUrl },
     },
   });
 
@@ -457,7 +463,7 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
     payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
     content: {
       preheader: `${categoryLabel} at ${fullAddress(order.address)}.`,
-      label: 'New service visit',
+      label: moved ? 'Service visit moved' : 'New service visit',
       title: `Service visit for ${customer.name}`,
       paragraphs: [ticket.aiSummary || ticket.description],
       rows: [
@@ -474,7 +480,62 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
     },
   });
 
-  return Promise.all([toCustomer, toTechnician]);
+  const emails = [toCustomer, toTechnician];
+  if (auto) {
+    const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+    emails.push(
+      sendTemplated({
+        to: adminNotificationEmail,
+        toName: 'SolarCare Admin',
+        type: 'visit_auto_booked_admin',
+        subject: `[SAFETY] Visit booked automatically: ${ticket.ticketId} with ${technician.name} on ${when}`,
+        payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+        content: {
+          preheader: `The scheduling engine booked ${technician.name} for ${ticket.ticketId}.`,
+          label: 'Automatic booking',
+          title: `Visit booked for ${ticket.ticketId}`,
+          paragraphs: [
+            `The scheduling engine booked the best technician at the earliest free slot for this ${ticket.source === 'web' ? 'safety ticket' : 'escalation'}. You can change it on the ticket page.`,
+          ],
+          rows: [
+            ['Ticket', ticket.ticketId],
+            ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
+            ['Problem', categoryLabel],
+            ['Technician', technician.name],
+            ['Date & time', when],
+            ['Reason', ticket.safetyReason || ticket.escalationReason || '—'],
+            ...(appointment.notes ? [['Booking note', appointment.notes]] : []),
+          ],
+          cta: { text: 'Open the ticket', url: `${clientUrl()}/admin/tickets/${ticket.ticketId}` },
+        },
+      }),
+    );
+  }
+  return Promise.all(emails);
+}
+
+// Customer asked for another visit time -> admin
+export async function notifyVisitChangeRequested({ ticket, customer, scheduledAt, note }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'visit_change_requested_admin',
+    subject: `Customer asks for another visit time: ${ticket.ticketId}`,
+    payload: { ticketId: ticket.ticketId },
+    content: {
+      preheader: `${customer.name} cannot make ${formatDateTime(scheduledAt)}.`,
+      label: 'Visit change request',
+      title: `${customer.name} asks for another time`,
+      paragraphs: ['Please move the visit on the ticket page; the customer and technician are emailed the new time.'],
+      rows: [
+        ['Ticket', ticket.ticketId],
+        ['Booked time', formatDateTime(scheduledAt)],
+        ['Customer note', note],
+      ],
+      cta: { text: 'Open the ticket', url: `${clientUrl()}/admin/tickets/${ticket.ticketId}` },
+    },
+  });
 }
 
 // Ticket resolved -> customer (the rating request is sent later by n8n, see CLAUDE.md 8a)

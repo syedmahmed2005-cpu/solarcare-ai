@@ -16,6 +16,7 @@ const appointmentSchema = new mongoose.Schema(
     durationHours: { type: Number, default: 3 },
     status: { type: String, enum: APPOINTMENT_STATUSES, default: 'scheduled' },
     reminderSent: { type: Boolean, default: false },
+    ratingRequestSentAt: Date, // set by n8n through /api/internal/reviews/requests/:id/sent
     etaSent: { type: Boolean, default: false },
     location: {
       address: String,

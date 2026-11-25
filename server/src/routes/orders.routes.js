@@ -1,10 +1,11 @@
-// Orders module routes. Customer: /api/customer/orders (place, list, view, pay).
+// Orders module routes. Customer: /api/customer/orders (place, list, view, pay), receipts and
+// service history.
 // Admin: /api/admin/orders (list, view, approve/reject payment, schedule installation).
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
-  createOrder, listMyOrders, getMyOrder, submitPayment,
+  createOrder, listMyOrders, getMyOrder, submitPayment, listMyReceipts, getMyReceipt, getMyServiceHistory,
   listOrders, getOrder, approvePayment, rejectPayment, getScheduleSuggestions, scheduleOrder,
 } from '../controllers/orders.controller.js';
 import { allow } from '../middleware/auth.js';
@@ -72,6 +73,9 @@ router.post('/customer/orders', allow('customer'), validate(createOrderSchema), 
 router.get('/customer/orders', allow('customer'), listMyOrders);
 router.get('/customer/orders/:orderId', allow('customer'), getMyOrder);
 router.post('/customer/orders/:orderId/payment', allow('customer'), uploadImage.single('screenshot'), validate(paymentSchema), submitPayment);
+router.get('/customer/receipts', allow('customer'), listMyReceipts);
+router.get('/customer/receipts/:receiptNo', allow('customer'), getMyReceipt);
+router.get('/customer/service-history', allow('customer'), getMyServiceHistory);
 
 // Admin interface
 router.get('/admin/orders', allow('admin'), listOrders);

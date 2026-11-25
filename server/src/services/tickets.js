@@ -1,15 +1,21 @@
 // Tickets service (tickets module): creates complaint tickets for the website and, later, the
 // chatbot (createTicketFromBot). Steps: duplicate check (same order + category within 7 days,
 // or Gemini says it is the same problem), Gemini classification (category check, safety,
-// summary) with a keyword fallback for safety, warranty check, and the "ticket created" emails.
+// summary) with a keyword fallback for safety, warranty check, the "ticket created" emails, and
+// for safety tickets (or bot escalations needing a technician) an automatic visit booking.
+// bookServiceVisit is also used by the admin to book or move a visit.
 import Ticket, { OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import Order from '../models/Order.js';
+import '../models/Package.js'; // registers the model used by populate('package')
 import User from '../models/User.js';
 import Warranty from '../models/Warranty.js';
+import Appointment from '../models/Appointment.js';
+import TechnicianProfile from '../models/TechnicianProfile.js';
 import { ApiError } from '../utils/ApiError.js';
-import { runInBackground } from '../utils/helpers.js';
+import { pkDateString, runInBackground } from '../utils/helpers.js';
 import { classifyComplaint } from './ai.js';
-import { notifyTicketCreated } from './notify.js';
+import { suggestTechnicians, checkSlotFree, SERVICE_VISIT_HOURS } from './scheduling.js';
+import { notifyTicketCreated, notifyVisitScheduled } from './notify.js';
 
 export const CATEGORY_LABELS = {
   no_power: 'No power',
@@ -31,6 +37,18 @@ export const SAFETY_ADVICE = [
   'Keep children and pets away. If there is smoke or fire, leave the area and call Rescue 1122.',
   'A technician will contact you to arrange a visit — please do not switch the system back on until then.',
 ];
+
+// Technician skills a service visit needs, per complaint category.
+export const VISIT_SKILLS = {
+  no_power: { required: ['maintenance'], preferred: ['inverter', 'wiring', 'battery'] },
+  low_output: { required: ['maintenance'], preferred: ['inverter', 'installation'] },
+  inverter_error: { required: ['inverter'], preferred: ['maintenance', 'wiring'] },
+  panel_damage: { required: ['installation'], preferred: ['maintenance'] },
+  wiring: { required: ['wiring'], preferred: ['maintenance', 'inverter'] },
+  billing: { required: ['net-metering'], preferred: ['maintenance'] },
+  other: { required: ['maintenance'], preferred: ['inverter', 'wiring'] },
+};
+const ACTIVE_VISIT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 
 const DUPLICATE_WINDOW_DAYS = 7;
 const DAY_MS = 86400000;
@@ -96,7 +114,7 @@ async function classify({ category, description, openTickets }) {
  * Creates a ticket, or links the report to an existing open ticket when it is a duplicate.
  * @returns {Promise<{ ticket, duplicate: boolean, reason?: string }>}
  */
-export async function createTicket({ customerId, orderId, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '' }) {
+export async function createTicket({ customerId, orderId, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false }) {
   const order = await Order.findOne({ _id: orderId, customer: customerId });
   if (!order) throw ApiError.badRequest('Choose one of your orders', [{ field: 'orderId', message: 'Choose one of your orders' }]);
 
@@ -128,7 +146,15 @@ export async function createTicket({ customerId, orderId, category, description,
       duplicate.messages.push({ from: 'system', text: `Marked safety-related after a new report. Safety advice: ${SAFETY_ADVICE.join(' ')}` });
       duplicate.history.push({ status: duplicate.status, note: 'Marked safety-related after a new report' });
     }
+    // A bot escalation that needs a technician also needs one on the existing ticket.
+    if (needsTechnician && !duplicate.requiresVisit) {
+      duplicate.requiresVisit = true;
+      duplicate.history.push({ status: duplicate.status, note: `Escalated by the ${source === 'whatsapp' ? 'WhatsApp' : 'chat'} bot: technician visit needed` });
+    }
+    if (escalationReason && !duplicate.escalationReason) duplicate.escalationReason = escalationReason;
     await duplicate.save();
+    // A report that turned the ticket into a safety case (or needs a technician) gets a visit at once.
+    if (duplicate.requiresVisit && !duplicate.appointment) await autoBookVisit(duplicate);
     return { ticket: duplicate, duplicate: true, reason };
   }
 
@@ -143,7 +169,7 @@ export async function createTicket({ customerId, orderId, category, description,
     priority: safetyRelated ? 'high' : 'normal',
     safetyRelated,
     safetyReason: safetyRelated ? safetyReason : undefined,
-    requiresVisit: safetyRelated,
+    requiresVisit: safetyRelated || needsTechnician,
     classifiedBy: result.classifiedBy,
     aiSummary: result.summary,
     aiSuggestedCategory: result.suggestedCategory,
@@ -158,12 +184,118 @@ export async function createTicket({ customerId, orderId, category, description,
 
   const customer = await User.findById(customerId, 'name email phone');
   runInBackground(notifyTicketCreated({ ticket, customer, order, categoryLabel: CATEGORY_LABELS[category] }), 'ticket_created emails');
+
+  // Safety tickets and bot escalations that need a technician: book the visit automatically.
+  if (ticket.requiresVisit) await autoBookVisit(ticket);
   return { ticket, duplicate: false };
+}
+
+// Day and time in Pakistan time, e.g. "Thu, 26 Nov, 09:00".
+const formatWhen = (d) =>
+  new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' });
+
+/**
+ * Books a service visit for a ticket, or moves the existing one (new time and/or technician).
+ * Sets the ticket to "visit scheduled", asks the customer to confirm in the portal, and emails
+ * the customer and the technician (and the admin when it was booked automatically).
+ */
+export async function bookServiceVisit({ ticket, technician, start, notes, byUserId = null, auto = false }) {
+  const existing = ticket.appointment ? await Appointment.findById(ticket.appointment) : null;
+  const moving = existing && ACTIVE_VISIT_STATUSES.includes(existing.status);
+  if (moving && existing.status !== 'scheduled') throw ApiError.conflict('The technician has already started this visit, so it cannot be moved');
+  if (start <= new Date()) throw ApiError.badRequest('The visit time must be in the future', [{ field: 'scheduledAt', message: 'Choose a future date and time' }]);
+  const slotProblem = await checkSlotFree(technician._id, start, SERVICE_VISIT_HOURS, moving ? existing._id : null);
+  if (slotProblem) throw ApiError.conflict(slotProblem, [{ field: 'scheduledAt', message: slotProblem }]);
+
+  const order = await Order.findById(ticket.order).populate('package', 'name');
+  const customer = await User.findById(ticket.customer, 'name email phone');
+  let appointment;
+  if (moving) {
+    // Move the visit; the workload moves with it when the technician changes.
+    if (String(existing.technician) !== String(technician._id)) {
+      await TechnicianProfile.updateOne({ user: existing.technician, activeJobs: { $gt: 0 } }, { $inc: { activeJobs: -1 } });
+      await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
+    }
+    existing.set({ technician: technician._id, scheduledAt: start, reminderSent: false, etaSent: false, ...(notes ? { notes } : {}) });
+    existing.statusHistory.push({ status: 'scheduled', by: byUserId });
+    appointment = await existing.save();
+  } else {
+    const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
+    appointment = await Appointment.create({
+      type: 'service',
+      ticket: ticket._id,
+      order: order._id,
+      technician: technician._id,
+      customer: customer._id,
+      scheduledAt: start,
+      durationHours: SERVICE_VISIT_HOURS,
+      location: {
+        address: addressText,
+        mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
+      },
+      equipment: [order.system?.name || order.package?.name].filter(Boolean),
+      notes,
+      statusHistory: [{ status: 'scheduled', by: byUserId }],
+    });
+    await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
+  }
+
+  const when = formatWhen(start);
+  const how = auto ? 'booked automatically' : moving ? 'moved' : 'scheduled';
+  ticket.set({
+    status: 'visit_scheduled',
+    assignedTechnician: technician._id,
+    appointment: appointment._id,
+    visitConfirmation: { status: 'pending', at: new Date() },
+  });
+  ticket.history.push({ status: 'visit_scheduled', note: `Visit ${how}: ${technician.name} on ${when}`, by: byUserId });
+  ticket.messages.push({
+    from: 'system',
+    text: `A technician visit is ${how}: ${technician.name} on ${when}. Please confirm this time or ask for another time below.`,
+  });
+  await ticket.save();
+
+  runInBackground(
+    notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving) }),
+    'visit_scheduled emails',
+  );
+  return appointment;
+}
+
+// Books the best technician at the earliest free slot (scheduling engine, skills from the
+// category). If nobody is free, the ticket waits for the admin (noted on the ticket).
+export async function autoBookVisit(ticket) {
+  const order = await Order.findById(ticket.order, 'address preferredDate').lean();
+  const suggestions = await suggestTechnicians(order, null, {
+    hours: SERVICE_VISIT_HOURS,
+    skills: VISIT_SKILLS[ticket.category],
+    preferredYmd: pkDateString(1),
+  });
+  // Best eligible technician; otherwise anyone free (the admin email says the skills are missing).
+  const best = suggestions.find((s) => s.eligible) || suggestions.find((s) => s.earliestSlot);
+  if (!best) {
+    ticket.messages.push({ from: 'system', text: 'No technician is free in the next 30 days. Our team will arrange the visit with you.' });
+    ticket.history.push({ status: ticket.status, note: 'Automatic visit booking failed: no free technician' });
+    await ticket.save();
+    return null;
+  }
+  try {
+    const technician = await User.findById(best.technician._id);
+    const reason = ticket.safetyRelated ? 'a safety ticket' : 'a bot escalation';
+    const note = best.eligible ? `Booked automatically for ${reason}` : `Booked automatically for ${reason}; missing skill: ${best.missingSkills.join(', ')}`;
+    return await bookServiceVisit({ ticket, technician, start: new Date(best.earliestSlot), notes: note, auto: true });
+  } catch (err) {
+    console.warn(`[tickets] automatic visit booking for ${ticket.ticketId} failed:`, err.message);
+    ticket.history.push({ status: ticket.status, note: `Automatic visit booking failed: ${err.message}` });
+    await ticket.save();
+    return null;
+  }
 }
 
 // For the chatbot (Day 3): opens a ticket for a case the bot could not resolve, with the steps
 // the customer already tried and the AI escalation reason (shown to support and in the alert).
-export function createTicketFromBot({ customerId, orderId, category = 'other', description, attemptedSteps = [], escalationReason, channel = 'bot' }) {
+// needsTechnician = true books a visit automatically (like a safety ticket).
+export function createTicketFromBot({ customerId, orderId, category = 'other', description, attemptedSteps = [], escalationReason, channel = 'bot', needsTechnician = false }) {
   return createTicket({
     customerId,
     orderId,
@@ -172,5 +304,6 @@ export function createTicketFromBot({ customerId, orderId, category = 'other', d
     source: channel === 'whatsapp' ? 'whatsapp' : 'bot',
     attemptedSteps,
     escalationReason,
+    needsTechnician,
   });
 }

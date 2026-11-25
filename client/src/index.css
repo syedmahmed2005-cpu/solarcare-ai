@@ -61,8 +61,10 @@
   --color-sun-to: #f59e0b;
 }
 
-/* LIGHT THEME: white / soft warm backgrounds, navy text, same accents. */
-:root[data-theme="light"] {
+/* LIGHT THEME: white / soft warm backgrounds, navy text, same accents.
+   `.paper` uses the same colours for printable documents (warranty, receipts) in both themes. */
+:root[data-theme="light"],
+.paper {
   --color-navy-950: #f6efe4;
   --color-navy-900: #fffbf5;
   --color-navy-850: #fff8ee;

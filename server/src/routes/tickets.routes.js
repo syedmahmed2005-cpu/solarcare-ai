@@ -1,11 +1,12 @@
-// Tickets module routes. Customer: /api/customer/tickets (create with photos, list, view, reply).
-// Admin: /api/admin/tickets (list with filters, view, reply, change status, schedule a service
+// Tickets module routes. Customer: /api/customer/tickets (create with photos, list, view, reply,
+// confirm the visit or ask for another time).
+// Admin: /api/admin/tickets (list with filters, view, reply, change status, book or move a service
 // visit). n8n: /api/internal/tickets/overdue (X-Internal-Key).
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
-  createMyTicket, listMyTickets, getMyTicket, replyToMyTicket,
+  createMyTicket, listMyTickets, getMyTicket, replyToMyTicket, respondToVisit,
   listTickets, getTicket, replyToTicket, updateTicketStatus, getVisitSuggestions, scheduleVisit,
   listOverdueTickets,
 } from '../controllers/tickets.controller.js';
@@ -33,6 +34,14 @@ const replySchema = z.object({
   text: z.string({ error: 'Write a reply' }).trim().min(2, { error: 'Write a reply' }).max(2000, { error: 'Keep the reply under 2000 characters' }),
 });
 
+// Customer: confirm the booked visit or ask for another time (with the times that suit).
+const visitResponseSchema = z
+  .object({
+    response: z.enum(['confirm', 'change'], { error: 'Choose confirm or ask for another time' }),
+    note: z.string().trim().max(500).optional(),
+  })
+  .refine((b) => b.response === 'confirm' || (b.note && b.note.length >= 5), { error: 'Tell us which days or times suit you better', path: ['note'] });
+
 // Admin: move the ticket to another status (resolving needs a note for the customer).
 const statusSchema = z
   .object({
@@ -55,6 +64,7 @@ router.get('/customer/tickets', allow('customer'), listMyTickets);
 router.post('/customer/tickets', allow('customer'), uploadPhotos.array('photos', MAX_PHOTOS_PER_UPLOAD), validate(createTicketSchema), createMyTicket);
 router.get('/customer/tickets/:ticketId', allow('customer'), getMyTicket);
 router.post('/customer/tickets/:ticketId/replies', allow('customer'), validate(replySchema), replyToMyTicket);
+router.post('/customer/tickets/:ticketId/visit-response', allow('customer'), validate(visitResponseSchema), respondToVisit);
 
 // Admin interface
 router.get('/admin/tickets', allow('admin'), listTickets);

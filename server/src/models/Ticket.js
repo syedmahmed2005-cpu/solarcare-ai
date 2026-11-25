@@ -69,6 +69,12 @@ const ticketSchema = new mongoose.Schema(
 
     assignedTechnician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+    // The customer's answer to the booked visit time (asked in the portal)
+    visitConfirmation: {
+      status: { type: String, enum: ['pending', 'confirmed', 'change_requested'] },
+      note: String, // e.g. the times that suit the customer better
+      at: Date,
+    },
     resolvedAt: Date,
     closedAt: Date,
     history: [

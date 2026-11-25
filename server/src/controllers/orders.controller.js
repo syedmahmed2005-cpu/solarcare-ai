@@ -1,5 +1,5 @@
 // Orders module controller. Customer interface: place orders, view them, submit the advance
-// payment proof. Admin interface: list/view orders, approve or reject payments, and schedule
+// payment proof, receipts (payment RC- and installation IR-) and the service history. Admin interface: list/view orders, approve or reject payments, and schedule
 // installations with the scheduling engine (services/scheduling.js).
 import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import Quote from '../models/Quote.js';
@@ -8,6 +8,7 @@ import Setting from '../models/Setting.js';
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import Appointment from '../models/Appointment.js';
+import Warranty from '../models/Warranty.js';
 import InventoryItem from '../models/InventoryItem.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
@@ -162,6 +163,100 @@ export async function submitPayment(req, res) {
 
   runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package) }), 'payment_proof emails');
   res.json({ success: true, order });
+}
+
+// Name of what an order is for (designed system or package).
+const systemNameOf = (order) => order.system?.name || order.package?.name || 'Solar system';
+
+// GET /api/customer/receipts — payment receipts (RC-) and installation receipts (IR-), newest first.
+export async function listMyReceipts(req, res) {
+  const orders = await Order.find({ customer: req.user._id, $or: [{ 'payment.receiptNo': { $exists: true } }, { 'installation.receiptNo': { $exists: true } }] })
+    .populate('package', 'name')
+    .lean();
+  const receipts = [];
+  for (const o of orders) {
+    if (o.payment?.receiptNo && o.payment.status === 'verified') {
+      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.advanceAmount });
+    }
+    if (o.installation?.receiptNo) {
+      receipts.push({ type: 'installation', receiptNo: o.installation.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.installation.completedAt, amount: o.totalAmount });
+    }
+  }
+  receipts.sort((a, b) => new Date(b.date) - new Date(a.date));
+  res.json({ success: true, receipts });
+}
+
+// GET /api/customer/receipts/:receiptNo — one receipt with everything the printable page shows.
+export async function getMyReceipt(req, res) {
+  const receiptNo = String(req.params.receiptNo || '').toUpperCase();
+  if (!/^(RC|IR)-\d{4}-\d{4,}$/.test(receiptNo)) throw ApiError.notFound('Receipt not found');
+  const isPayment = receiptNo.startsWith('RC-');
+  const order = await Order.findOne({ customer: req.user._id, [isPayment ? 'payment.receiptNo' : 'installation.receiptNo']: receiptNo })
+    .populate('package', 'name capacityKw')
+    .populate('customer', 'name email phone')
+    .populate('installation.technician', 'name')
+    .lean();
+  if (!order || (isPayment && order.payment?.status !== 'verified')) throw ApiError.notFound('Receipt not found');
+
+  const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
+  const receipt = {
+    type: isPayment ? 'payment' : 'installation',
+    receiptNo,
+    date: isPayment ? order.payment.verifiedAt : order.installation.completedAt,
+    orderId: order.orderId,
+    system: systemNameOf(order),
+    capacityKw: order.system?.capacityKw ?? order.package?.capacityKw,
+    customer: order.customer,
+    address: order.address,
+    totalAmount: order.totalAmount,
+    advancePercent: order.advancePercent,
+    payment: {
+      receiptNo: order.payment?.receiptNo,
+      amount: advancePaid,
+      reference: order.payment?.reference,
+      verifiedAt: order.payment?.verifiedAt,
+    },
+    balanceDue: order.totalAmount - advancePaid,
+  };
+  if (!isPayment) {
+    const warranty = await Warranty.findOne({ order: order._id }).lean();
+    receipt.technician = order.installation.technician?.name;
+    receipt.equipment = warranty?.equipment || [];
+    receipt.warrantyId = warranty?._id;
+  }
+  res.json({ success: true, receipt });
+}
+
+// GET /api/customer/service-history — per order: the installation and every service visit with
+// technician, date, work done and photos.
+export async function getMyServiceHistory(req, res) {
+  const orders = await Order.find({ customer: req.user._id, status: { $ne: 'cancelled' } })
+    .sort({ createdAt: -1 })
+    .populate('package', 'name')
+    .populate('installation.technician', 'name')
+    .lean();
+  const history = orders
+    .map((o) => {
+      const records = [];
+      if (o.installation?.completedAt) {
+        records.push({
+          type: 'installation',
+          date: o.installation.completedAt,
+          technician: o.installation.technician?.name,
+          title: 'Installation',
+          workDone: o.installation.notes || `Installed the ${systemNameOf(o)}.`,
+          photos: o.installation.photos || [],
+          receiptNo: o.installation.receiptNo,
+        });
+      }
+      for (const h of o.serviceHistory || []) {
+        records.push({ type: 'service', date: h.date, technician: h.technicianName, title: `Service visit — ${h.problem}`, workDone: h.workDone, photos: h.photos || [], ticketId: h.ticketId });
+      }
+      records.sort((a, b) => new Date(b.date) - new Date(a.date));
+      return { orderId: o.orderId, system: systemNameOf(o), status: o.status, records };
+    })
+    .filter((o) => o.records.length);
+  res.json({ success: true, history });
 }
 
 // =====================================================================

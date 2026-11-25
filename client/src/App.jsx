@@ -20,6 +20,12 @@ import Payments from './pages/customer/Payments.jsx';
 import CustomerTickets from './pages/customer/Tickets.jsx';
 import NewTicket from './pages/customer/NewTicket.jsx';
 import CustomerTicketDetail from './pages/customer/TicketDetail.jsx';
+import CustomerWarranty from './pages/customer/Warranty.jsx';
+import PrintWarranty from './pages/customer/PrintWarranty.jsx';
+import CustomerReceipts from './pages/customer/Receipts.jsx';
+import PrintReceipt from './pages/customer/PrintReceipt.jsx';
+import CustomerServiceHistory from './pages/customer/ServiceHistory.jsx';
+import CustomerReviews from './pages/customer/Reviews.jsx';
 import AdminDashboard from './pages/admin/Dashboard.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
 import AdminOrderDetail from './pages/admin/OrderDetail.jsx';
@@ -32,11 +38,13 @@ import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminTicketDetail from './pages/admin/TicketDetail.jsx';
+import AdminReviews from './pages/admin/Reviews.jsx';
 import TechnicianDashboard from './pages/technician/Dashboard.jsx';
 import TechnicianSchedule from './pages/technician/Schedule.jsx';
 import TechnicianJobs from './pages/technician/Jobs.jsx';
 import TechnicianJobDetail from './pages/technician/JobDetail.jsx';
 import TechnicianAvailability from './pages/technician/Availability.jsx';
+import TechnicianRatings from './pages/technician/Ratings.jsx';
 import { AREAS } from './config/navigation.js';
 
 // Built pages per area, keyed by sidebar path ('' = dashboard home).
@@ -48,12 +56,17 @@ const BUILT_PAGES = {
     orders: Orders,
     payments: Payments,
     tickets: CustomerTickets,
+    warranty: CustomerWarranty,
+    receipts: CustomerReceipts,
+    'service-history': CustomerServiceHistory,
+    reviews: CustomerReviews,
   },
   technician: {
     '': TechnicianDashboard,
     schedule: TechnicianSchedule,
     jobs: TechnicianJobs,
     availability: TechnicianAvailability,
+    ratings: TechnicianRatings,
   },
   admin: {
     '': AdminDashboard,
@@ -65,6 +78,7 @@ const BUILT_PAGES = {
     customers: AdminCustomers,
     settings: AdminSettings,
     tickets: AdminTickets,
+    reviews: AdminReviews,
   },
 };
 
@@ -132,6 +146,9 @@ export default function App() {
         <Route path="register" element={<GuestOnly><Register /></GuestOnly>} />
         <Route path="*" element={<NotFound />} />
       </Route>
+      {/* Printable documents: outside the dashboard frame, light "paper" in both themes */}
+      <Route path="/customer/warranty/:id/print" element={<ProtectedRoute roles={['customer']}><PrintWarranty /></ProtectedRoute>} />
+      <Route path="/customer/receipts/:receiptNo/print" element={<ProtectedRoute roles={['customer']}><PrintReceipt /></ProtectedRoute>} />
       {areaRoutes('customer')}
       {areaRoutes('technician')}
       {areaRoutes('admin')}

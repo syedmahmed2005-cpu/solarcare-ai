@@ -1,6 +1,7 @@
 // Admin interface ticket detail (/admin/tickets/:ticketId): complaint with AI classification,
-// customer, warranty, conversation (reply), status changes, and booking a service visit with
-// the scheduling engine (skills matched to the complaint category).
+// customer, warranty, conversation (reply), status changes, and booking or moving a service visit
+// with the scheduling engine (skills matched to the complaint category). Safety tickets are
+// booked automatically; the admin can still change the visit.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { CalendarPlus, ShieldAlert, ShieldCheck, ShieldX, Sparkles } from 'lucide-react';
@@ -49,8 +50,8 @@ function StatusPanel({ ticketId, allowed, onChanged }) {
   );
 }
 
-// Ranked technicians for the visit and a form to book one.
-function VisitPanel({ ticketId, onBooked }) {
+// Ranked technicians for the visit and a form to book one (or move the booked one).
+function VisitPanel({ ticketId, onBooked, moving }) {
   const [date, setDate] = useState(pkDateString(1));
   const { data, error, loading, reload } = useApiData(`/admin/tickets/${ticketId}/visit-suggestions?date=${date}`);
   const [choice, setChoice] = useState(null);
@@ -83,7 +84,7 @@ function VisitPanel({ ticketId, onBooked }) {
 
   return (
     <section className="card space-y-4">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarPlus className="h-5 w-5 text-solar-fg" /> Schedule a service visit</h2>
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarPlus className="h-5 w-5 text-solar-fg" /> {moving ? 'Move the visit' : 'Schedule a service visit'}</h2>
       <div className="flex flex-wrap items-center gap-2 text-sm text-mist-300">
         Preferred day
         <input type="date" className="input w-44" min={pkDateString(1)} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Preferred day" />
@@ -119,7 +120,7 @@ function VisitPanel({ ticketId, onBooked }) {
           <label htmlFor="visit-when" className="field-label">Visit time with {choice.technician.name} (Pakistan time, {data?.durationHours} hours)</label>
           <input id="visit-when" type="datetime-local" className="input" value={when} onChange={(e) => setWhen(e.target.value)} />
           <textarea className="input" rows={2} placeholder="Notes for the technician (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes for the technician" />
-          <button className="btn-primary" disabled={busy}>{busy ? 'Booking…' : 'Book visit and notify both'}</button>
+          <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : moving ? 'Move visit and notify both' : 'Book visit and notify both'}</button>
         </form>
       )}
     </section>
@@ -130,6 +131,7 @@ function VisitPanel({ ticketId, onBooked }) {
 export default function AdminTicketDetail() {
   const { ticketId } = useParams();
   const { data, error, loading, reload } = useApiData(`/admin/tickets/${ticketId}`);
+  const [movingVisit, setMovingVisit] = useState(false);
   const ticket = data?.ticket;
 
   // Posts an admin reply and reloads.
@@ -215,6 +217,10 @@ export default function AdminTicketDetail() {
             <div className="space-y-6">
               <StatusPanel ticketId={ticket.ticketId} allowed={data.allowedStatuses} onChanged={reload} />
               {['open', 'in_review'].includes(ticket.status) && <VisitPanel ticketId={ticket.ticketId} onBooked={reload} />}
+              {ticket.status === 'visit_scheduled' && ticket.appointment?.status === 'scheduled' && !movingVisit && (
+                <button className="btn-ghost" onClick={() => setMovingVisit(true)}><CalendarPlus className="h-4 w-4" /> Change the visit</button>
+              )}
+              {movingVisit && <VisitPanel ticketId={ticket.ticketId} moving onBooked={() => { setMovingVisit(false); reload(); }} />}
 
               {ticket.appointment && (
                 <section className="card">
@@ -223,6 +229,15 @@ export default function AdminTicketDetail() {
                     <InfoRow label="When">{formatDateTime(ticket.appointment.scheduledAt)}</InfoRow>
                     <InfoRow label="Technician">{ticket.assignedTechnician?.name}</InfoRow>
                     <InfoRow label="Status"><JobStatusBadge status={ticket.appointment.status} /></InfoRow>
+                    {ticket.visitConfirmation?.status && (
+                      <InfoRow label="Customer">
+                        {ticket.visitConfirmation.status === 'confirmed' && <Badge tone="green">Confirmed</Badge>}
+                        {ticket.visitConfirmation.status === 'pending' && <Badge tone="orange">Not answered yet</Badge>}
+                        {ticket.visitConfirmation.status === 'change_requested' && (
+                          <span className="text-solar-fg">Asked for another time: {ticket.visitConfirmation.note}</span>
+                        )}
+                      </InfoRow>
+                    )}
                   </dl>
                 </section>
               )}

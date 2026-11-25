@@ -157,7 +157,8 @@ export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOUR
 }
 
 // Checks that a technician can take a job at `start` (working day, hours, no overlap, daily limit).
-export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HOURS) {
+// `excludeAppointmentId` ignores the job being moved when rescheduling.
+export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HOURS, excludeAppointmentId = null) {
   const profile = await TechnicianProfile.findOne({ user: technicianId }).lean();
   const ymd = toPkYmd(start);
   const availability = profile?.availability || {};
@@ -172,6 +173,7 @@ export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HO
     technician: technicianId,
     status: { $in: ACTIVE_STATUSES },
     scheduledAt: { $gte: pkDate(ymd), $lt: pkDate(addDays(ymd, 1)) },
+    ...(excludeAppointmentId ? { _id: { $ne: excludeAppointmentId } } : {}),
   }).lean();
   if (dayJobs.length >= (availability.maxJobsPerDay || 3)) return 'The technician already has the maximum number of jobs that day';
   const overlaps = dayJobs.some((j) => {

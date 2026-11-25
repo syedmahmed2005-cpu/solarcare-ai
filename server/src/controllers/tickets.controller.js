@@ -1,20 +1,20 @@
 // Tickets module controller. Customer interface: create complaints (with photos), list, view
-// (status timeline, replies, warranty, safety advice) and reply. Admin interface: list with
-// filters (status, priority, safety, overdue), view, reply, change status and schedule a service
-// visit with the scheduling engine. Internal (n8n): overdue tickets. Creating a ticket (duplicate
-// check, Gemini classification, emails) lives in services/tickets.js so the chatbot can reuse it.
+// (status timeline, replies, warranty, safety advice), reply, and confirm the visit or ask for
+// another time. Admin interface: list with filters (status, priority, safety, overdue), view,
+// reply, change status, and book or move a service visit with the scheduling engine.
+// Internal (n8n): overdue tickets. Creating a ticket (duplicate check, Gemini classification,
+// automatic visit booking, emails) lives in services/tickets.js so the chatbot can reuse it.
 import Ticket, { AWAITING_ACTION_STATUSES, TICKET_STATUSES, isTicketOverdue } from '../models/Ticket.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
 import Appointment from '../models/Appointment.js';
-import TechnicianProfile from '../models/TechnicianProfile.js';
 import Setting from '../models/Setting.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex, pkDateString, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
-import { createTicket, warrantyCheck, CATEGORY_LABELS, SAFETY_ADVICE } from '../services/tickets.js';
-import { suggestTechnicians, checkSlotFree, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
-import { notifyVisitScheduled, notifyTicketResolved } from '../services/notify.js';
+import { createTicket, warrantyCheck, bookServiceVisit, CATEGORY_LABELS, SAFETY_ADVICE, VISIT_SKILLS } from '../services/tickets.js';
+import { suggestTechnicians, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
+import { notifyTicketResolved, notifyVisitChangeRequested } from '../services/notify.js';
 
 const ACTIVE_VISIT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 // Which statuses the admin may move a ticket to (visit_scheduled is set by booking a visit).
@@ -24,16 +24,6 @@ const ADMIN_TRANSITIONS = {
   visit_scheduled: ['resolved'],
   resolved: ['closed', 'in_review'],
   closed: [],
-};
-// Technician skills a service visit needs, per complaint category.
-const VISIT_SKILLS = {
-  no_power: { required: ['maintenance'], preferred: ['inverter', 'wiring', 'battery'] },
-  low_output: { required: ['maintenance'], preferred: ['inverter', 'installation'] },
-  inverter_error: { required: ['inverter'], preferred: ['maintenance', 'wiring'] },
-  panel_damage: { required: ['installation'], preferred: ['maintenance'] },
-  wiring: { required: ['wiring'], preferred: ['maintenance', 'inverter'] },
-  billing: { required: ['net-metering'], preferred: ['maintenance'] },
-  other: { required: ['maintenance'], preferred: ['inverter', 'wiring'] },
 };
 
 // Checks the "TK-2026-0001" format of a ticket ID from the URL.
@@ -137,6 +127,33 @@ export async function replyToMyTicket(req, res) {
   await ticket.save();
   await ticket.populate(TICKET_POPULATE);
   res.status(201).json({ success: true, ticket: customerView(ticket, await overdueHours()) });
+}
+
+// POST /api/customer/tickets/:ticketId/visit-response — confirm the booked visit, or ask for
+// another time (the admin is emailed and can move it).
+export async function respondToVisit(req, res) {
+  const ticket = await findMyTicket(req);
+  const visit = ticket.appointment ? await Appointment.findById(ticket.appointment, 'status scheduledAt') : null;
+  if (ticket.status !== 'visit_scheduled' || !visit || visit.status !== 'scheduled') {
+    throw ApiError.conflict('There is no booked visit waiting for your answer');
+  }
+  const { response, note } = req.body;
+  const now = new Date();
+  if (response === 'confirm') {
+    ticket.visitConfirmation = { status: 'confirmed', at: now };
+    ticket.messages.push({ from: 'customer', by: req.user._id, text: 'I confirm the visit time.', at: now });
+    ticket.history.push({ status: 'visit_scheduled', note: 'Customer confirmed the visit time', by: req.user._id, at: now });
+  } else {
+    ticket.visitConfirmation = { status: 'change_requested', note, at: now };
+    ticket.messages.push({ from: 'customer', by: req.user._id, text: `Please change the visit time. ${note}`, at: now });
+    ticket.history.push({ status: 'visit_scheduled', note: 'Customer asked for another time', by: req.user._id, at: now });
+  }
+  await ticket.save();
+  if (response !== 'confirm') {
+    runInBackground(notifyVisitChangeRequested({ ticket, customer: req.user, scheduledAt: visit.scheduledAt, note }), 'visit_change_requested email');
+  }
+  await ticket.populate(TICKET_POPULATE);
+  res.json({ success: true, ticket: customerView(ticket, await overdueHours()) });
 }
 
 // =====================================================================
@@ -263,50 +280,17 @@ export async function getVisitSuggestions(req, res) {
   res.json({ success: true, suggestions, durationHours: SERVICE_VISIT_HOURS, skills: VISIT_SKILLS[ticket.category] });
 }
 
-// POST /api/admin/tickets/:ticketId/visit — books a service visit (appointment) and emails both sides.
+// POST /api/admin/tickets/:ticketId/visit — books a service visit, or moves the booked one
+// (new time and/or technician); the customer and technician are emailed.
 export async function scheduleVisit(req, res) {
   const ticket = await findTicket(req.params.ticketId);
-  if (!['open', 'in_review'].includes(ticket.status)) throw ApiError.conflict('A visit can only be scheduled for an open ticket or one in review');
-
+  if (!['open', 'in_review', 'visit_scheduled'].includes(ticket.status)) {
+    throw ApiError.conflict('A visit can only be booked or moved while the ticket is open, in review or has a visit scheduled');
+  }
   const { technicianId, scheduledAt, notes } = req.body;
   const technician = await User.findOne({ _id: technicianId, role: 'technician', isActive: true });
   if (!technician) throw ApiError.badRequest('Choose an active technician', [{ field: 'technicianId', message: 'Choose an active technician' }]);
-  const start = new Date(scheduledAt);
-  if (start <= new Date()) throw ApiError.badRequest('The visit time must be in the future', [{ field: 'scheduledAt', message: 'Choose a future date and time' }]);
-  const slotProblem = await checkSlotFree(technician._id, start, SERVICE_VISIT_HOURS);
-  if (slotProblem) throw ApiError.conflict(slotProblem, [{ field: 'scheduledAt', message: slotProblem }]);
-
-  const order = await Order.findById(ticket.order).populate('package', 'name');
-  const customer = await User.findById(ticket.customer, 'name email phone');
-  const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-  const appointment = await Appointment.create({
-    type: 'service',
-    ticket: ticket._id,
-    order: order._id,
-    technician: technician._id,
-    customer: customer._id,
-    scheduledAt: start,
-    durationHours: SERVICE_VISIT_HOURS,
-    location: {
-      address: addressText,
-      mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
-    },
-    equipment: [order.system?.name || order.package?.name].filter(Boolean),
-    notes,
-    statusHistory: [{ status: 'scheduled', by: req.user._id }],
-  });
-  await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
-
-  const when = start.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' });
-  ticket.set({ status: 'visit_scheduled', assignedTechnician: technician._id, appointment: appointment._id });
-  ticket.history.push({ status: 'visit_scheduled', note: `Visit with ${technician.name} on ${when}`, by: req.user._id });
-  ticket.messages.push({ from: 'system', text: `A technician visit is scheduled: ${technician.name} on ${when}.` });
-  await ticket.save();
-
-  runInBackground(
-    notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category] }),
-    'visit_scheduled emails',
-  );
+  const appointment = await bookServiceVisit({ ticket, technician, start: new Date(scheduledAt), notes, byUserId: req.user._id });
   res.status(201).json({ success: true, appointment, status: ticket.status });
 }
 
