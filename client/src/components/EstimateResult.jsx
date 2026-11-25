@@ -35,7 +35,8 @@ function packageText(pkg) {
 }
 
 // One option card: panels, inverter, price and the numbers that help the customer compare.
-function OptionCard({ option, selected, actions }) {
+// `ratePerUnit` is the electricity rate the savings were estimated with.
+function OptionCard({ option, selected, actions, ratePerUnit }) {
   const isFirst = option.key === 'full' || option.key === 'recommended';
   return (
     <div className={`flex flex-col rounded-2xl border p-5 ${selected ? 'border-leaf-500/60 bg-leaf-500/5' : 'border-white/8 bg-navy-950/30'}`}>
@@ -71,6 +72,11 @@ function OptionCard({ option, selected, actions }) {
         {option.monthlySavings != null && <Row label="Monthly savings">{formatPKR(option.monthlySavings)}</Row>}
         {option.paybackYears != null && <Row label="Payback">≈ {option.paybackYears} years</Row>}
       </dl>
+      {option.monthlySavings != null && ratePerUnit && (
+        <p className="mt-2 text-xs text-mist-500">
+          Estimated at Rs {ratePerUnit} per unit saved; actual savings depend on your tariff and net-metering rates.
+        </p>
+      )}
 
       {option.closestPackage && (
         <p className="mt-3 text-xs text-mist-400">
@@ -109,7 +115,13 @@ export default function EstimateResult({ result, renderActions, selectedKey }) {
 
       <div className={`mt-5 grid gap-4 ${options.length > 1 ? 'sm:grid-cols-2' : ''}`}>
         {options.map((option) => (
-          <OptionCard key={option.key} option={option} selected={selectedKey === option.key} actions={renderActions?.(option)} />
+          <OptionCard
+            key={option.key}
+            option={option}
+            selected={selectedKey === option.key}
+            actions={renderActions?.(option)}
+            ratePerUnit={result.electricityRatePerUnit}
+          />
         ))}
       </div>
 

@@ -20,6 +20,7 @@ function GeneralSettings({ settings, onSaved }) {
     electricityRatePerUnit: settings.electricityRatePerUnit,
     panelWattage: settings.panelWattage,
     maxDcAcRatio: settings.maxDcAcRatio,
+    minBestValueSavingPct: settings.minBestValueSavingPct,
     panelRatePerKw: settings.panelRatePerKw,
     installationFee: settings.installationFee,
     inverterPrices: { ...settings.inverterPrices },
@@ -83,6 +84,7 @@ function GeneralSettings({ settings, onSaved }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label="Panel wattage (W)" name="panelWattage" type="number" min="100" max="1000" step="5" value={form.panelWattage} onChange={(e) => set('panelWattage', e.target.value)} error={errors.panelWattage} hint="Per panel; system kW = panels × watts." />
           <FormField label="Max DC/AC ratio" name="maxDcAcRatio" type="number" min="1" max="1.5" step="0.01" value={form.maxDcAcRatio} onChange={(e) => set('maxDcAcRatio', e.target.value)} error={errors.maxDcAcRatio} hint="1.10 = panels up to 10% above the inverter rating." />
+          <FormField label="Best value: min saving (%)" name="minBestValueSavingPct" type="number" min="0" max="50" step="1" value={form.minBestValueSavingPct} onChange={(e) => set('minBestValueSavingPct', e.target.value)} error={errors.minBestValueSavingPct} hint="Show Best value only if at least this much cheaper." />
           <FormField label="Panel rate (Rs per kW)" name="panelRatePerKw" type="number" min="10000" step="1000" value={form.panelRatePerKw} onChange={(e) => set('panelRatePerKw', e.target.value)} error={errors.panelRatePerKw} hint="Panels, structure, cabling and protection." />
           <FormField label="Installation fee (Rs)" name="installationFee" type="number" min="0" step="1000" value={form.installationFee} onChange={(e) => set('installationFee', e.target.value)} error={errors.installationFee} hint="Per system." />
           <FormField label="Electricity rate (Rs per unit)" name="electricityRatePerUnit" type="number" min="1" max="500" step="0.5" value={form.electricityRatePerUnit} onChange={(e) => set('electricityRatePerUnit', e.target.value)} error={errors.electricityRatePerUnit} hint="For monthly savings and payback." />

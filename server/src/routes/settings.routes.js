@@ -34,6 +34,10 @@ const settingsSchema = z.object({
     .number({ error: 'Enter the DC/AC ratio' })
     .min(1, { error: 'At least 1.00 (panels never above the inverter rating)' })
     .max(1.5, { error: 'At most 1.50' }),
+  minBestValueSavingPct: z.coerce
+    .number({ error: 'Enter the minimum saving for Best value' })
+    .min(0, { error: 'At least 0%' })
+    .max(50, { error: 'At most 50%' }),
   panelRatePerKw: z.coerce
     .number({ error: 'Enter the panel rate per kW' })
     .min(10000, { error: 'At least Rs 10,000 per kW' })

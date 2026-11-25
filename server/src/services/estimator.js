@@ -64,6 +64,7 @@ export function loadPricing() {
     'advancePaymentPercent',
     'panelWattage',
     'maxDcAcRatio',
+    'minBestValueSavingPct',
     'panelRatePerKw',
     'inverterPrices',
     'installationFee',
@@ -252,14 +253,17 @@ export async function estimate(inputs) {
   const full = makeOption('full', fullTitle, fullPanels);
 
   // "Best value": the most panels that fit the next smaller inverter setup, shown only if it
-  // really uses a smaller inverter and still covers at least 85% of the units.
+  // really uses a smaller inverter, still covers at least 85% of the units and is at least
+  // minBestValueSavingPct (setting, 10%) cheaper than full coverage.
   const bestValue = () => {
     const smallerCapacities = inverterSetups(pricing).map((s) => s.capacityKw).filter((c) => c < full.inverterKw);
     if (!smallerCapacities.length) return null;
     const panels = Math.floor(maxPanelKwFor(Math.max(...smallerCapacities), pricing) / panelKw + 1e-9);
     if (panels < minPanels || panels >= fullPanels || coverageOf(panels) < VALUE_MIN_COVERAGE) return null;
     const option = makeOption('value', 'Best value', panels);
-    return option.inverterKw < full.inverterKw ? option : null;
+    if (option.inverterKw >= full.inverterKw) return null;
+    const savingPct = ((full.price - option.price) / full.price) * 100;
+    return savingPct >= Number(pricing.minBestValueSavingPct) ? option : null;
   };
 
   let second = null;
@@ -299,7 +303,9 @@ export async function estimate(inputs) {
       `Panels may exceed the inverter rating by up to ${oversizePercent}% (DC/AC ratio ${Number(pricing.maxDcAcRatio).toFixed(2)}), normal installer practice since panels rarely produce full rated power.`,
   );
   if (!budget) {
-    assumptions.push(`Best value = the most panels on the next smaller inverter, shown only if it still covers at least ${VALUE_MIN_COVERAGE}% of your units.`);
+    assumptions.push(
+      `Best value = the most panels on the next smaller inverter, shown only if it still covers at least ${VALUE_MIN_COVERAGE}% of your units and costs at least ${pricing.minBestValueSavingPct}% less than full coverage.`,
+    );
   }
   assumptions.push(`Savings use an electricity rate of Rs ${electricityRatePerUnit} per unit; payback = price ÷ yearly savings.`);
   assumptions.push('Batteries are not included (the hybrid inverter can take one later); fixed packages with a battery cost more.');
