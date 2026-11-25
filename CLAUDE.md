@@ -133,6 +133,38 @@ Setting (key/value).
 - **n8n workflows (scheduled/multi-step):** technician morning schedule (WhatsApp), admin daily sales/ops summary (WhatsApp), appointment reminders, ETA message before visit + ask customer to share location and forward to technician, overdue visits/tickets alerts, warranty-expiry and preventive-maintenance reminders, feedback request after completion, follow-ups on pending tickets.
 - n8n talks to the backend through `/api/internal/*` endpoints protected by an `X-Internal-Key` header. Export every workflow to `automation/n8n-workflows/` so it is versioned in git.
 
+## 8a. Proposal automation & AI checklist
+**Rule:** every automation and AI feature in the proposal is built **with automation/AI**, never replaced by manual admin steps or hard-coded backend cron jobs.
+- **Instant transactional emails** (order placed, payment, receipts, ticket events) stay in the backend (`services/notify.js`, Brevo) for reliability.
+- **All scheduled and follow-up automations run in n8n.** The backend only exposes `/api/internal/*` endpoints (header `X-Internal-Key`) and emits events for n8n. No `setInterval`/cron in the backend.
+- **AI features use Gemini** (`services/ai.js`). A rule-based fallback is allowed only when the Gemini call fails.
+
+Keep this list updated as we build (status: done / partial / pending).
+
+| Feature | Tool | Status |
+|---|---|---|
+| Order placed, payment proof received / verified / rejected emails | Backend + Brevo | done |
+| Installation scheduled (customer + technician) emails | Backend + Brevo | done |
+| Installation receipt + warranty email | Backend + Brevo | done |
+| Ticket created (customer + admin), visit scheduled (customer + technician), ticket resolved emails | Backend + Brevo | done |
+| Overdue tickets and visits alerts | n8n | partial — overdue flag + `GET /api/internal/tickets/overdue` done; visits endpoint and workflow pending |
+| Pending ticket follow-ups | n8n | pending |
+| Appointment reminders (customer + technician) | n8n | pending |
+| Technician morning schedule | n8n (+ WAHA) | pending |
+| ETA message + location request forwarded to the technician | n8n + WAHA | pending (waits for WhatsApp number) |
+| Rating request after installation / service | n8n | pending |
+| Warranty-expiry and preventive-maintenance reminders | n8n | pending |
+| Admin daily summary | n8n | pending |
+| Low-stock alerts | n8n | pending (admin dashboard already shows low stock) |
+| RAG chatbot on Chatwoot (website) and WhatsApp | Gemini + Chatwoot Agent Bot / WAHA | pending (waits for WhatsApp number) |
+| Customer identification with order / equipment / warranty lookup | Gemini bot | pending |
+| Safe troubleshooting steps only | Gemini bot | pending |
+| Ticket creation for unresolved cases | Gemini bot → `createTicketFromBot` | partial — service function done, bot pending |
+| AI escalation reason in the support WhatsApp alert | Gemini + WAHA | pending (escalation reason stored on the ticket and in the admin email) |
+| Safety classification of complaints | Gemini (keyword rule only as fallback) | done |
+| Duplicate complaint check | Rule (same order + category, 7 days) + Gemini (same problem, other category) | done |
+| Review sentiment and themes | Gemini | pending |
+
 ## 9. UI theme (from the proposal cover page) — light AND dark
 Two themes; **every page must work in both.** Default follows the system setting; the toggle (sun/moon) in the public navbar and every dashboard top bar saves the choice in `localStorage` (`solarcare_theme`, always wrapped in try/catch). An inline script in `client/index.html` applies the theme before React renders (no flash).
 
@@ -173,7 +205,7 @@ client/.env: `VITE_API_URL`
 - **Auth:** JWT (7 days) sent as `Authorization: Bearer <token>`; the client stores it in `localStorage` (`solarcare_token`). Public register always creates a `customer`; technicians are created by the admin. Phone numbers are stored normalised as `923XXXXXXXXX` (`normalizePkPhone` in `utils/helpers.js`).
 - **API responses:** success `{ success: true, ... }`; errors `{ success: false, message, details?: [{ field, message }] }` from `middleware/errorHandler.js`. Validate bodies with `validate(zodSchema)`; each module's zod schemas are defined at the top of its `routes/<module>.routes.js`.
 - **Modules & URLs:** each module router (`routes/<module>.routes.js`) is mounted on `/api` in `app.js` and writes full paths: public (`/packages`, `/settings/public`, `/estimator/*`), customer (`/customer/...`), technician (`/technician/...`), admin (`/admin/...`). Protect a route with `allow('customer' | 'technician' | 'admin')` from `middleware/auth.js`. Client routes mirror them (`/customer/*`, `/technician/*`, `/admin/*`); the sidebar is `client/src/config/navigation.js` and built pages are registered in `BUILT_PAGES` / `EXTRA_ROUTES` in `client/src/App.jsx` (anything else shows a placeholder). Background tasks such as emails use `runInBackground()` from `utils/helpers.js`.
-- **Settings:** read with `Setting.getMany([...keys])` from `models/Setting.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `electricityRatePerUnit` (default 60 PKR), `panelWattage` (585), `maxDcAcRatio` (1.10), `minBestValueSavingPct` (10), `panelRatePerKw`, `inverterPrices` (`{ "3": …, "12": … }`), `installationFee`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`, `warrantyYears` (`{ panels, inverter, battery, installation }`).
+- **Settings:** read with `Setting.getMany([...keys])` from `models/Setting.js` (DB value or default). Keys: `advancePaymentPercent`, `peakSunHours`, `systemEfficiency`, `electricityRatePerUnit` (default 60 PKR), `panelWattage` (585), `maxDcAcRatio` (1.10), `minBestValueSavingPct` (10), `panelRatePerKw`, `inverterPrices` (`{ "3": …, "12": … }`), `installationFee`, `supportWhatsapp`, `adminWhatsapp`, `adminNotificationEmail`, `paymentAccounts`, `warrantyYears` (`{ panels, inverter, battery, installation }`), `ticketOverdueHours` (48).
 - **Estimator:** `services/estimator.js` is the single source of the formula, appliance list and assumptions text; the client only displays its result. Saved quotes are always recomputed on the server. The result has `options` (keys `full`, `value`, `budget`); each is a design from `designSystem(panelCount, pricing)` (panel count, inverter sizes, price breakdown, parts list from `systemComponents`). A quote stores the chosen card in `selectedOption`; an order from a quote stores `system { name, capacityKw, custom: true, panelCount, inverters, inverterLabel, breakdown, components }` (no package) and is priced again from current rates; its stock check uses `system.components`. Direct package orders keep `package`. Standard inverter SKUs: `INV-HY-3K/5K/8K/10K/12K`. Show order names with `systemName(order)` from `lib/format.js`.
 - **Orders & payment:** order IDs `SC-YYYY-NNNN`; advance % is copied from settings onto each order. Payment proof = transaction reference + image (JPG/PNG/WebP ≤ 5 MB) uploaded via multer memory storage to Cloudinary folder `solarcare/payment-proofs`; a reference cannot be reused on another order.
 - **Emails:** only `services/notify.js` sends (Brevo HTTP API), using `services/emailTemplates.js` (table-based, inline styles, PNG logo uploaded once to Cloudinary as `solarcare/brand/logo-mark`). Sending never throws and is fire-and-forget from controllers; every attempt is logged in `Notification`. Addresses ending in `.test` are skipped. Admin alerts go to the `adminNotificationEmail` setting.
@@ -182,6 +214,7 @@ client/.env: `VITE_API_URL`
 - **Scheduling engine:** `services/scheduling.js`. Installations take 6 h. Score /100 = service area 35 + skills 20 (requires `installation`; bonus for wiring/inverter/battery/net-metering) + availability 30 (−3 per day after the preferred date) + workload 15 (jobs in the next 7 days). Earliest slot respects working days, hours, leave days, max jobs per day and existing appointments (searches 30 days, Pakistan time). Confirming creates an `Appointment`, reserves stock (refused when short unless the admin ticks "schedule anyway"), sets the order to `scheduled`, and emails the customer and technician.
 - **Test emails:** while testing, send only to `syedmahmed2005+<alias>@gmail.com` addresses (the admin alert setting is currently `syedmahmed2005+admin@gmail.com`).
 - **Technician interface:** `/api/technician/*` in `technicians.routes.js` / `technicians.controller.js`. Job = `Appointment`; status flow scheduled → `en_route` (On the way) → `in_progress` → completed (the order becomes `in_progress` when work starts). Notes in `appointment.workNotes`, photos (≤ 5 per upload, ≤ 20 per job) in Cloudinary `solarcare/installation-photos` on the appointment and `order.installation.photos`. Completing needs `in_progress` + at least one photo, then: `InventoryItem.consumeForOrder` (reserved parts used up), `Warranty.activateForOrder` (years from `warrantyYears`), order `completed` with receipt `IR-YYYY-NNNN`, and `notifyInstallationCompleted` (receipt + rating request). Technicians edit their working days, hours and leave days (a leave day with an open job is refused); max jobs per day stays with the admin.
+- **Tickets:** `services/tickets.js` creates tickets for the website and the bot (`createTicketFromBot`). Order: duplicate rule (open, same customer + order + category, 7 days → `linkedReports`), Gemini `classifyComplaint` (`services/ai.js`; category check, safety, summary, same-problem duplicate), keyword rule only if Gemini fails; wiring is always safety. Safety → priority high, `requiresVisit` (cannot be resolved without a completed visit), safety advice. Statuses open → in_review → visit_scheduled → resolved → closed; overdue = open/in_review longer than `ticketOverdueHours` (flag + `GET /api/internal/tickets/overdue` for n8n; no backend alerts). Visits are `Appointment` type `service` (3 h) booked with the scheduling engine (skills per category, `VISIT_SKILLS`); completing one needs a work note, resolves the ticket and pushes `order.serviceHistory`. Ticket emails: created (customer + admin), visit scheduled (customer + technician), resolved; the rating request is an n8n follow-up.
 - **Guest → customer handoff:** a guest's estimate is kept in `sessionStorage` (`lib/pendingQuote.js`) and saved by `/customer/quote` after login/register; login/register keep `location.state.from` so users return where they were.
 - **Readable IDs:** `nextReadableId('SC')` / `('TK')` in `models/Counter.js` gives `SC-2026-0001` style IDs.
 - **Seed:** `npm run seed` never deletes data; it upserts demo accounts (resetting their passwords) and only inserts missing packages, inventory and settings. Demo emails use the `solarcare.test` domain, so emails to them cannot be delivered.

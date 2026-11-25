@@ -81,6 +81,21 @@ const orderSchema = new mongoose.Schema(
       receiptNo: String, // installation receipt, issued on completion (IR-2026-0001)
     },
     warranty: { type: mongoose.Schema.Types.ObjectId, ref: 'Warranty' }, // activated on completion
+    // Service record: one entry per completed service visit
+    serviceHistory: [
+      {
+        _id: false,
+        date: Date,
+        ticket: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket' },
+        ticketId: String,
+        appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+        technician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        technicianName: String,
+        problem: String,
+        workDone: String,
+        photos: [String],
+      },
+    ],
   },
   { timestamps: true },
 );

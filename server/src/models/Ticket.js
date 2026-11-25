@@ -1,33 +1,80 @@
-// Ticket model (tickets module, Day 2): customer complaints with readable ID (TK-2026-0001),
-// severity, safety flag, assigned technician, AI summary and history.
+// Ticket model (tickets module): a customer complaint with readable ID (TK-2026-0001), linked
+// order, category, photos, priority and safety flag (classified by Gemini), warranty check,
+// messages between customer and support, status history and the service visit.
 import mongoose from 'mongoose';
 import { nextReadableId } from './Counter.js';
 
-export const TICKET_STATUSES = ['open', 'in_progress', 'escalated', 'scheduled', 'resolved', 'closed'];
-export const TICKET_CATEGORIES = ['low_output', 'inverter', 'battery', 'wiring', 'panel_damage', 'billing', 'net_metering', 'other'];
+// Open -> In review -> Visit scheduled -> Resolved -> Closed
+export const TICKET_STATUSES = ['open', 'in_review', 'visit_scheduled', 'resolved', 'closed'];
+export const OPEN_TICKET_STATUSES = ['open', 'in_review', 'visit_scheduled'];
+// Statuses that still wait for the support team (used for the overdue flag).
+export const AWAITING_ACTION_STATUSES = ['open', 'in_review'];
+export const TICKET_CATEGORIES = ['no_power', 'low_output', 'inverter_error', 'panel_damage', 'wiring', 'billing', 'other'];
+export const TICKET_PRIORITIES = ['normal', 'high'];
 
 const ticketSchema = new mongoose.Schema(
   {
     ticketId: { type: String, unique: true }, // TK-2026-0001
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
-    category: { type: String, enum: TICKET_CATEGORIES, default: 'other' },
-    description: { type: String, required: true },
-    severity: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },
+    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
+    category: { type: String, enum: TICKET_CATEGORIES, required: true },
+    description: { type: String, required: true, maxlength: 2000 },
+    photos: [String], // Cloudinary URLs
+    priority: { type: String, enum: TICKET_PRIORITIES, default: 'normal' },
     safetyRelated: { type: Boolean, default: false },
+    safetyReason: String,
+    requiresVisit: { type: Boolean, default: false }, // safety tickets always need a technician
     status: { type: String, enum: TICKET_STATUSES, default: 'open', index: true },
-    source: { type: String, enum: ['web', 'whatsapp', 'bot', 'admin'], default: 'web' },
+    source: { type: String, enum: ['web', 'bot', 'whatsapp', 'admin'], default: 'web' },
+
+    // Classification (Gemini, or the keyword rule when Gemini fails)
+    classifiedBy: { type: String, enum: ['gemini', 'keywords'] },
+    aiSummary: String,
+    aiSuggestedCategory: { type: String, enum: TICKET_CATEGORIES },
+
+    // From the chatbot (later): what the customer already tried and why the bot escalated
+    attemptedSteps: [String],
+    escalationReason: String,
+
+    // Warranty at the time of the complaint
+    warranty: {
+      underWarranty: Boolean,
+      part: String, // e.g. "Inverter"
+      endDate: Date,
+      note: String,
+    },
+
+    // Later reports of the same problem (duplicate detection links them here)
+    linkedReports: [
+      {
+        _id: false,
+        description: String,
+        photos: [String],
+        source: String,
+        reason: String, // why it was treated as a duplicate
+        at: { type: Date, default: Date.now },
+      },
+    ],
+
+    // Conversation between the customer and support (and system notes)
+    messages: [
+      {
+        _id: false,
+        from: { type: String, enum: ['customer', 'admin', 'technician', 'system'] },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        text: String,
+        at: { type: Date, default: Date.now },
+      },
+    ],
+
     assignedTechnician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
-    attemptedSteps: [String],
-    aiSummary: String,
-    escalationReason: String,
-    duplicateOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket' },
-    dueAt: Date,
     resolvedAt: Date,
+    closedAt: Date,
     history: [
       {
-        status: String,
+        _id: false,
+        status: { type: String, enum: TICKET_STATUSES },
         note: String,
         by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         at: { type: Date, default: Date.now },
@@ -40,7 +87,12 @@ const ticketSchema = new mongoose.Schema(
 // Gives a new ticket its readable ID and first history entry.
 ticketSchema.pre('validate', async function assignTicketId() {
   if (this.isNew && !this.ticketId) this.ticketId = await nextReadableId('TK');
-  if (this.isNew && !this.history?.length) this.history = [{ status: this.status, note: 'Ticket created' }];
+  if (this.isNew && !this.history?.length) this.history = [{ status: this.status, note: 'Ticket created', by: this.customer }];
 });
+
+// True when the ticket has waited for the support team longer than `overdueHours`.
+export function isTicketOverdue(ticket, overdueHours, now = new Date()) {
+  return AWAITING_ACTION_STATUSES.includes(ticket.status) && now - new Date(ticket.createdAt) > overdueHours * 3600000;
+}
 
 export default mongoose.model('Ticket', ticketSchema);

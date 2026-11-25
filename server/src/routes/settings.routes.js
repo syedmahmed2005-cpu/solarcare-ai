@@ -63,6 +63,11 @@ const settingsSchema = z.object({
     ),
     { error: 'Enter the warranty periods' },
   ),
+  ticketOverdueHours: z.coerce
+    .number({ error: 'Enter the hours' })
+    .int({ error: 'Whole hours only' })
+    .min(1, { error: 'At least 1 hour' })
+    .max(720, { error: 'At most 720 hours (30 days)' }),
   supportWhatsapp: optionalPhoneField,
   adminWhatsapp: optionalPhoneField,
   adminNotificationEmail: z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })),

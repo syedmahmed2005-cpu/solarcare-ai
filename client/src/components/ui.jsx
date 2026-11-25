@@ -3,7 +3,7 @@
 import { Link } from 'react-router';
 import { AlertCircle, CheckCircle2, Info, LoaderCircle, Moon, Sun, TriangleAlert } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext.jsx';
-import { JOB_STATUS_LABELS, ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../lib/format.js';
+import { JOB_STATUS_LABELS, ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, TICKET_STATUS_LABELS } from '../lib/format.js';
 
 // Spinning loader with a label; fullScreen centres it on the page.
 export function Spinner({ label = 'Loading…', fullScreen = false }) {
@@ -121,6 +121,9 @@ export const OrderStatusBadge = ({ status }) => <Badge tone={ORDER_TONE[status]}
 const JOB_TONE = { scheduled: 'sky', en_route: 'orange', in_progress: 'orange', completed: 'green', cancelled: 'red', missed: 'red' };
 // Badge for a technician job status (Scheduled, On the way, …).
 export const JobStatusBadge = ({ status }) => <Badge tone={JOB_TONE[status]}>{JOB_STATUS_LABELS[status] || status}</Badge>;
+const TICKET_TONE = { open: 'orange', in_review: 'sky', visit_scheduled: 'sky', resolved: 'green', closed: 'gray' };
+// Badge for a ticket status (Open, In review, …).
+export const TicketStatusBadge = ({ status }) => <Badge tone={TICKET_TONE[status]}>{TICKET_STATUS_LABELS[status] || status}</Badge>;
 // Badge for a payment status (Advance due, Verified, …).
 export const PaymentStatusBadge = ({ status = 'not_submitted' }) => (
   <Badge tone={PAYMENT_TONE[status]}>{PAYMENT_STATUS_LABELS[status] || status}</Badge>

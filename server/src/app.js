@@ -15,6 +15,7 @@ import quotesRoutes from './routes/quotes.routes.js';
 import ordersRoutes from './routes/orders.routes.js';
 import inventoryRoutes from './routes/inventory.routes.js';
 import techniciansRoutes from './routes/technicians.routes.js';
+import ticketsRoutes from './routes/tickets.routes.js';
 import customersRoutes from './routes/customers.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 
@@ -48,6 +49,7 @@ app.use('/api', quotesRoutes);
 app.use('/api', ordersRoutes);
 app.use('/api', inventoryRoutes);
 app.use('/api', techniciansRoutes);
+app.use('/api', ticketsRoutes);
 app.use('/api', customersRoutes);
 app.use('/api', dashboardRoutes);
 

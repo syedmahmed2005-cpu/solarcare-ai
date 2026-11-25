@@ -34,6 +34,13 @@ export function requireRole(...roles) {
   };
 }
 
+// For n8n only: requires the X-Internal-Key header to match INTERNAL_API_KEY (/api/internal/*).
+export function internalOnly(req, res, next) {
+  const key = req.headers['x-internal-key'];
+  if (!config.internalApiKey || !key || key !== config.internalApiKey) return next(ApiError.unauthorized('Invalid internal key'));
+  next();
+}
+
 // Shortcut for routes: logged in AND one of these roles, e.g. router.get('/x', allow('admin'), handler).
 export function allow(...roles) {
   return [protect, requireRole(...roles)];

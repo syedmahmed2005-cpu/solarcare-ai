@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
-  getMyAvailability, updateMyAvailability, listTechnicians, createTechnician, updateTechnician,
+  getMyAvailability, updateMyAvailability, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
 } from '../controllers/technicians.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -86,5 +86,6 @@ router.put('/technician/availability', allow('technician'), validate(myAvailabil
 router.get('/admin/technicians', allow('admin'), listTechnicians);
 router.post('/admin/technicians', allow('admin'), validate(createTechnicianSchema), createTechnician);
 router.patch('/admin/technicians/:id', allow('admin'), validate(updateTechnicianSchema), updateTechnician);
+router.patch('/admin/technicians/:id/password', allow('admin'), validate(z.object({ password: passwordField() })), resetTechnicianPassword);
 
 export default router;

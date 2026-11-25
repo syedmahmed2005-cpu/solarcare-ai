@@ -1,12 +1,13 @@
 // Technician interface job detail (/technician/jobs/:jobId): customer, address and map link,
-// system and parts list, notes and photos. The technician moves the job to "On the way" and
-// "In progress", uploads photos (Cloudinary) and marks the installation complete.
+// system and parts list (installations) or the complaint, warranty and service history (service
+// visits), notes and photos. The technician moves the job to "On the way" and "In progress",
+// uploads photos (Cloudinary) and completes it (a visit resolves its ticket).
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { CheckCircle2, Camera, MapPin, Navigation, Phone, Play, Send, Upload } from 'lucide-react';
+import { CheckCircle2, Camera, MapPin, Navigation, Phone, Play, Send, ShieldAlert, ShieldCheck, ShieldX, Upload } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatDate, formatDateTime, formatPhone, jobMapUrl, systemName } from '../../lib/format.js';
-import { Alert, BackLink, ErrorState, InfoRow, JobStatusBadge, LoadingState, PageHeader } from '../../components/ui.jsx';
+import { Alert, Badge, BackLink, ErrorState, InfoRow, JobStatusBadge, LoadingState, PageHeader } from '../../components/ui.jsx';
 
 const STATUS_BUTTONS = {
   en_route: { label: 'On the way', icon: Navigation },
@@ -36,8 +37,13 @@ function JobActions({ job, nextStatuses, canComplete, onChanged }) {
   }
 
   const setStatus = (status) => run(status, () => api(`/technician/jobs/${job._id}/status`, { method: 'PATCH', body: { status } }));
+  const isVisit = job.type === 'service';
   const complete = () => {
-    if (!window.confirm('Mark this installation as complete? The customer will get the receipt and warranty by email.')) return;
+    if (isVisit && note.trim().length < 5) return setError('Describe what you found and did before completing the visit.');
+    const question = isVisit
+      ? 'Complete this visit? The ticket will be resolved and the customer emailed.'
+      : 'Mark this installation as complete? The customer will get the receipt and warranty by email.';
+    if (!window.confirm(question)) return;
     run('complete', () => api(`/technician/jobs/${job._id}/complete`, { method: 'POST', body: note.trim() ? { note } : {} }));
   };
 
@@ -47,7 +53,9 @@ function JobActions({ job, nextStatuses, canComplete, onChanged }) {
       {error && <Alert type="error">{error}</Alert>}
       {result && (
         <Alert type="success">
-          Installation completed. Receipt {result.order.receiptNo} and the warranty have been sent to the customer.
+          {result.order
+            ? `Installation completed. Receipt ${result.order.receiptNo} and the warranty have been sent to the customer.`
+            : `Visit completed. Ticket ${result.ticket?.ticketId || ''} is resolved and the customer has been emailed.`}
         </Alert>
       )}
       {job.status === 'completed' && !result && <Alert type="success">This job was completed on {formatDateTime(job.completedAt)}.</Alert>}
@@ -68,15 +76,23 @@ function JobActions({ job, nextStatuses, canComplete, onChanged }) {
       {canComplete && (
         <div className="space-y-3 border-t border-white/8 pt-4">
           <p className="text-sm text-mist-300">
-            When the system is installed and tested: upload at least one photo below, then mark the installation complete. This completes the order,
-            uses the reserved stock, activates the warranty and emails the receipt to the customer.
+            {isVisit
+              ? 'When the problem is fixed: describe what you found and did. Completing the visit resolves the ticket, adds a service record and emails the customer.'
+              : 'When the system is installed and tested: upload at least one photo below, then mark the installation complete. This completes the order, uses the reserved stock, activates the warranty and emails the receipt to the customer.'}
           </p>
-          <label htmlFor="complete-note" className="field-label">Final note (optional)</label>
-          <textarea id="complete-note" className="input" rows={2} placeholder="e.g. System tested, customer shown the monitoring app" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn-primary" onClick={complete} disabled={Boolean(busy) || job.type !== 'installation'}>
-            <CheckCircle2 className="h-4 w-4" /> {busy === 'complete' ? 'Completing…' : 'Mark installation complete'}
+          <label htmlFor="complete-note" className="field-label">{isVisit ? 'Work done (required)' : 'Final note (optional)'}</label>
+          <textarea
+            id="complete-note"
+            className="input"
+            rows={isVisit ? 3 : 2}
+            placeholder={isVisit ? 'e.g. Loose DC terminal at the inverter; replaced the MC4 pair and tested. System running.' : 'e.g. System tested, customer shown the monitoring app'}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <button className="btn-primary" onClick={complete} disabled={Boolean(busy)}>
+            <CheckCircle2 className="h-4 w-4" /> {busy === 'complete' ? 'Completing…' : isVisit ? 'Complete visit' : 'Mark installation complete'}
           </button>
-          {!job.photos?.length && <p className="text-xs text-solar-fg">Upload at least one installation photo first.</p>}
+          {!isVisit && !job.photos?.length && <p className="text-xs text-solar-fg">Upload at least one installation photo first.</p>}
         </div>
       )}
     </section>
@@ -209,7 +225,7 @@ export default function TechnicianJobDetail() {
         <>
           <PageHeader
             label={job.type === 'installation' ? 'Installation job' : 'Service visit'}
-            title={`${order?.orderId || 'Job'} · ${formatDateTime(job.scheduledAt)}`}
+            title={`${job.ticket?.ticketId || order?.orderId || 'Job'} · ${formatDateTime(job.scheduledAt)}`}
             subtitle={`About ${job.durationHours} hours${order ? ` · ${systemName(order)}` : ''}`}
             actions={<JobStatusBadge status={job.status} />}
           />
@@ -242,8 +258,65 @@ export default function TechnicianJobDetail() {
                 )}
               </section>
 
+              {job.type === 'service' && job.ticket && (
+                <section className="card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold">Complaint {job.ticket.ticketId}</h2>
+                    {job.ticket.safetyRelated && <Badge tone="red">Safety</Badge>}
+                  </div>
+                  <p className="mt-1 text-sm font-medium text-white">{data.categoryLabel}</p>
+                  <p className="mt-2 whitespace-pre-line text-sm text-mist-200">{job.ticket.description}</p>
+                  {job.ticket.safetyRelated && (
+                    <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-500/10 p-3 text-sm text-danger-fg">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /> {job.ticket.safetyReason || 'Safety-related: treat the system as live and unsafe until checked.'}
+                    </p>
+                  )}
+                  {job.ticket.attemptedSteps?.length > 0 && <p className="mt-2 text-xs text-mist-400">Customer already tried: {job.ticket.attemptedSteps.join('; ')}</p>}
+                  {job.ticket.photos?.length > 0 && (
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      {job.ticket.photos.map((url) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-white/10">
+                          <img src={url} alt="Complaint photo" className="aspect-square w-full object-cover" loading="lazy" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {data.warranty && (
+                    <p className={`mt-4 flex items-start gap-2 text-sm ${data.warranty.underWarranty ? 'text-leaf-fg' : 'text-mist-300'}`}>
+                      {data.warranty.underWarranty ? <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" /> : <ShieldX className="mt-0.5 h-4 w-4 shrink-0" />}
+                      {data.warranty.underWarranty ? 'Under warranty. ' : 'Not under warranty. '}
+                      {data.warranty.note}
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {job.type === 'service' && (
+                <section className="card">
+                  <h2 className="text-lg font-semibold">Service history</h2>
+                  {data.serviceHistory.length ? (
+                    <ul className="mt-3 divide-y divide-white/8 text-sm">
+                      {data.serviceHistory.map((h, i) => (
+                        <li key={i} className="py-2.5">
+                          <p className="font-medium text-white">
+                            {h.problem}
+                            {h.ticketId ? ` · ${h.ticketId}` : ''}
+                          </p>
+                          <p className="text-xs text-mist-500">
+                            {formatDate(h.date)} · {h.technician || 'Technician'}
+                          </p>
+                          {h.notes && <p className="mt-1 text-mist-300">{h.notes}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-sm text-mist-400">No earlier visits for this customer.</p>
+                  )}
+                </section>
+              )}
+
               <section className="card">
-                <h2 className="text-lg font-semibold">System and parts</h2>
+                <h2 className="text-lg font-semibold">{job.type === 'service' ? 'System' : 'System and parts'}</h2>
                 {order && (
                   <dl className="mt-3 divide-y divide-white/8">
                     <InfoRow label="System">{systemName(order)}</InfoRow>
@@ -263,8 +336,8 @@ export default function TechnicianJobDetail() {
                     {order.installation?.completedAt && <InfoRow label="Installed on">{formatDate(order.installation.completedAt)}</InfoRow>}
                   </dl>
                 )}
-                <p className="label-caps mt-5 text-[0.65rem]">Parts to take</p>
-                {data.parts.length ? (
+                {job.type === 'installation' && <p className="label-caps mt-5 text-[0.65rem]">Parts to take</p>}
+                {job.type !== 'installation' ? null : data.parts.length ? (
                   <ul className="mt-2 divide-y divide-white/8 text-sm">
                     {data.parts.map((p) => (
                       <li key={p.sku} className="flex justify-between gap-4 py-2">

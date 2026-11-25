@@ -1,9 +1,10 @@
 // Technicians module controller.
-// Technician interface (/api/technician/...): dashboard, today's and upcoming jobs, job detail,
+// Technician interface (/api/technician/...): dashboard, today's and upcoming jobs (installations
+// and service visits), job detail (with the complaint, warranty and service history for visits),
 // status updates (on the way, in progress), notes, photos (Cloudinary), completing an
-// installation (order completed, stock consumed, warranty activated, receipt email) and
-// availability (working days, hours, leave days).
-// Admin interface (/api/admin/technicians): create, list, edit and deactivate technicians.
+// installation (order completed, stock consumed, warranty activated, receipt email) or a service
+// visit (ticket resolved, service record added), and availability (working days, hours, leave).
+// Admin interface (/api/admin/technicians): create, list, edit, deactivate, reset password.
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
@@ -12,16 +13,20 @@ import Order from '../models/Order.js';
 import InventoryItem from '../models/InventoryItem.js';
 import Warranty from '../models/Warranty.js';
 import Setting from '../models/Setting.js';
+import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateString, pkDateFromString, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { notifyInstallationCompleted } from '../services/notify.js';
+import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
+import { resolveTicket } from './tickets.controller.js';
 
 const ACTIVE_JOB_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 const MAX_PHOTOS_PER_JOB = 20;
 // Which status a job may move to from its current status (completing has its own endpoint).
 const NEXT_STATUSES = { scheduled: ['en_route', 'in_progress'], en_route: ['in_progress'] };
 const ORDER_FIELDS = 'orderId status system package address customerNotes totalAmount installation.reservedItems installation.photos';
+const TICKET_FIELDS = 'ticketId category description aiSummary safetyRelated safetyReason priority status warranty photos attemptedSteps';
 
 // Counts a technician's future jobs that are still open.
 function countUpcomingJobs(userId) {
@@ -56,6 +61,7 @@ function pkDayRange(ymd) {
 function jobsQuery(filter) {
   return Appointment.find(filter)
     .populate({ path: 'order', select: ORDER_FIELDS, populate: { path: 'package', select: 'name capacityKw' } })
+    .populate('ticket', TICKET_FIELDS)
     .populate('customer', 'name phone')
     .lean();
 }
@@ -116,6 +122,7 @@ export async function getMyJob(req, res) {
     { path: 'order', select: `${ORDER_FIELDS} warranty installation.completedAt installation.receiptNo`, populate: { path: 'package', select: 'name capacityKw panels inverter battery components' } },
     { path: 'customer', select: 'name phone email' },
     { path: 'workNotes.by', select: 'name' },
+    { path: 'ticket', select: TICKET_FIELDS },
   ]);
   // Parts list: what was reserved when scheduling, otherwise the order's parts list.
   let parts = job.order?.installation?.reservedItems?.map((r) => ({ sku: r.sku, name: r.name, quantity: r.quantity })) || [];
@@ -124,7 +131,37 @@ export async function getMyJob(req, res) {
     const stock = await InventoryItem.checkStock(components);
     parts = stock.lines.map((l) => ({ sku: l.sku, name: l.name, quantity: l.needed }));
   }
-  res.json({ success: true, job, parts, nextStatuses: NEXT_STATUSES[job.status] || [], canComplete: job.status === 'in_progress' });
+  // Service visits: current warranty for the complaint and the customer's earlier visits.
+  let warranty = null;
+  let serviceHistory = [];
+  if (job.type === 'service' && job.order) {
+    warranty = job.ticket ? await warrantyCheck(job.order, job.ticket.category) : null;
+    serviceHistory = await Appointment.find({ customer: job.customer._id, status: 'completed', _id: { $ne: job._id } })
+      .sort({ completedAt: -1 })
+      .limit(10)
+      .populate('ticket', 'ticketId category')
+      .populate('technician', 'name')
+      .select('type completedAt workNotes ticket technician')
+      .lean();
+    serviceHistory = serviceHistory.map((a) => ({
+      type: a.type,
+      date: a.completedAt,
+      technician: a.technician?.name,
+      ticketId: a.ticket?.ticketId,
+      problem: a.ticket ? CATEGORY_LABELS[a.ticket.category] : 'Installation',
+      notes: (a.workNotes || []).map((n) => n.text).join(' · '),
+    }));
+  }
+  res.json({
+    success: true,
+    job,
+    parts: job.type === 'installation' ? parts : [],
+    warranty,
+    serviceHistory,
+    categoryLabel: job.ticket ? CATEGORY_LABELS[job.ticket.category] : undefined,
+    nextStatuses: NEXT_STATUSES[job.status] || [],
+    canComplete: job.status === 'in_progress',
+  });
 }
 
 // PATCH /api/technician/jobs/:id/status — "On the way" (en_route) or "In progress".
@@ -138,6 +175,12 @@ export async function updateJobStatus(req, res) {
   job.statusHistory.push({ status, by: req.user._id });
   if (status === 'in_progress') job.startedAt = new Date();
   await job.save();
+
+  // A service visit's ticket shows the technician's progress in its history.
+  if (job.type === 'service' && job.ticket) {
+    const note = status === 'en_route' ? `${req.user.name} is on the way` : `${req.user.name} started the visit`;
+    await Ticket.updateOne({ _id: job.ticket }, { $push: { history: { status: 'visit_scheduled', note, by: req.user._id, at: new Date() } } });
+  }
 
   // The order timeline shows "In Progress" once work starts on an installation.
   if (status === 'in_progress' && job.type === 'installation' && job.order) {
@@ -188,12 +231,60 @@ export async function uploadJobPhotos(req, res) {
   res.status(201).json({ success: true, photos: job.photos });
 }
 
-// POST /api/technician/jobs/:id/complete — finishes an installation: order Completed, reserved
-// stock consumed, warranty activated, receipt + rating request emailed to the customer.
+// POST /api/technician/jobs/:id/complete — finishes an installation or a service visit.
 export async function completeJob(req, res) {
   const job = await findMyJob(req);
-  if (job.type !== 'installation') throw ApiError.badRequest('Only installation jobs can be completed here for now');
   if (job.status !== 'in_progress') throw ApiError.conflict('Start the job ("In progress") before marking it complete');
+  if (job.type === 'service') return completeServiceVisit(job, req, res);
+  return completeInstallation(job, req, res);
+}
+
+// Service visit done: the ticket is resolved (customer emailed) and a service record is added
+// to the order. The technician must describe the work done.
+async function completeServiceVisit(job, req, res) {
+  const workDone = (req.body.note || '').trim();
+  if (workDone.length < 5) {
+    throw ApiError.badRequest('Describe what you found and did (at least 5 characters)', [{ field: 'note', message: 'Describe the work done' }]);
+  }
+  const ticket = job.ticket ? await Ticket.findById(job.ticket) : null;
+  const now = new Date();
+
+  job.workNotes.push({ text: workDone, by: req.user._id, at: now });
+  job.status = 'completed';
+  job.completedAt = now;
+  job.statusHistory.push({ status: 'completed', by: req.user._id, at: now });
+  await job.save();
+  await TechnicianProfile.updateOne({ user: req.user._id, activeJobs: { $gt: 0 } }, { $inc: { activeJobs: -1 } });
+
+  if (job.order) {
+    await Order.updateOne(
+      { _id: job.order },
+      {
+        $push: {
+          serviceHistory: {
+            date: now,
+            ticket: ticket?._id,
+            ticketId: ticket?.ticketId,
+            appointment: job._id,
+            technician: req.user._id,
+            technicianName: req.user.name,
+            problem: ticket ? CATEGORY_LABELS[ticket.category] : 'Service visit',
+            workDone,
+            photos: job.photos,
+          },
+        },
+      },
+    );
+  }
+  if (ticket && !['resolved', 'closed'].includes(ticket.status)) {
+    await resolveTicket(ticket, { note: workDone, by: req.user._id, from: 'technician' });
+  }
+  res.json({ success: true, job, ticket: ticket && { ticketId: ticket.ticketId, status: ticket.status } });
+}
+
+// Installation done: order Completed, reserved stock consumed, warranty activated, installation
+// receipt emailed. Needs at least one installation photo.
+async function completeInstallation(job, req, res) {
   if (!job.photos.length) {
     throw ApiError.badRequest('Upload at least one installation photo before completing the job', [{ field: 'photos', message: 'Upload at least one photo' }]);
   }
@@ -321,4 +412,12 @@ export async function updateTechnician(req, res) {
     await TechnicianProfile.updateOne({ user: user._id }, { $set: profileChanges, $setOnInsert: { user: user._id } }, { upsert: true });
   }
   res.json({ success: true, technician: await technicianView(user) });
+}
+
+// PATCH /api/admin/technicians/:id/password — sets a new password for a technician.
+export async function resetTechnicianPassword(req, res) {
+  const user = await findTechnician(req.params.id);
+  await user.setPassword(req.body.password);
+  await user.save();
+  res.json({ success: true, message: `New password set for ${user.name}.` });
 }

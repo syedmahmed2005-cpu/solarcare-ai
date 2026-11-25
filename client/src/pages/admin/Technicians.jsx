@@ -1,7 +1,7 @@
 // Admin interface technicians (/admin/technicians): create technician accounts with skills,
-// service areas and working hours, edit them, and deactivate/activate.
+// service areas and working hours, edit them, reset their password, and deactivate/activate.
 import { useState } from 'react';
-import { Plus, Pencil, Power, UserCog, Mail, Phone, MapPin, Clock } from 'lucide-react';
+import { Plus, Pencil, Power, UserCog, Mail, Phone, MapPin, Clock, KeyRound } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatPhone, WEEKDAYS } from '../../lib/format.js';
 import Modal from '../../components/Modal.jsx';
@@ -120,7 +120,37 @@ function TechnicianForm({ tech, onSaved, onClose }) {
   );
 }
 
-// Technician cards with edit and activate / deactivate buttons.
+// Dialog to set a new password for a technician.
+function PasswordDialog({ tech, onSaved, onClose }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Saves the new password.
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api(`/admin/technicians/${tech._id}/password`, { method: 'PATCH', body: { password } });
+      onSaved(`${data.message} Share it with them privately.`);
+    } catch (err) {
+      setError(err.fieldErrors?.password || err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Reset password for ${tech.name}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <FormField label="New password" name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={error} hint="At least 8 characters with letters and numbers." />
+        <button className="btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
+      </form>
+    </Modal>
+  );
+}
+
+// Technician cards with edit, reset password and activate / deactivate buttons.
 export default function AdminTechnicians() {
   const { data, error, loading, reload } = useApiData('/admin/technicians');
   const [dialog, setDialog] = useState(null);
@@ -172,6 +202,7 @@ export default function AdminTechnicians() {
                 </div>
                 <div className="flex gap-1">
                   <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ tech: t })} aria-label={`Edit ${t.name}`} title="Edit"><Pencil className="h-4 w-4" /></button>
+                  <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ tech: t, password: true })} aria-label={`Reset password for ${t.name}`} title="Reset password"><KeyRound className="h-4 w-4" /></button>
                   <button className="btn-ghost px-2.5 py-1.5" onClick={() => toggleActive(t)} aria-label={t.isActive ? `Deactivate ${t.name}` : `Activate ${t.name}`} title={t.isActive ? 'Deactivate' : 'Activate'}><Power className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -192,7 +223,8 @@ export default function AdminTechnicians() {
         })}
       </div>
 
-      {dialog && <TechnicianForm tech={dialog.tech} onSaved={saved} onClose={() => setDialog(null)} />}
+      {dialog && !dialog.password && <TechnicianForm tech={dialog.tech} onSaved={saved} onClose={() => setDialog(null)} />}
+      {dialog?.password && <PasswordDialog tech={dialog.tech} onSaved={saved} onClose={() => setDialog(null)} />}
     </div>
   );
 }

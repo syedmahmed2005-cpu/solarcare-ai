@@ -17,6 +17,9 @@ import Orders from './pages/customer/Orders.jsx';
 import OrderDetail from './pages/customer/OrderDetail.jsx';
 import Payment from './pages/customer/Payment.jsx';
 import Payments from './pages/customer/Payments.jsx';
+import CustomerTickets from './pages/customer/Tickets.jsx';
+import NewTicket from './pages/customer/NewTicket.jsx';
+import CustomerTicketDetail from './pages/customer/TicketDetail.jsx';
 import AdminDashboard from './pages/admin/Dashboard.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
 import AdminOrderDetail from './pages/admin/OrderDetail.jsx';
@@ -27,6 +30,8 @@ import AdminTechnicians from './pages/admin/Technicians.jsx';
 import AdminCustomers from './pages/admin/Customers.jsx';
 import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
+import AdminTickets from './pages/admin/Tickets.jsx';
+import AdminTicketDetail from './pages/admin/TicketDetail.jsx';
 import TechnicianDashboard from './pages/technician/Dashboard.jsx';
 import TechnicianSchedule from './pages/technician/Schedule.jsx';
 import TechnicianJobs from './pages/technician/Jobs.jsx';
@@ -42,6 +47,7 @@ const BUILT_PAGES = {
     quote: QuotePage,
     orders: Orders,
     payments: Payments,
+    tickets: CustomerTickets,
   },
   technician: {
     '': TechnicianDashboard,
@@ -58,6 +64,7 @@ const BUILT_PAGES = {
     technicians: AdminTechnicians,
     customers: AdminCustomers,
     settings: AdminSettings,
+    tickets: AdminTickets,
   },
 };
 
@@ -67,10 +74,13 @@ const EXTRA_ROUTES = {
     { path: 'orders/new', Component: NewOrder },
     { path: 'orders/:orderId', Component: OrderDetail },
     { path: 'orders/:orderId/payment', Component: Payment },
+    { path: 'tickets/new', Component: NewTicket },
+    { path: 'tickets/:ticketId', Component: CustomerTicketDetail },
   ],
   admin: [
     { path: 'orders/:orderId', Component: AdminOrderDetail },
     { path: 'customers/:id', Component: AdminCustomerDetail },
+    { path: 'tickets/:ticketId', Component: AdminTicketDetail },
   ],
   technician: [{ path: 'jobs/:jobId', Component: TechnicianJobDetail }],
 };

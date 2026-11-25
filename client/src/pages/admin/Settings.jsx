@@ -32,6 +32,7 @@ function GeneralSettings({ settings, onSaved }) {
     installationFee: settings.installationFee,
     inverterPrices: { ...settings.inverterPrices },
     warrantyYears: { ...settings.warrantyYears },
+    ticketOverdueHours: settings.ticketOverdueHours,
     supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
     adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
     adminNotificationEmail: settings.adminNotificationEmail,
@@ -81,6 +82,7 @@ function GeneralSettings({ settings, onSaved }) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Advance payment (%)" name="advancePaymentPercent" type="number" min="5" max="100" value={form.advancePaymentPercent} onChange={(e) => set('advancePaymentPercent', e.target.value)} error={errors.advancePaymentPercent} hint="Applies to orders placed after saving." />
+        <FormField label="Ticket overdue after (hours)" name="ticketOverdueHours" type="number" min="1" max="720" value={form.ticketOverdueHours} onChange={(e) => set('ticketOverdueHours', e.target.value)} error={errors.ticketOverdueHours} hint="Open or in-review tickets older than this are flagged; n8n sends the alerts." />
         <FormField label="Admin notification email" name="adminNotificationEmail" type="email" value={form.adminNotificationEmail} onChange={(e) => set('adminNotificationEmail', e.target.value)} error={errors.adminNotificationEmail} hint="Receives alerts such as new payment proofs." />
         <FormField label="Support WhatsApp" name="supportWhatsapp" type="tel" placeholder="0300 1234567" value={form.supportWhatsapp} onChange={(e) => set('supportWhatsapp', e.target.value)} error={errors.supportWhatsapp} hint="Shown on the website; receives escalations." />
         <FormField label="Admin WhatsApp" name="adminWhatsapp" type="tel" placeholder="0300 1234567" value={form.adminWhatsapp} onChange={(e) => set('adminWhatsapp', e.target.value)} error={errors.adminWhatsapp} hint="Receives daily summaries." />

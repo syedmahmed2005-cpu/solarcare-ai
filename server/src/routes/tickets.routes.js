@@ -1,0 +1,70 @@
+// Tickets module routes. Customer: /api/customer/tickets (create with photos, list, view, reply).
+// Admin: /api/admin/tickets (list with filters, view, reply, change status, schedule a service
+// visit). n8n: /api/internal/tickets/overdue (X-Internal-Key).
+import { Router } from 'express';
+import { z } from 'zod';
+import mongoose from 'mongoose';
+import {
+  createMyTicket, listMyTickets, getMyTicket, replyToMyTicket,
+  listTickets, getTicket, replyToTicket, updateTicketStatus, getVisitSuggestions, scheduleVisit,
+  listOverdueTickets,
+} from '../controllers/tickets.controller.js';
+import { allow, internalOnly } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { uploadPhotos, MAX_PHOTOS_PER_UPLOAD } from '../middleware/upload.js';
+import { TICKET_CATEGORIES } from '../models/Ticket.js';
+
+// Zod field for a MongoDB id sent in the body.
+const objectIdField = (label) => z.string({ error: `Choose ${label}` }).refine((v) => mongoose.isValidObjectId(v), { error: `Choose ${label}` });
+
+// Customer: new complaint (multipart form; photos come as files).
+const createTicketSchema = z.object({
+  orderId: objectIdField('the order this is about'),
+  category: z.enum(TICKET_CATEGORIES, { error: 'Choose what the problem is about' }),
+  description: z
+    .string({ error: 'Describe the problem' })
+    .trim()
+    .min(10, { error: 'Describe the problem in a few words (at least 10 characters)' })
+    .max(2000, { error: 'Keep the description under 2000 characters' }),
+});
+
+// Customer or admin: a reply in the ticket conversation.
+const replySchema = z.object({
+  text: z.string({ error: 'Write a reply' }).trim().min(2, { error: 'Write a reply' }).max(2000, { error: 'Keep the reply under 2000 characters' }),
+});
+
+// Admin: move the ticket to another status (resolving needs a note for the customer).
+const statusSchema = z
+  .object({
+    status: z.enum(['in_review', 'resolved', 'closed'], { error: 'Choose a status' }),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .refine((b) => b.status !== 'resolved' || (b.note && b.note.length >= 5), { error: 'Explain what was done (at least 5 characters)', path: ['note'] });
+
+// Admin: book a service visit.
+const visitSchema = z.object({
+  technicianId: objectIdField('a technician'),
+  scheduledAt: z.iso.datetime({ offset: true, error: 'Choose a valid date and time' }),
+  notes: z.string().trim().max(500).optional(),
+});
+
+const router = Router();
+
+// Customer interface
+router.get('/customer/tickets', allow('customer'), listMyTickets);
+router.post('/customer/tickets', allow('customer'), uploadPhotos.array('photos', MAX_PHOTOS_PER_UPLOAD), validate(createTicketSchema), createMyTicket);
+router.get('/customer/tickets/:ticketId', allow('customer'), getMyTicket);
+router.post('/customer/tickets/:ticketId/replies', allow('customer'), validate(replySchema), replyToMyTicket);
+
+// Admin interface
+router.get('/admin/tickets', allow('admin'), listTickets);
+router.get('/admin/tickets/:ticketId', allow('admin'), getTicket);
+router.post('/admin/tickets/:ticketId/replies', allow('admin'), validate(replySchema), replyToTicket);
+router.patch('/admin/tickets/:ticketId/status', allow('admin'), validate(statusSchema), updateTicketStatus);
+router.get('/admin/tickets/:ticketId/visit-suggestions', allow('admin'), getVisitSuggestions);
+router.post('/admin/tickets/:ticketId/visit', allow('admin'), validate(visitSchema), scheduleVisit);
+
+// n8n (internal): tickets waiting longer than the ticketOverdueHours setting
+router.get('/internal/tickets/overdue', internalOnly, listOverdueTickets);
+
+export default router;

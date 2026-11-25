@@ -72,6 +72,27 @@ export const PAYMENT_STATUS_LABELS = {
   rejected: 'Rejected',
 };
 
+// Ticket steps for the timeline (Open -> In review -> Visit scheduled -> Resolved -> Closed).
+export const TICKET_STEPS = [
+  { key: 'open', label: 'Open' },
+  { key: 'in_review', label: 'In review' },
+  { key: 'visit_scheduled', label: 'Visit scheduled' },
+  { key: 'resolved', label: 'Resolved' },
+  { key: 'closed', label: 'Closed' },
+];
+export const TICKET_STATUS_LABELS = Object.fromEntries(TICKET_STEPS.map((s) => [s.key, s.label]));
+
+// Complaint categories (same keys as the server Ticket model).
+export const TICKET_CATEGORY_LABELS = {
+  no_power: 'No power',
+  low_output: 'Low output',
+  inverter_error: 'Inverter error',
+  panel_damage: 'Panel damage',
+  wiring: 'Wiring / electrical',
+  billing: 'Billing',
+  other: 'Other',
+};
+
 // Technician job (appointment) statuses.
 export const JOB_STATUS_LABELS = {
   scheduled: 'Scheduled',

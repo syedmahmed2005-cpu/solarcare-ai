@@ -2,7 +2,7 @@
 // customer overview page. (Charts are added on Day 3.)
 import Order from '../models/Order.js';
 import Quote from '../models/Quote.js';
-import Ticket from '../models/Ticket.js';
+import Ticket, { OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import InventoryItem from '../models/InventoryItem.js';
 import Appointment from '../models/Appointment.js';
 import { pkDateString } from '../utils/helpers.js';
@@ -17,7 +17,7 @@ export async function adminDashboard(req, res) {
       Order.countDocuments({ 'payment.status': 'submitted' }),
       Order.countDocuments({ status: 'payment_verified' }),
       Order.countDocuments({ status: 'scheduled' }),
-      Ticket.countDocuments({ status: { $in: ['open', 'in_progress', 'escalated', 'scheduled'] } }),
+      Ticket.countDocuments({ status: { $in: OPEN_TICKET_STATUSES } }),
       InventoryItem.find().lean(),
       Order.find({ 'payment.status': 'submitted' }).sort({ 'payment.submittedAt': 1 }).limit(5).populate('customer', 'name').populate('package', 'name').lean(),
       Appointment.find({ status: { $in: ['scheduled', 'en_route'] }, scheduledAt: { $gte: new Date() } })

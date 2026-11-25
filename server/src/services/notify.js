@@ -353,3 +353,151 @@ export async function notifyInstallationCompleted({ order, customer, technician,
     },
   });
 }
+
+// ---------- Tickets ----------
+
+// Ticket created -> customer (confirmation, safety advice if needed) + admin (alert)
+export async function notifyTicketCreated({ ticket, customer, order, categoryLabel }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  const ticketUrl = `${clientUrl()}/customer/tickets/${ticket.ticketId}`;
+  const safety = ticket.safetyRelated
+    ? 'SAFETY: switch off the solar isolator and the solar breaker if you can reach them safely, do not touch the system, and keep people away. If there is smoke or fire, leave the area and call Rescue 1122.'
+    : undefined;
+  const rows = [
+    ['Ticket', ticket.ticketId],
+    ['Order', order.orderId],
+    ['Category', categoryLabel],
+    ['Priority', ticket.priority === 'high' ? 'High' : 'Normal'],
+    ['Warranty', ticket.warranty?.note || '—'],
+  ];
+
+  const toCustomer = sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'ticket_created',
+    subject: `${ticket.safetyRelated ? 'Safety: ' : ''}We received your complaint ${ticket.ticketId}`,
+    payload: { ticketId: ticket.ticketId },
+    content: {
+      preheader: `Your complaint ${ticket.ticketId} is with our support team.`,
+      label: 'Support ticket',
+      title: ticket.safetyRelated ? 'Please keep safe — a technician will visit' : 'We received your complaint',
+      paragraphs: [
+        `Thank you, ${customer.name.split(' ')[0]}. Your complaint is with our support team and you can follow it in your account.`,
+        ticket.safetyRelated ? 'Because this may be a safety risk, we will arrange a technician visit as a priority.' : 'We will review it and reply soon.',
+      ],
+      rows,
+      highlight: safety,
+      cta: { text: 'View your ticket', url: ticketUrl },
+    },
+  });
+
+  const toAdmin = sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'ticket_created_admin',
+    subject: `${ticket.safetyRelated ? '[SAFETY] ' : ''}New ticket ${ticket.ticketId}: ${categoryLabel} — ${customer.name}`,
+    payload: { ticketId: ticket.ticketId },
+    content: {
+      preheader: ticket.aiSummary || ticket.description.slice(0, 120),
+      label: ticket.safetyRelated ? 'Safety ticket' : 'New ticket',
+      title: `${ticket.ticketId} from ${customer.name}`,
+      paragraphs: [ticket.description],
+      rows: [
+        ...rows,
+        ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
+        ['AI summary', ticket.aiSummary || '—'],
+        ['Classified by', ticket.classifiedBy === 'gemini' ? 'Gemini' : 'Keyword rule (Gemini unavailable)'],
+        ...(ticket.safetyReason ? [['Safety reason', ticket.safetyReason]] : []),
+        ...(ticket.escalationReason ? [['AI escalation reason', ticket.escalationReason]] : []),
+        ...(ticket.attemptedSteps?.length ? [['Steps already tried', ticket.attemptedSteps.join('; ')]] : []),
+      ],
+      highlight: ticket.safetyRelated ? 'Safety-related: schedule a technician visit as soon as possible.' : undefined,
+      cta: { text: 'Open the ticket', url: `${clientUrl()}/admin/tickets/${ticket.ticketId}` },
+    },
+  });
+
+  return Promise.all([toCustomer, toAdmin]);
+}
+
+// Service visit scheduled -> customer + technician
+export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel }) {
+  const when = formatDateTime(appointment.scheduledAt);
+  const toCustomer = sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'visit_scheduled',
+    subject: `Technician visit on ${when} — ${ticket.ticketId}`,
+    payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+    content: {
+      preheader: `${technician.name} will visit for ${ticket.ticketId}.`,
+      label: 'Service visit',
+      title: 'Your technician visit is scheduled',
+      paragraphs: [`${technician.name} will visit to look at your complaint. The technician will contact you before arriving.`],
+      rows: [
+        ['Ticket', ticket.ticketId],
+        ['Problem', categoryLabel],
+        ['Date & time', when],
+        ['Technician', `${technician.name}${technician.phone ? ` · +${technician.phone}` : ''}`],
+        ['Address', fullAddress(order.address)],
+        ['Warranty', ticket.warranty?.note || '—'],
+      ],
+      highlight: ticket.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : undefined,
+      cta: { text: 'View your ticket', url: `${clientUrl()}/customer/tickets/${ticket.ticketId}` },
+    },
+  });
+
+  const toTechnician = sendTemplated({
+    to: technician.email,
+    toName: technician.name,
+    userId: technician._id,
+    type: 'visit_assigned',
+    subject: `${ticket.safetyRelated ? '[SAFETY] ' : ''}Service visit ${ticket.ticketId} on ${when}`,
+    payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+    content: {
+      preheader: `${categoryLabel} at ${fullAddress(order.address)}.`,
+      label: 'New service visit',
+      title: `Service visit for ${customer.name}`,
+      paragraphs: [ticket.aiSummary || ticket.description],
+      rows: [
+        ['Ticket', ticket.ticketId],
+        ['Order', order.orderId],
+        ['Problem', categoryLabel],
+        ['Date & time', when],
+        ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
+        ['Address', fullAddress(order.address)],
+        ['Warranty', ticket.warranty?.note || '—'],
+      ],
+      highlight: ticket.safetyRelated ? `Safety-related: ${ticket.safetyReason || 'treat the system as live and unsafe.'}` : undefined,
+      cta: appointment.location?.mapUrl ? { text: 'Open location in Maps', url: appointment.location.mapUrl } : undefined,
+    },
+  });
+
+  return Promise.all([toCustomer, toTechnician]);
+}
+
+// Ticket resolved -> customer (the rating request is sent later by n8n, see CLAUDE.md 8a)
+export async function notifyTicketResolved({ ticket, customer, resolution, categoryLabel }) {
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'ticket_resolved',
+    subject: `Resolved: your complaint ${ticket.ticketId}`,
+    payload: { ticketId: ticket.ticketId },
+    content: {
+      preheader: `Your complaint ${ticket.ticketId} has been resolved.`,
+      label: 'Ticket resolved',
+      title: 'Your complaint is resolved',
+      paragraphs: [`Good news, ${customer.name.split(' ')[0]}! We have resolved your complaint. If the problem comes back, reply in your account and we will reopen it.`],
+      rows: [
+        ['Ticket', ticket.ticketId],
+        ['Problem', categoryLabel],
+        ['Resolved on', formatDate(ticket.resolvedAt)],
+        ['What we did', resolution || '—'],
+      ],
+      cta: { text: 'View your ticket', url: `${clientUrl()}/customer/tickets/${ticket.ticketId}` },
+    },
+  });
+}

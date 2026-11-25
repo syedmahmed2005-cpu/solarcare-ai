@@ -7,6 +7,7 @@ import Appointment from '../models/Appointment.js';
 import { pkDateString } from '../utils/helpers.js';
 
 export const INSTALLATION_HOURS = 6;
+export const SERVICE_VISIT_HOURS = 3;
 const SEARCH_DAYS = 30;
 const ACTIVE_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 
@@ -77,12 +78,14 @@ function isOnLeave(profile, ymd) {
  * Suggests technicians for an order.
  * @returns {Promise<Array>} ranked suggestions (eligible first)
  */
-export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOURS } = {}) {
+export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOURS, skills, preferredYmd } = {}) {
   const tomorrow = pkDateString(1);
-  const preferred = order.preferredDate ? toPkYmd(new Date(order.preferredDate)) : tomorrow;
+  // Service visits pass their own preferred day; installations use the order's preferred date.
+  const preferred = preferredYmd || (order.preferredDate ? toPkYmd(new Date(order.preferredDate)) : tomorrow);
   const fromYmd = preferred > tomorrow ? preferred : tomorrow;
   const toYmd = addDays(fromYmd, SEARCH_DAYS);
-  const { required, preferred: preferredSkills } = requiredSkills(pkg);
+  // Installations use the package's skills; service visits pass the complaint's skills.
+  const { required, preferred: preferredSkills } = skills || requiredSkills(pkg);
 
   const techs = await User.find({ role: 'technician', isActive: true }).lean();
   const profiles = await TechnicianProfile.find({ user: { $in: techs.map((t) => t._id) } }).lean();

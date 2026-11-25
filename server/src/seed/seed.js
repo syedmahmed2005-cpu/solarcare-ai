@@ -166,6 +166,7 @@ const SETTINGS = [
   { key: 'peakSunHours', value: 5, description: 'Average peak sun hours per day used by the estimator (Pakistan)' },
   { key: 'systemEfficiency', value: 0.8, description: 'Overall system efficiency used by the estimator' },
   { key: 'electricityRatePerUnit', value: 60, description: 'Electricity rate (PKR per unit) used for savings and payback in the estimator' },
+  { key: 'ticketOverdueHours', value: 48, description: 'A ticket still open or in review after this many hours is overdue' },
   { key: 'warrantyYears', value: { panels: 10, inverter: 5, battery: 5, installation: 1 }, description: 'Warranty years per part, activated when an installation is completed' },
   { key: 'panelWattage', value: 585, description: 'Estimator: watts per panel (inventory item PNL-585-NB)' },
   { key: 'maxDcAcRatio', value: 1.1, description: 'Estimator: panel kW may exceed the inverter rating by up to this ratio (1.10 = 10%)' },
