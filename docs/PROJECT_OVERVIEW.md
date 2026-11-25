@@ -81,8 +81,8 @@ solarcare-ai/
 | `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
 | `src/context/AuthContext.jsx` | Current user, login / register / logout |
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
-| `src/config/navigation.js` | Navbar links and the sidebar items of each interface |
-| `src/layouts/PublicLayout.jsx` | Public navbar, footer and chat button |
+| `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
+| `src/layouts/PublicLayout.jsx` | Public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
 | `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for the customer, technician and admin interfaces |
 | `src/components/ui.jsx` | Small shared pieces: Spinner, Alert, ThemeToggle, PageHeader, badges, stat tiles, … |
 | `src/components/FormField.jsx` | Input, select and textarea with label and error message |
@@ -93,7 +93,7 @@ solarcare-ai/
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
 | `src/components/ChatWidget.jsx` | Floating chat button (AI assistant connected on Day 3) |
-| `src/pages/public/` | `Home`, `Packages`, `Estimate` (Smart Requirement Form), `InfoPages` (About, FAQ, Contact), `NotFound` |
+| `src/pages/public/` | `Home` (hero + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments` |
 | `src/pages/admin/` | `Dashboard`, `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians`, `Customers`, `CustomerDetail`, `Settings` |

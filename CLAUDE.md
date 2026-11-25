@@ -30,7 +30,7 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 | Automations | n8n (self-hosted in Docker on the user's laptop) |
 | AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
 | RAG | Gemini embeddings `gemini-embedding-001` (3072 dimensions) + MongoDB Atlas Vector Search (fallback: cosine similarity in Node if the index cannot be created) |
-| Testing | Playwright (E2E) + basic API tests |
+| Testing | Manual testing by the user + quick checks in the Claude browser pane (no automated test suite) |
 | Hosting | Backend on Render, frontend on Vercel, WAHA + n8n local via tunnel |
 | Version control | Git + GitHub (repo: syedmahmed2005-cpu/solarcare-ai) |
 
@@ -62,14 +62,13 @@ solarcare-ai/
   automation/
     docker-compose.yml   WAHA + n8n
     n8n-workflows/       exported workflow JSON files
-  tests/         Playwright tests
   docs/PROJECT_OVERVIEW.md   architecture, folder map, walkthrough, modules, viva Q&A
   CLAUDE.md
 ```
 
 ## 5. Four interfaces (instructor requires at least public, user, admin; technician added)
 **Public (no login)**
-- Home, packages, about, FAQ, contact
+- Home page with sections (#about, #how-it-works, #faq, #contact; navbar scrolls to them with scroll-spy), plus separate Packages and Get Estimate pages. Old /about, /faq, /contact URLs redirect to the sections
 - Smart Requirement Form → recommended system capacity, package specs and approximate price, clearly labelled "Preliminary — subject to site inspection"
 - Chat widget (Gemini RAG bot) available on every page
 - Login / Register
@@ -186,10 +185,10 @@ client/.env: `VITE_API_URL`
 ## 11. Build order (about 3 days)
 - **Day 1:** project scaffolding, env loading + connection checks for every service (MongoDB, Cloudinary, Brevo test email, Gemini test call), models, auth + roles, public site + estimator, packages, order + payment upload, customer dashboard, email notifications.
 - **Day 2:** admin panel (orders, payment verification, inventory, technicians, settings), technician interface, scheduling engine, warranty + receipts, tickets, Docker setup for WAHA + n8n, WhatsApp notifications, n8n workflows + internal endpoints.
-- **Day 3:** knowledge base upload + RAG, web chat widget, WhatsApp bot, escalation flows, review sentiment, analytics charts, seed realistic demo data, Playwright tests, deploy (Render + Vercel + tunnel for WAHA/n8n), README with setup and demo accounts.
+- **Day 3:** knowledge base upload + RAG, web chat widget, WhatsApp bot, escalation flows, review sentiment, analytics charts, seed realistic demo data, manual end-to-end testing, deploy (Render + Vercel + tunnel for WAHA/n8n), README with setup and demo accounts.
 
 ## 12. Definition of done for each module
-Works end to end in the browser, errors handled with clear messages, protected by the right role, tested (at least one happy-path test), committed to git, `.env.example` updated, and `docs/PROJECT_OVERVIEW.md` updated.
+Works end to end in the browser, errors handled with clear messages, protected by the right role, tested manually in the browser (happy path at least), committed to git, `.env.example` updated, and `docs/PROJECT_OVERVIEW.md` updated.
 
 ## 13. Code clarity
 - Keep the folder structure simple and predictable: one route, one controller and one model file per module, named after the module (`orders.routes.js`, `orders.controller.js`, `Order.js`). No extra layers, wrappers or abstractions unless clearly needed.

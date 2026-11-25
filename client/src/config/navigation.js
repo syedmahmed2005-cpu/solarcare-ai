@@ -6,14 +6,23 @@ import {
   FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
 } from 'lucide-react';
 
+// Public navbar links. `to` = a separate page (active by route);
+// `section` = a section of the home page (active by scroll-spy, URL /#<section>).
 export const PUBLIC_LINKS = [
   { to: '/', label: 'Home' },
+  { section: 'about', label: 'About' },
+  { section: 'how-it-works', label: 'How it works' },
   { to: '/packages', label: 'Packages' },
   { to: '/estimate', label: 'Get Estimate' },
-  { to: '/about', label: 'About' },
-  { to: '/faq', label: 'FAQ' },
-  { to: '/contact', label: 'Contact' },
+  { section: 'faq', label: 'FAQ' },
+  { section: 'contact', label: 'Contact' },
 ];
+
+// Smoothly scrolls to a home page section. The offset for the sticky navbar comes from
+// the section's `scroll-mt-20` class (CSS scroll-margin-top).
+export function scrollToSection(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 export const AREAS = {
   customer: {

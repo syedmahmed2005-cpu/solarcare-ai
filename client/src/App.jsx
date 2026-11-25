@@ -1,13 +1,12 @@
 // All page routes of the React app: public pages, and the customer, technician and admin
 // interfaces (each protected by role). Sidebar pages without a built page show a placeholder.
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import PublicLayout from './layouts/PublicLayout.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import ProtectedRoute, { GuestOnly } from './components/ProtectedRoute.jsx';
 import Home from './pages/public/Home.jsx';
 import Packages from './pages/public/Packages.jsx';
 import Estimate from './pages/public/Estimate.jsx';
-import { About, Faq, Contact } from './pages/public/InfoPages.jsx';
 import NotFound from './pages/public/NotFound.jsx';
 import { Login, Register } from './pages/auth/AuthPages.jsx';
 import Placeholder from './pages/Placeholder.jsx';
@@ -109,9 +108,10 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="packages" element={<Packages />} />
         <Route path="estimate" element={<Estimate />} />
-        <Route path="about" element={<About />} />
-        <Route path="faq" element={<Faq />} />
-        <Route path="contact" element={<Contact />} />
+        {/* About, FAQ and Contact are home page sections now; old URLs jump to them */}
+        <Route path="about" element={<Navigate to="/#about" replace />} />
+        <Route path="faq" element={<Navigate to="/#faq" replace />} />
+        <Route path="contact" element={<Navigate to="/#contact" replace />} />
         <Route path="login" element={<GuestOnly><Login /></GuestOnly>} />
         <Route path="register" element={<GuestOnly><Register /></GuestOnly>} />
         <Route path="*" element={<NotFound />} />
