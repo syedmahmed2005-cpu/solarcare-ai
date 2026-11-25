@@ -2,7 +2,7 @@
 // with a "Pay now" or "View order" button.
 import { Link } from 'react-router';
 import { CreditCard } from 'lucide-react';
-import { formatDate, formatPKR } from '../../lib/format.js';
+import { formatDate, formatPKR, systemName } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -26,7 +26,7 @@ export default function Payments() {
           return (
             <div key={o._id} className="card flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="font-display font-semibold text-white">{o.orderId} · {o.package?.name}</p>
+                <p className="font-display font-semibold text-white">{o.orderId} · {systemName(o)}</p>
                 <p className="text-sm text-mist-400">
                   Advance {formatPKR(o.advanceAmount)} ({o.advancePercent}%)
                   {o.payment?.submittedAt ? ` · submitted ${formatDate(o.payment.submittedAt)}` : ''}

@@ -25,13 +25,18 @@ const estimateSchema = z.object({
   budget: optionalNumber(z.coerce.number().min(10000, { error: 'Budget must be at least Rs 10,000' }).max(100000000)),
 });
 
+// Saving a quote: the same inputs plus which option card the customer chose.
+const saveQuoteSchema = estimateSchema.extend({
+  option: z.enum(['recommended', 'budget'], { error: 'Choose the recommended or the budget option' }).default('recommended'),
+});
+
 const router = Router();
 
 router.get('/estimator/config', estimatorConfig);
 router.post('/estimator/estimate', validate(estimateSchema), runEstimate);
 
 router.get('/customer/quotes', allow('customer'), listMyQuotes);
-router.post('/customer/quotes', allow('customer'), validate(estimateSchema), saveQuote);
+router.post('/customer/quotes', allow('customer'), validate(saveQuoteSchema), saveQuote);
 router.get('/customer/quotes/:id', allow('customer'), getMyQuote);
 
 export default router;

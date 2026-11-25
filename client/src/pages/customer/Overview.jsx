@@ -3,7 +3,7 @@
 import { Link } from 'react-router';
 import { ArrowRight, Calculator, ClipboardList, CreditCard, FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { formatPKR } from '../../lib/format.js';
+import { formatPKR, systemName } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { LoadingState, ErrorState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
@@ -52,7 +52,7 @@ export default function CustomerOverview() {
                 <div>
                   <p className="label-caps">Latest order</p>
                   <h2 className="mt-2 text-xl font-semibold">
-                    {latest.orderId} · {latest.package?.name}
+                    {latest.orderId} · {systemName(latest)}
                   </h2>
                   <p className="mt-1 text-sm text-mist-400">Total {formatPKR(latest.totalAmount)}</p>
                 </div>

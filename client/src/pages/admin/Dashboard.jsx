@@ -3,7 +3,7 @@
 import { Link } from 'react-router';
 import { ShoppingCart, CreditCard, CalendarCheck, CalendarClock, LifeBuoy, Boxes, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { formatDateTime, formatPKR } from '../../lib/format.js';
+import { formatDateTime, formatPKR, systemName } from '../../lib/format.js';
 import { Alert, LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -63,7 +63,7 @@ export default function AdminDashboard() {
                       <Link to={`/admin/orders/${o.orderId}`} className="flex items-center justify-between gap-3 py-3 hover:text-white">
                         <span>
                           <span className="font-semibold text-white">{o.orderId}</span>
-                          <span className="block text-sm text-mist-400">{o.customer?.name} · {o.package?.name}</span>
+                          <span className="block text-sm text-mist-400">{o.customer?.name} · {systemName(o)}</span>
                         </span>
                         <span className="text-right text-sm">
                           <span className="font-semibold text-white">{formatPKR(o.advanceAmount)}</span>

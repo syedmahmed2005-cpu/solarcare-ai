@@ -9,6 +9,7 @@ export const SETTING_DEFAULTS = {
   advancePaymentPercent: 30,
   peakSunHours: 5,
   systemEfficiency: 0.8,
+  electricityRatePerUnit: 60, // PKR per unit, used for savings and payback in the estimator
   supportWhatsapp: config.supportWhatsapp || '',
   adminWhatsapp: config.adminWhatsapp || '',
   adminNotificationEmail: config.brevo.senderEmail || '',
@@ -19,7 +20,7 @@ export const SETTING_DEFAULTS = {
 export const PUBLIC_SETTING_KEYS = ['advancePaymentPercent', 'peakSunHours', 'systemEfficiency', 'supportWhatsapp', 'paymentAccounts'];
 
 // Settings the admin can change on the Settings page.
-export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts'];
+export const ADMIN_SETTING_KEYS = ['advancePaymentPercent', 'electricityRatePerUnit', 'supportWhatsapp', 'adminWhatsapp', 'adminNotificationEmail', 'paymentAccounts'];
 
 const settingSchema = new mongoose.Schema(
   {

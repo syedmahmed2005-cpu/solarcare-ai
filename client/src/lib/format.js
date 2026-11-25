@@ -1,5 +1,5 @@
 // Display helpers for every interface: money (PKR), dates and times in Pakistan time,
-// phone numbers, and the labels for order and payment statuses.
+// phone numbers, the labels for order and payment statuses, and estimate/order system names.
 export const formatPKR = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 
 // Date (optionally with time) in Pakistan time, e.g. "5 Dec 2026".
@@ -81,3 +81,34 @@ export const PROPERTY_LABELS = {
   farm: 'Farm / tube well',
   other: 'Other',
 };
+
+// Option cards of an estimate ("Recommended" and "Best within your budget").
+// Quotes saved before options existed only have the recommended package.
+export function estimateOptions(result) {
+  if (!result) return [];
+  if (result.options?.length) return result.options;
+  return [
+    {
+      key: 'recommended',
+      title: 'Recommended',
+      custom: false,
+      name: result.package?.name || `${result.recommendedKw} kW system`,
+      capacityKw: result.recommendedKw,
+      price: result.estimatedPrice,
+      monthlyGeneration: result.estimatedMonthlyGeneration,
+      coveragePercent: result.coveragePercent,
+      package: result.package,
+    },
+  ];
+}
+
+// The option card a saved quote was saved with.
+export function chosenOption(quote) {
+  const options = estimateOptions(quote?.result);
+  return options.find((o) => o.key === quote?.selectedOption) || options[0];
+}
+
+// What an order is for: the custom system ("Custom 4 kW system") or the package name.
+export const systemName = (order) => order?.system?.name || order?.package?.name;
+// Size of an order's system in kW.
+export const systemKw = (order) => order?.system?.capacityKw ?? order?.package?.capacityKw;

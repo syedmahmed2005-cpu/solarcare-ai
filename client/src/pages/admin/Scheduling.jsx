@@ -2,7 +2,7 @@
 // and the list of scheduled installations.
 import { Link } from 'react-router';
 import { CalendarClock, CalendarCheck, ArrowRight } from 'lucide-react';
-import { formatDate, formatDateTime } from '../../lib/format.js';
+import { formatDate, formatDateTime, systemName } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -26,7 +26,7 @@ export default function AdminScheduling() {
           {waiting.data?.orders.map((o) => (
             <Link key={o._id} to={`/admin/orders/${o.orderId}#schedule`} className="card flex flex-wrap items-center justify-between gap-4 p-5 transition hover:ring-1 hover:ring-leaf-500/40">
               <div>
-                <p className="font-display font-semibold text-white">{o.orderId} · {o.package?.name}</p>
+                <p className="font-display font-semibold text-white">{o.orderId} · {systemName(o)}</p>
                 <p className="text-sm text-mist-400">{o.customer?.name} · {o.address?.area}, {o.address?.city} · preferred {formatDate(o.preferredDate)}</p>
               </div>
               <span className="btn-primary">Schedule <ArrowRight className="h-4 w-4" /></span>

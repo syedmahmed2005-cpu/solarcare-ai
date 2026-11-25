@@ -161,6 +161,7 @@ const SETTINGS = [
   { key: 'adminWhatsapp', value: config.adminWhatsapp || '', description: 'Admin WhatsApp number for daily summaries' },
   { key: 'peakSunHours', value: 5, description: 'Average peak sun hours per day used by the estimator (Pakistan)' },
   { key: 'systemEfficiency', value: 0.8, description: 'Overall system efficiency used by the estimator' },
+  { key: 'electricityRatePerUnit', value: 60, description: 'Electricity rate (PKR per unit) used for savings and payback in the estimator' },
   {
     key: 'paymentAccounts',
     value: [{ method: 'Bank transfer', title: 'SolarCare (Demo)', account: 'Demo account – details set by admin' }],

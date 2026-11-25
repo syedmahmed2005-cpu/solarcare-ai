@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Calculator, FileText, PackageOpen, ShoppingCart } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { takePendingQuote } from '../../lib/pendingQuote.js';
-import { formatDate, formatPKR, PROPERTY_LABELS } from '../../lib/format.js';
+import { chosenOption, formatDate, formatPKR, PROPERTY_LABELS } from '../../lib/format.js';
 import EstimateResult from '../../components/EstimateResult.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, EmptyState, Badge } from '../../components/ui.jsx';
 
@@ -100,13 +100,14 @@ export default function QuotePage() {
         {quotes?.map((q) => {
           const open = expanded === q._id;
           const ordered = q.status === 'ordered';
+          const choice = chosenOption(q);
           return (
             <div key={q._id} className={`card ${open ? 'ring-1 ring-leaf-500/40' : ''}`}>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-semibold">
-                      {q.result?.package?.name || `${q.result?.recommendedKw} kW system`}
+                      {choice?.name} <span className="text-mist-400">({choice?.capacityKw} kW)</span>
                     </h2>
                     {ordered ? <Badge tone="green">Ordered</Badge> : <Badge tone="orange">Saved</Badge>}
                   </div>
@@ -116,7 +117,7 @@ export default function QuotePage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-display text-xl font-bold text-white">{formatPKR(q.result?.estimatedPrice)}</span>
+                  <span className="font-display text-xl font-bold text-white">{formatPKR(choice?.price)}</span>
                   <button className="btn-ghost" onClick={() => setExpanded(open ? null : q._id)}>
                     {open ? 'Hide details' : 'Details'}
                   </button>
@@ -133,7 +134,7 @@ export default function QuotePage() {
               </div>
               {open && (
                 <div className="mt-6">
-                  <EstimateResult result={q.result} />
+                  <EstimateResult result={q.result} selectedKey={choice?.key} />
                 </div>
               )}
             </div>

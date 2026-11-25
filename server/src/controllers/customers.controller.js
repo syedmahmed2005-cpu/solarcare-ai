@@ -47,7 +47,7 @@ export async function getCustomer(req, res) {
 
   const [orders, quotes] = await Promise.all([
     Order.find({ customer: customer._id }).sort({ createdAt: -1 }).populate('package', 'name capacityKw').lean(),
-    Quote.find({ customer: customer._id }).sort({ createdAt: -1 }).populate('result.package', 'name capacityKw').populate('order', 'orderId').lean(),
+    Quote.find({ customer: customer._id }).sort({ createdAt: -1 }).populate('result.package', 'name capacityKw').populate('result.options.package', 'name capacityKw').populate('order', 'orderId').lean(),
   ]);
 
   const payments = orders

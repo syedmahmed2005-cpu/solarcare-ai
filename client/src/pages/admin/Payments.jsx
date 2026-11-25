@@ -2,7 +2,7 @@
 // decision and rejected proofs waiting for the customer to resubmit.
 import { Link } from 'react-router';
 import { CreditCard } from 'lucide-react';
-import { formatDateTime, formatPKR } from '../../lib/format.js';
+import { formatDateTime, formatPKR, systemName } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -20,7 +20,7 @@ function ProofCard({ o }) {
           <p className="font-display font-semibold text-white">{o.orderId}</p>
           <PaymentStatusBadge status={o.payment?.status} />
         </div>
-        <p className="text-sm text-mist-300">{o.customer?.name} · {o.package?.name}</p>
+        <p className="text-sm text-mist-300">{o.customer?.name} · {systemName(o)}</p>
         <p className="mt-1 text-sm text-white">{formatPKR(o.advanceAmount)} <span className="text-mist-500">({o.advancePercent}%)</span></p>
         <p className="text-xs text-mist-500">Ref {o.payment?.reference || '—'} · {formatDateTime(o.payment?.submittedAt)}</p>
         {o.payment?.status === 'rejected' && <p className="mt-1 text-xs text-danger-fg">Rejected: {o.payment.rejectReason}</p>}

@@ -1,6 +1,7 @@
 // Estimator service (quotes module, CLAUDE.md section 7): daily units = monthly / 30;
 // kW = daily units / (peak sun hours × efficiency); cross-checked with the appliance load
-// and rounded up to the nearest package, with assumptions and warnings in plain words.
+// and rounded up to the nearest package ("Recommended"). A second "Best within your budget"
+// option can be any size in 0.5 kW steps, priced between the two nearest package prices.
 import Package from '../models/Package.js';
 import Setting from '../models/Setting.js';
 
@@ -8,6 +9,7 @@ export const AC_KW = 1.5; // running power of a 1.5-ton inverter AC
 export const FAN_KW = 0.08; // ceiling fan
 export const DIVERSITY = 0.6; // share of connected load running at the same time
 export const SQFT_PER_KW = 70; // roof area per kW including panel spacing
+export const STEP_KW = 0.5; // size step for custom systems
 
 // Other appliances the form offers as checkboxes, with typical running power.
 export const APPLIANCES = [
@@ -51,9 +53,44 @@ const packageSummary = (p) =>
     specs: p.specs,
   };
 
+// Price of any size: linear interpolation between the two nearest package prices
+// (e.g. 4 kW is halfway between the 3 kW and 5 kW prices), rounded to Rs 1,000.
+// `packages` must be sorted by capacity. Outside the package range the nearest price per kW is used.
+export function priceForSize(packages, kw) {
+  const exact = packages.find((p) => p.capacityKw === kw);
+  if (exact) return exact.price;
+  const lower = [...packages].reverse().find((p) => p.capacityKw < kw);
+  const upper = packages.find((p) => p.capacityKw > kw);
+  let price;
+  if (lower && upper) {
+    price = lower.price + ((upper.price - lower.price) * (kw - lower.capacityKw)) / (upper.capacityKw - lower.capacityKw);
+  } else {
+    const nearest = lower || upper;
+    price = (nearest.price / nearest.capacityKw) * kw;
+  }
+  return Math.round(price / 1000) * 1000;
+}
+
+// The package closest in size (a tie goes to the larger one); custom systems use its parts list.
+export function nearestPackage(packages, kw) {
+  let best = packages[0];
+  for (const p of packages) {
+    if (Math.abs(p.capacityKw - kw) <= Math.abs(best.capacityKw - kw)) best = p;
+  }
+  return best;
+}
+
+// Name shown for a custom size.
+export const customSystemName = (kw) => `Custom ${kw} kW system`;
+
 // Calculates the recommended system for the form inputs (see the file header).
 export async function estimate(inputs) {
-  const { peakSunHours, systemEfficiency } = await Setting.getMany(['peakSunHours', 'systemEfficiency']);
+  const { peakSunHours, systemEfficiency, electricityRatePerUnit, advancePaymentPercent } = await Setting.getMany([
+    'peakSunHours',
+    'systemEfficiency',
+    'electricityRatePerUnit',
+    'advancePaymentPercent',
+  ]);
   const packages = await Package.find({ active: true }).sort({ capacityKw: 1 }).lean();
   if (!packages.length) throw new Error('No active packages are configured');
 
@@ -112,18 +149,66 @@ export async function estimate(inputs) {
     }
   }
 
-  // 5. Budget check
-  let budgetAlternative = null;
-  if (budget && budget < pkg.price) {
-    const affordable = [...packages].reverse().find((p) => p.price <= budget);
-    if (affordable) {
-      const altCoverage = Math.min(100, Math.round(((affordable.capacityKw * peakSunHours * systemEfficiency * 30) / monthlyUnits) * 100));
-      budgetAlternative = { ...packageSummary(affordable), coveragePercent: altCoverage };
-      warnings.push(`The recommended system is above your budget of ${pkr(budget)}. The ${affordable.name} (${pkr(affordable.price)}) fits your budget and covers about ${altCoverage}% of your usage.`);
+  // 5. Options: generation, coverage, savings and payback for one size and price.
+  const makeOption = ({ key, title, kw, pkg: base, custom }) => {
+    const price = custom ? priceForSize(packages, kw) : base.price;
+    const generation = kw * peakSunHours * systemEfficiency * 30;
+    const monthlySavings = Math.round(Math.min(generation, monthlyUnits) * electricityRatePerUnit);
+    return {
+      key,
+      title,
+      custom,
+      name: custom ? customSystemName(kw) : base.name,
+      capacityKw: kw,
+      price,
+      advanceAmount: Math.round((price * advancePaymentPercent) / 100),
+      monthlyGeneration: Math.round(generation),
+      coveragePercent: Math.min(100, Math.round((generation / monthlyUnits) * 100)),
+      monthlySavings,
+      paybackYears: monthlySavings > 0 ? round(price / (monthlySavings * 12), 1) : null,
+      package: packageSummary(base), // the package itself, or the nearest one whose parts a custom size uses
+    };
+  };
+  // A size as an option: the package of that exact size, otherwise a custom system.
+  const sizeOption = (kw, key, title) => {
+    const exact = packages.find((p) => p.capacityKw === kw);
+    return exact ? makeOption({ key, title, kw, pkg: exact, custom: false }) : makeOption({ key, title, kw, pkg: nearestPackage(packages, kw), custom: true });
+  };
+
+  const recommended = makeOption({ key: 'recommended', title: 'Recommended', kw: pkg.capacityKw, pkg, custom: false });
+
+  // Smaller sizes in 0.5 kW steps, from the smallest package up to (not including) the recommended size.
+  const smallest = packages[0];
+  const smallerSizes = [];
+  for (let kw = smallest.capacityKw; kw < pkg.capacityKw - 1e-9; kw = round(kw + STEP_KW)) smallerSizes.push(kw);
+
+  let budgetOption = null;
+  let budgetNote = '';
+  if (budget) {
+    if (budget >= recommended.price) {
+      budgetNote = `Your budget of ${pkr(budget)} covers the recommended system.`;
     } else {
-      warnings.push(`Your budget of ${pkr(budget)} is below our smallest package (${pkr(packages[0].price)}). Ask us about instalment options.`);
+      const fitKw = [...smallerSizes].reverse().find((kw) => priceForSize(packages, kw) <= budget);
+      if (fitKw !== undefined) {
+        budgetOption = sizeOption(fitKw, 'budget', 'Best within your budget');
+        budgetNote = `The recommended system is above your budget of ${pkr(budget)}. The largest system within it is ${fitKw} kW (${pkr(budgetOption.price)}), covering about ${budgetOption.coveragePercent}% of your usage.`;
+      } else if (smallest !== pkg) {
+        budgetOption = makeOption({ key: 'budget', title: 'Smallest system', kw: smallest.capacityKw, pkg: smallest, custom: false });
+        budgetNote = `Your budget of ${pkr(budget)} is below our smallest system, the ${smallest.name} (${pkr(smallest.price)}), shown below. Ask us about instalment options.`;
+      } else {
+        budgetNote = `Your budget of ${pkr(budget)} is below the price of the recommended system, which is already our smallest. Ask us about instalment options.`;
+      }
     }
+  } else if (smallerSizes.length) {
+    const kw = smallerSizes[smallerSizes.length - 1];
+    budgetOption = sizeOption(kw, 'budget', 'Lower-cost option');
+    budgetNote = `No budget entered, so a lower-cost option one step (${STEP_KW} kW) below the recommended size is shown too. Add your budget to see the best system within it.`;
   }
+
+  if (budgetOption?.custom) {
+    assumptions.push(`Custom sizes are priced between the two nearest package prices; parts are based on the nearest package (${budgetOption.package.name}).`);
+  }
+  assumptions.push(`Savings use an electricity rate of Rs ${electricityRatePerUnit} per unit; payback = price ÷ yearly savings.`);
 
   return {
     dailyUnits: round(dailyUnits, 1),
@@ -137,7 +222,9 @@ export async function estimate(inputs) {
     estimatedMonthlyGeneration: Math.round(monthlyGeneration),
     coveragePercent,
     roofAreaNeededSqft,
-    budgetAlternative,
+    options: [recommended, budgetOption].filter(Boolean),
+    budgetNote,
+    electricityRatePerUnit,
     assumptions,
     warnings,
     preliminary: true,

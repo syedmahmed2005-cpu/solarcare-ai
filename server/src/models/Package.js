@@ -42,4 +42,15 @@ const packageSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Parts list for a system of `capacityKw` built from this package: per-kW parts (panels, structure,
+// cable, connectors) are scaled to the size and rounded up; parts needed once per system
+// (quantity 1, e.g. the inverter or battery) stay at 1. Used for custom-size orders.
+export function componentsForSize(pkg, capacityKw) {
+  const ratio = capacityKw / pkg.capacityKw;
+  return (pkg.components || []).map((c) => ({
+    sku: c.sku,
+    quantity: c.quantity <= 1 ? c.quantity : Math.ceil(c.quantity * ratio - 1e-9),
+  }));
+}
+
 export default mongoose.model('Package', packageSchema);

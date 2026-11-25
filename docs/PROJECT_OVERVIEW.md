@@ -77,7 +77,7 @@ solarcare-ai/
 | `src/App.jsx` | Every page route, grouped by interface, with role protection |
 | `src/index.css` | Theme colours (dark + light) and shared classes (`btn-primary`, `card`, …) |
 | `src/lib/api.js` | `api()` fetch wrapper (adds the JWT, readable errors) and the `useApiData` hook |
-| `src/lib/format.js` | Money, date, phone and status-label helpers |
+| `src/lib/format.js` | Money, date, phone and status-label helpers; estimate options (`estimateOptions`, `chosenOption`) and order system names (`systemName`) |
 | `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
 | `src/context/AuthContext.jsx` | Current user, login / register / logout |
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
@@ -89,7 +89,7 @@ solarcare-ai/
 | `src/components/Logo.jsx` | Sun + leaf logo mark and "SolarCare" wordmark |
 | `src/components/ProtectedRoute.jsx` | Lets only the right role into a page; keeps logged-in users off login/register |
 | `src/components/PackageCard.jsx` | One package card |
-| `src/components/EstimateResult.jsx` | Estimator result card with assumptions and the "Preliminary" label |
+| `src/components/EstimateResult.jsx` | Estimator result: "Recommended" and "Best within your budget" cards (price, advance, generation, coverage, savings, payback), assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
 | `src/components/ChatWidget.jsx` | Floating chat button (AI assistant connected on Day 3) |
@@ -115,7 +115,7 @@ solarcare-ai/
 | `src/routes/*.routes.js` | One file per module: URLs, role checks and input rules |
 | `src/controllers/*.controller.js` | One file per module: what each request does |
 | `src/models/*.js` | Mongoose models (database collections), one per entity |
-| `src/services/estimator.js` | Solar size and price calculation (CLAUDE.md section 7) |
+| `src/services/estimator.js` | Solar size and price calculation (CLAUDE.md section 7), budget option, custom-size pricing (`priceForSize`, `nearestPackage`) |
 | `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
@@ -167,9 +167,9 @@ The customer fills in the order form and clicks **Place order**.
 |---|---|---|---|---|
 | **Auth** | Register (customers only), login, "who am I", JWT + roles | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All |
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
-| **Settings** | Advance %, bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
-| **Quotes / estimator** | Smart Requirement Form → recommended kW, package, price, assumptions; customers save quotes | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
-| **Orders & payments** | Place order, advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
+| **Settings** | Advance %, electricity rate per unit (estimator savings), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
+| **Quotes / estimator** | Smart Requirement Form → "Recommended" package and "Best within your budget" (package or custom size) with savings and payback; customers save either card | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx` | Public, customer |
+| **Orders & payments** | Place order (package or custom size), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
 | **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
 | **Inventory** | Items, reserved/available stock, adjustments with history, low-stock alerts | `inventory.routes.js`, `inventory.controller.js`, `InventoryItem.js`, `StockMovement.js` | admin `Inventory.jsx` | Admin |
 | **Technicians** | Create/edit/deactivate technician accounts with skills, areas, hours | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js` | admin `Technicians.jsx` | Admin (technician home) |
@@ -204,7 +204,11 @@ The customer fills in the order form and clicks **Place order**.
    - Daily units = monthly units ÷ 30.
    - kW = daily units ÷ (5 peak sun hours × 0.8 efficiency).
    - This is cross-checked with the appliance load (ACs, fans, others × 60% running at the same time). The larger value is rounded **up** to the nearest package.
-   - Roof area and budget add warnings. The result is labelled *preliminary*.
+   - Roof area adds warnings. The result is labelled *preliminary*.
+   - A second card, **"Best within your budget"**, may be any size in 0.5 kW steps from the smallest package up to the recommended size. Its price is a **linear interpolation** between the two nearest package prices (4 kW = halfway between the 3 kW and 5 kW prices). The largest size within the budget is chosen.
+     - No budget: one step below the recommended size. Budget covers the recommended system: only that card, with a note. Budget below the smallest system: a note and the smallest package.
+   - Each card shows the advance, monthly generation (kW × 5 × 0.8 × 30), % of usage covered, monthly savings (covered units × the admin's electricity rate, default Rs 60) and payback (price ÷ yearly savings).
+   - A custom order stores its kW and price in `order.system`. For the stock check, the nearest package's parts list is scaled to the custom size (`componentsForSize` in `Package.js`): per-kW parts are scaled and rounded up, single items such as the inverter stay at 1.
 6. **How is the order ID `SC-2026-0001` generated safely?**
    - A **Counter** document per prefix and year is increased with an atomic `$inc` (`findOneAndUpdate` with upsert).
    - So two orders placed at the same moment can never get the same number.

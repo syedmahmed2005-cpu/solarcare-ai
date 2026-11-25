@@ -13,6 +13,13 @@ const orderSchema = new mongoose.Schema(
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     package: { type: mongoose.Schema.Types.ObjectId, ref: 'Package', required: true },
     quote: { type: mongoose.Schema.Types.ObjectId, ref: 'Quote' },
+    // What was ordered: a package, or a custom size (then `package` is the nearest package,
+    // whose parts list is scaled to capacityKw for the stock check).
+    system: {
+      name: String, // "Home 5 kW" or "Custom 4 kW system"
+      capacityKw: Number,
+      custom: { type: Boolean, default: false },
+    },
     address: {
       line1: { type: String, required: true },
       area: String,

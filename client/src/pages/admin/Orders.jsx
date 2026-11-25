@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Search, ClipboardList } from 'lucide-react';
-import { formatDate, formatPKR, ORDER_STATUS_LABELS } from '../../lib/format.js';
+import { formatDate, formatPKR, ORDER_STATUS_LABELS, systemName } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -94,7 +94,7 @@ export default function AdminOrders() {
                     <span className="text-white">{o.customer?.name}</span>
                     <span className="block text-xs text-mist-500">{o.address?.area}</span>
                   </td>
-                  <td className="px-5 py-3.5 text-mist-300">{o.package?.name}</td>
+                  <td className="px-5 py-3.5 text-mist-300">{systemName(o)}</td>
                   <td className="px-5 py-3.5 font-semibold text-white">{formatPKR(o.totalAmount)}</td>
                   <td className="px-5 py-3.5"><OrderStatusBadge status={o.status} /></td>
                   <td className="px-5 py-3.5"><PaymentStatusBadge status={o.payment?.status} /></td>

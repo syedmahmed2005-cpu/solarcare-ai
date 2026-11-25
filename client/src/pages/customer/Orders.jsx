@@ -2,7 +2,7 @@
 // order status and payment status; a row opens the order detail.
 import { Link } from 'react-router';
 import { ClipboardList, Plus } from 'lucide-react';
-import { formatDate, formatPKR } from '../../lib/format.js';
+import { formatDate, formatPKR, systemName } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, EmptyState, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -54,7 +54,7 @@ export default function Orders() {
                     <span className="font-display font-semibold text-white">{o.orderId}</span>
                     <span className="block text-xs text-mist-500">{formatDate(o.createdAt)}</span>
                   </span>
-                  <span className="text-sm text-mist-300">{o.package?.name}</span>
+                  <span className="text-sm text-mist-300">{systemName(o)}</span>
                   <span className="text-sm font-semibold text-white">{formatPKR(o.totalAmount)}</span>
                   <span><OrderStatusBadge status={o.status} /></span>
                   <span><PaymentStatusBadge status={o.payment?.status} /></span>

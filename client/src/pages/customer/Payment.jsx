@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Upload, ImageIcon, Send } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
-import { formatPKR } from '../../lib/format.js';
+import { formatPKR, systemName } from '../../lib/format.js';
 import FormField from '../../components/FormField.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PaymentStatusBadge } from '../../components/ui.jsx';
 
@@ -100,7 +100,7 @@ export default function Payment() {
             </div>
             <dl className="divide-y divide-white/8">
               <InfoRow label="Order">{order.orderId}</InfoRow>
-              <InfoRow label="Package">{order.package?.name}</InfoRow>
+              <InfoRow label={order.system?.custom ? 'System' : 'Package'}>{systemName(order)}</InfoRow>
               <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
               <InfoRow label="Payment status"><PaymentStatusBadge status={status} /></InfoRow>
             </dl>

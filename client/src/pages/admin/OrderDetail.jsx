@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Check, X, ExternalLink, Mail, Phone } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
-import { formatDate, formatDateTime, formatPKR, formatPhone, ORDER_STATUS_LABELS } from '../../lib/format.js';
+import { formatDate, formatDateTime, formatPKR, formatPhone, ORDER_STATUS_LABELS, systemName } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { TextAreaField } from '../../components/FormField.jsx';
 import { Alert, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge, PageHeader } from '../../components/ui.jsx';
@@ -127,7 +127,7 @@ export default function AdminOrderDetail() {
           <PageHeader
             label="Order"
             title={order.orderId}
-            subtitle={`Placed ${formatDateTime(order.createdAt)} · ${order.package?.name}`}
+            subtitle={`Placed ${formatDateTime(order.createdAt)} · ${systemName(order)}`}
             actions={
               <div className="flex gap-2">
                 <OrderStatusBadge status={order.status} />
@@ -211,7 +211,10 @@ export default function AdminOrderDetail() {
               <section className="card">
                 <h2 className="text-lg font-semibold">Order details</h2>
                 <dl className="mt-4 divide-y divide-white/8">
-                  <InfoRow label="Package">{order.package?.name}</InfoRow>
+                  <InfoRow label={order.system?.custom ? 'System' : 'Package'}>
+                    {systemName(order)}
+                    {order.system?.custom && <span className="block text-xs text-mist-500">Custom size · parts scaled from the {order.package?.name} package</span>}
+                  </InfoRow>
                   <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
                   <InfoRow label={`Advance (${order.advancePercent}%)`}>{formatPKR(order.advanceAmount)}</InfoRow>
                   {order.payment?.receiptNo && <InfoRow label="Receipt no.">{order.payment.receiptNo}</InfoRow>}

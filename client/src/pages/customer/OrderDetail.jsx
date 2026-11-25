@@ -2,7 +2,7 @@
 // advance payment status (with rejection reason), technician and order details.
 import { Link, useLocation, useParams } from 'react-router';
 import { CreditCard, ExternalLink } from 'lucide-react';
-import { formatDate, formatPKR } from '../../lib/format.js';
+import { formatDate, formatPKR, systemName, systemKw } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
@@ -26,7 +26,7 @@ export default function OrderDetail() {
           <PageHeader
             label="Order details"
             title={order.orderId}
-            subtitle={`Placed on ${formatDate(order.createdAt)} · ${order.package?.name}`}
+            subtitle={`Placed on ${formatDate(order.createdAt)} · ${systemName(order)}`}
             actions={
               <div className="flex gap-2">
                 <OrderStatusBadge status={order.status} />
@@ -86,7 +86,7 @@ export default function OrderDetail() {
               <div className="card">
                 <h2 className="text-lg font-semibold">Details</h2>
                 <dl className="mt-4 divide-y divide-white/8">
-                  <InfoRow label="Package">{order.package?.name} ({order.package?.capacityKw} kW)</InfoRow>
+                  <InfoRow label={order.system?.custom ? 'System' : 'Package'}>{systemName(order)} ({systemKw(order)} kW)</InfoRow>
                   <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
                   <InfoRow label="Installation address">{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ')}</InfoRow>
                   <InfoRow label="Preferred date">{formatDate(order.preferredDate)}</InfoRow>

@@ -3,7 +3,7 @@
 // installations with the scheduling engine (services/scheduling.js).
 import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import Quote from '../models/Quote.js';
-import Package from '../models/Package.js';
+import Package, { componentsForSize } from '../models/Package.js';
 import Setting from '../models/Setting.js';
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
@@ -13,6 +13,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
+import { priceForSize, nearestPackage, customSystemName } from '../services/estimator.js';
 import {
   notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
   notifyInstallationScheduled, notifyTechnicianAssigned,
@@ -20,6 +21,18 @@ import {
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
+
+// Parts needed for an order: the package's parts list, or for a custom size the nearest
+// package's list scaled to the custom kW.
+function orderComponents(order) {
+  if (order.system?.custom && order.package) return componentsForSize(order.package, order.system.capacityKw);
+  return order.package?.components || [];
+}
+
+// Name and size used in emails: the custom system, or the package for older orders.
+function emailSystem(order, pkg) {
+  return { name: order.system?.name || pkg?.name, capacityKw: order.system?.capacityKw ?? pkg?.capacityKw };
+}
 
 // Checks the "SC-2026-0001" format of an order ID from the URL.
 function readOrderId(param) {
@@ -41,31 +54,48 @@ async function findMyOrder(req) {
   return order;
 }
 
-// POST /api/customer/orders — places an order from a saved quote or a package.
+// POST /api/customer/orders — places an order from a saved quote (the option card the customer
+// chose: a package or a custom size) or directly from a package.
 export async function createOrder(req, res) {
   const { quoteId, packageId, address, preferredDate, customerNotes } = req.body;
 
   let quote = null;
   let pkg;
+  let system = null;
+  let totalAmount;
   if (quoteId) {
     quote = await Quote.findOne({ _id: quoteId, customer: req.user._id });
     if (!quote) throw ApiError.notFound('Quote not found');
     if (quote.status === 'ordered') throw ApiError.conflict('An order has already been placed for this quote');
-    pkg = await Package.findOne({ _id: quote.result.package, active: true });
+    const choice = quote.result.options?.find((o) => o.key === quote.selectedOption);
+    if (choice?.custom) {
+      // Custom size: priced again from today's package prices; parts come from the nearest package.
+      const packages = await Package.find({ active: true }).sort({ capacityKw: 1 });
+      if (packages.length) {
+        pkg = nearestPackage(packages, choice.capacityKw);
+        totalAmount = priceForSize(packages, choice.capacityKw);
+        system = { name: customSystemName(choice.capacityKw), capacityKw: choice.capacityKw, custom: true };
+      }
+    } else {
+      pkg = await Package.findOne({ _id: choice?.package || quote.result.package, active: true });
+    }
   } else {
     pkg = await Package.findOne({ _id: packageId, active: true });
   }
   if (!pkg) throw ApiError.badRequest('This package is no longer available. Please choose another one.');
+  system ||= { name: pkg.name, capacityKw: pkg.capacityKw, custom: false };
+  totalAmount ??= pkg.price;
 
   const { advancePaymentPercent } = await Setting.getMany(['advancePaymentPercent']);
   const order = await Order.create({
     customer: req.user._id,
     package: pkg._id,
     quote: quote?._id,
+    system,
     address,
     preferredDate: pkDateFromString(preferredDate),
     customerNotes,
-    totalAmount: pkg.price,
+    totalAmount,
     advancePercent: advancePaymentPercent,
     statusHistory: [{ status: 'pending', note: 'Order placed', by: req.user._id }],
   });
@@ -76,7 +106,7 @@ export async function createOrder(req, res) {
     await quote.save();
   }
 
-  runInBackground(notifyOrderPlaced({ order, customer: req.user, pkg }), 'order_placed email');
+  runInBackground(notifyOrderPlaced({ order, customer: req.user, pkg: emailSystem(order, pkg) }), 'order_placed email');
   await order.populate('package', PACKAGE_FIELDS);
   res.status(201).json({ success: true, order });
 }
@@ -125,7 +155,7 @@ export async function submitPayment(req, res) {
   order.paymentHistory.push({ action: 'submitted', reference, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
 
-  runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: order.package }), 'payment_proof emails');
+  runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package) }), 'payment_proof emails');
   res.json({ success: true, order });
 }
 
@@ -177,7 +207,7 @@ export async function getOrder(req, res) {
     { path: 'installation.appointment' },
     { path: 'quote', select: 'inputs result.recommendedKw result.requiredKw createdAt' },
   ]);
-  const stock = await InventoryItem.checkStock(order.package?.components || []);
+  const stock = await InventoryItem.checkStock(orderComponents(order));
   res.json({ success: true, order, stock });
 }
 
@@ -208,7 +238,7 @@ export async function approvePayment(req, res) {
   order.statusHistory.push({ status: 'payment_verified', note: `Advance verified (ref ${order.payment.reference})`, by: req.user._id, at: now });
   await order.save();
 
-  runInBackground(notifyPaymentVerified({ order, customer: order.customer, pkg: order.package }), 'payment_verified email');
+  runInBackground(notifyPaymentVerified({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_verified email');
   res.json({ success: true, order });
 }
 
@@ -222,7 +252,7 @@ export async function rejectPayment(req, res) {
   order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
   await order.save();
 
-  runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: order.package }), 'payment_rejected email');
+  runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_rejected email');
   res.json({ success: true, order });
 }
 
@@ -231,7 +261,7 @@ export async function getScheduleSuggestions(req, res) {
   const order = await findOrder(req.params.orderId);
   if (order.status !== 'payment_verified') throw ApiError.conflict('Only orders with a verified payment can be scheduled');
   const [stock, suggestions] = await Promise.all([
-    InventoryItem.checkStock(order.package.components || []),
+    InventoryItem.checkStock(orderComponents(order)),
     suggestTechnicians(order, order.package),
   ]);
   res.json({ success: true, stock, suggestions, durationHours: INSTALLATION_HOURS });
@@ -252,7 +282,7 @@ export async function scheduleOrder(req, res) {
   if (slotProblem) throw ApiError.conflict(slotProblem, [{ field: 'scheduledAt', message: slotProblem }]);
 
   // Inventory first: refuse when short unless the admin explicitly accepts the shortage.
-  const components = order.package.components || [];
+  const components = orderComponents(order);
   const stock = await InventoryItem.checkStock(components);
   if (!stock.ok && !allowShortage) {
     const short = stock.lines.filter((l) => l.short > 0).map((l) => `${l.name} (short ${l.short} ${l.unit})`);
@@ -294,7 +324,7 @@ export async function scheduleOrder(req, res) {
   });
   await order.save();
 
-  const emailData = { order, customer: order.customer, pkg: order.package, technician, appointment, reservedItems };
+  const emailData = { order, customer: order.customer, pkg: emailSystem(order, order.package), technician, appointment, reservedItems };
   runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
   runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
 

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ShoppingCart } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
-import { formatPKR, pkDateString } from '../../lib/format.js';
+import { chosenOption, formatPKR, pkDateString } from '../../lib/format.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import FormField from '../../components/FormField.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, PreliminaryLabel } from '../../components/ui.jsx';
@@ -46,9 +46,11 @@ export default function NewOrder() {
 
   const loading = quote.loading || pkgData.loading || settings.loading;
   const loadError = quote.error || pkgData.error || settings.error;
-  const pkg = quoteId ? quote.data?.quote?.result?.package : pkgData.data?.package;
+  // From a quote: the card the customer chose (a package or a custom size); otherwise the package.
+  const choice = quoteId ? chosenOption(quote.data?.quote) : null;
+  const pkg = quoteId ? choice?.package : pkgData.data?.package;
   const alreadyOrdered = quote.data?.quote?.status === 'ordered';
-  const total = quoteId ? quote.data?.quote?.result?.estimatedPrice : pkg?.price;
+  const total = quoteId ? choice?.price : pkg?.price;
   const advancePercent = settings.data?.settings?.advancePaymentPercent ?? 30;
   const advanceAmount = Math.round(((total || 0) * advancePercent) / 100);
 
@@ -140,10 +142,14 @@ export default function NewOrder() {
 
           <aside className="card">
             <p className="label-caps">Order summary</p>
-            <h2 className="mt-2 text-xl font-semibold">{pkg.name}</h2>
-            <p className="text-sm text-mist-400">{pkg.capacityKw} kW · {pkg.panels?.count} × {pkg.panels?.wattage} W panels</p>
+            <h2 className="mt-2 text-xl font-semibold">{choice?.name || pkg.name}</h2>
+            <p className="text-sm text-mist-400">
+              {choice?.custom
+                ? `${choice.capacityKw} kW custom size · parts based on the ${pkg.name} package`
+                : `${pkg.capacityKw} kW · ${pkg.panels?.count} × ${pkg.panels?.wattage} W panels`}
+            </p>
             <dl className="mt-5 divide-y divide-white/8">
-              <InfoRow label="Package price">{formatPKR(total)}</InfoRow>
+              <InfoRow label={choice?.custom ? 'Estimated price' : 'Package price'}>{formatPKR(total)}</InfoRow>
               <InfoRow label={`Advance to confirm (${advancePercent}%)`}>
                 <span className="text-gradient-solar font-display text-lg font-bold">{formatPKR(advanceAmount)}</span>
               </InfoRow>

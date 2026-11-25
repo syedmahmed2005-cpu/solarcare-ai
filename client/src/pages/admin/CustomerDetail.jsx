@@ -2,7 +2,7 @@
 // every payment event and saved quotes.
 import { Link, useParams } from 'react-router';
 import { Mail, Phone, MapPin } from 'lucide-react';
-import { formatDate, formatDateTime, formatPKR, formatPhone } from '../../lib/format.js';
+import { formatDate, formatDateTime, formatPKR, formatPhone, systemName, chosenOption } from '../../lib/format.js';
 import { PageHeader, LoadingState, ErrorState, BackLink, OrderStatusBadge, PaymentStatusBadge, Badge } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
@@ -43,7 +43,7 @@ export default function AdminCustomerDetail() {
                         <Link to={`/admin/orders/${o.orderId}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
                           <span>
                             <span className="font-display font-semibold text-white">{o.orderId}</span>
-                            <span className="block text-sm text-mist-400">{o.package?.name} · {formatPKR(o.totalAmount)} · {formatDate(o.createdAt)}</span>
+                            <span className="block text-sm text-mist-400">{systemName(o)} · {formatPKR(o.totalAmount)} · {formatDate(o.createdAt)}</span>
                           </span>
                           <span className="flex gap-2"><OrderStatusBadge status={o.status} /><PaymentStatusBadge status={o.payment?.status} /></span>
                         </Link>
@@ -82,7 +82,7 @@ export default function AdminCustomerDetail() {
                     {data.quotes.map((q) => (
                       <li key={q._id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                         <span>
-                          <span className="text-white">{q.result?.package?.name}</span> · {formatPKR(q.result?.estimatedPrice)}
+                          <span className="text-white">{chosenOption(q)?.name}</span> · {formatPKR(chosenOption(q)?.price)}
                           <span className="block text-xs text-mist-500">{formatDate(q.createdAt)} · {q.inputs?.monthlyUnits} units/month · {q.inputs?.acs} AC · {q.inputs?.fans} fans</span>
                         </span>
                         {q.order ? <Badge tone="green">Ordered {q.order.orderId}</Badge> : <Badge tone="orange">Saved</Badge>}

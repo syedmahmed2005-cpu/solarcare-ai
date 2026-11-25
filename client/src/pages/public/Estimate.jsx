@@ -1,8 +1,9 @@
 // Public Smart Requirement Form (/estimate): sends the inputs to the estimator API and shows
-// the result card. Guests can save the quote after logging in or registering.
+// the "Recommended" and "Best within your budget" cards. Customers can save or order either
+// card; guests save their choice after logging in or registering.
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Calculator, Save, Minus, Plus, LogIn } from 'lucide-react';
+import { Calculator, Save, Minus, Plus, LogIn, ShoppingCart } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
 import EstimateResult from '../../components/EstimateResult.jsx';
 import { Alert, LoadingState, ErrorState } from '../../components/ui.jsx';
@@ -58,7 +59,8 @@ export default function Estimate() {
   const [result, setResult] = useState(null);
   const [lastInputs, setLastInputs] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(''); // e.g. 'budget-order' while that button is busy
   const resultRef = useRef(null);
 
   const setField = (name, value) => {
@@ -87,22 +89,56 @@ export default function Estimate() {
     }
   }
 
-  async function saveQuote() {
-    setMessage('');
+  // Saves the quote with the chosen card; then = 'order' opens the order form, 'save' the quotes page.
+  async function saveQuote(option, then) {
+    setSaveError('');
     if (!user) {
-      // Keep the inputs; the customer Quote page saves them right after login/registration.
-      setPendingQuote(lastInputs);
+      // Keep the inputs and the card; the customer Quote page saves them right after login/registration.
+      setPendingQuote({ ...lastInputs, option: option.key });
       navigate('/login', { state: { from: '/customer/quote', reason: 'save-quote' } });
       return;
     }
-    setSaving(true);
+    setSaving(`${option.key}-${then}`);
     try {
-      const data = await api('/customer/quotes', { method: 'POST', body: lastInputs });
-      navigate(`/customer/quote?saved=${data.quote._id}`);
+      const data = await api('/customer/quotes', { method: 'POST', body: { ...lastInputs, option: option.key } });
+      navigate(then === 'order' ? `/customer/orders/new?quote=${data.quote._id}` : `/customer/quote?saved=${data.quote._id}`);
     } catch (err) {
-      setMessage(err.message);
-      setSaving(false);
+      setSaveError(err.message);
+      setSaving('');
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  }
+
+  // Buttons under each option card.
+  function cardActions(option) {
+    if (!canSave) return null;
+    if (!user) {
+      return (
+        <>
+          <button className="btn-primary" onClick={() => saveQuote(option, 'save')}>
+            <LogIn className="h-4 w-4" /> Log in to save or order
+          </button>
+          <Link
+            to="/register"
+            state={{ from: '/customer/quote' }}
+            onClick={() => setPendingQuote({ ...lastInputs, option: option.key })}
+            className="btn-ghost"
+          >
+            New here? Register
+          </Link>
+        </>
+      );
+    }
+    return (
+      <>
+        <button className="btn-primary" onClick={() => saveQuote(option, 'order')} disabled={Boolean(saving)}>
+          <ShoppingCart className="h-4 w-4" /> {saving === `${option.key}-order` ? 'Saving…' : 'Order this system'}
+        </button>
+        <button className="btn-ghost" onClick={() => saveQuote(option, 'save')} disabled={Boolean(saving)}>
+          <Save className="h-4 w-4" /> {saving === `${option.key}-save` ? 'Saving…' : 'Save quote'}
+        </button>
+      </>
+    );
   }
 
   const appliances = cfg.data?.config?.appliances || [];
@@ -189,31 +225,15 @@ export default function Estimate() {
         <div ref={resultRef} className="scroll-mt-24">
           {busy && !result && <LoadingState label="Calculating…" />}
           {result ? (
-            <EstimateResult
-              result={result}
-              actions={
-                canSave ? (
-                  <>
-                    <button className="btn-primary" onClick={saveQuote} disabled={saving}>
-                      {user ? <Save className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-                      {saving ? 'Saving…' : user ? 'Save quote & continue' : 'Log in to save this quote'}
-                    </button>
-                    {!user && (
-                      <Link
-                        to="/register"
-                        state={{ from: '/customer/quote' }}
-                        onClick={() => setPendingQuote(lastInputs)}
-                        className="btn-ghost"
-                      >
-                        New here? Register
-                      </Link>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-sm text-mist-400">Log in with a customer account to save quotes.</p>
-                )
-              }
-            />
+            <>
+              {saveError && (
+                <div className="mb-4">
+                  <Alert type="error">{saveError}</Alert>
+                </div>
+              )}
+              <EstimateResult result={result} renderActions={cardActions} />
+              {!canSave && <p className="mt-4 text-sm text-mist-400">Log in with a customer account to save quotes and order.</p>}
+            </>
           ) : (
             !busy && (
               <div className="card flex min-h-80 flex-col items-center justify-center text-center">

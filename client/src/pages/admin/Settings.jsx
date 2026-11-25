@@ -10,10 +10,11 @@ import { Alert, PageHeader, LoadingState, ErrorState, Badge } from '../../compon
 // Shows "923001234567" as "03001234567" in the form.
 const toLocalPhone = (p) => (p && /^92\d{10}$/.test(p) ? `0${p.slice(2)}` : p || '');
 
-// Form for advance %, contacts, admin email and bank accounts.
+// Form for advance %, electricity rate (estimator savings), contacts, admin email and bank accounts.
 function GeneralSettings({ settings, onSaved }) {
   const [form, setForm] = useState(() => ({
     advancePaymentPercent: settings.advancePaymentPercent,
+    electricityRatePerUnit: settings.electricityRatePerUnit,
     supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
     adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
     adminNotificationEmail: settings.adminNotificationEmail,
@@ -58,6 +59,7 @@ function GeneralSettings({ settings, onSaved }) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Advance payment (%)" name="advancePaymentPercent" type="number" min="5" max="100" value={form.advancePaymentPercent} onChange={(e) => set('advancePaymentPercent', e.target.value)} error={errors.advancePaymentPercent} hint="Applies to orders placed after saving." />
+        <FormField label="Electricity rate (Rs per unit)" name="electricityRatePerUnit" type="number" min="1" max="500" step="0.5" value={form.electricityRatePerUnit} onChange={(e) => set('electricityRatePerUnit', e.target.value)} error={errors.electricityRatePerUnit} hint="Used by the estimator for monthly savings and payback." />
         <FormField label="Admin notification email" name="adminNotificationEmail" type="email" value={form.adminNotificationEmail} onChange={(e) => set('adminNotificationEmail', e.target.value)} error={errors.adminNotificationEmail} hint="Receives alerts such as new payment proofs." />
         <FormField label="Support WhatsApp" name="supportWhatsapp" type="tel" placeholder="0300 1234567" value={form.supportWhatsapp} onChange={(e) => set('supportWhatsapp', e.target.value)} error={errors.supportWhatsapp} hint="Shown on the website; receives escalations." />
         <FormField label="Admin WhatsApp" name="adminWhatsapp" type="tel" placeholder="0300 1234567" value={form.adminWhatsapp} onChange={(e) => set('adminWhatsapp', e.target.value)} error={errors.adminWhatsapp} hint="Receives daily summaries." />

@@ -20,6 +20,10 @@ const settingsSchema = z.object({
     .int({ error: 'Whole numbers only' })
     .min(5, { error: 'At least 5%' })
     .max(100, { error: 'At most 100%' }),
+  electricityRatePerUnit: z.coerce
+    .number({ error: 'Enter the electricity rate per unit' })
+    .min(1, { error: 'At least Rs 1 per unit' })
+    .max(500, { error: 'At most Rs 500 per unit' }),
   supportWhatsapp: optionalPhoneField,
   adminWhatsapp: optionalPhoneField,
   adminNotificationEmail: z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })),
