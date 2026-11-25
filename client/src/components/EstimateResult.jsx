@@ -50,7 +50,7 @@ function OptionCard({ option, selected, actions }) {
       </p>
       {option.inverterLabel ? (
         <p className="text-mist-300">
-          {option.panelCount} × 585 W panels · <span className="font-semibold text-white">{option.inverterLabel}</span>
+          {option.panelCount} × {option.panelWatts || 585} W panels · <span className="font-semibold text-white">{option.inverterLabel}</span>
         </p>
       ) : (
         <p className="text-mist-300">{option.name}</p>
@@ -101,11 +101,11 @@ export default function EstimateResult({ result, renderActions, selectedKey }) {
         <Metric icon={Ruler} label="Roof space needed" value={`${result.roofAreaNeededSqft} sq ft`} />
       </div>
 
-      {result.budgetNote && (
-        <div className="mt-5">
-          <Alert type="info">{result.budgetNote}</Alert>
+      {(result.notes || (result.budgetNote ? [result.budgetNote] : [])).map((note) => (
+        <div key={note} className="mt-5">
+          <Alert type="info">{note}</Alert>
         </div>
-      )}
+      ))}
 
       <div className={`mt-5 grid gap-4 ${options.length > 1 ? 'sm:grid-cols-2' : ''}`}>
         {options.map((option) => (

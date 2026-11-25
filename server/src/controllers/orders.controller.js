@@ -54,7 +54,7 @@ async function findMyOrder(req) {
 }
 
 // POST /api/customer/orders — places an order from a saved quote (the option card the customer
-// chose: panel kW + inverter, priced again from today's rates) or directly from a fixed package.
+// chose: its panel count + inverter, priced again from today's rates) or directly from a fixed package.
 export async function createOrder(req, res) {
   const { quoteId, packageId, address, preferredDate, customerNotes } = req.body;
 
@@ -66,8 +66,8 @@ export async function createOrder(req, res) {
     if (!quote) throw ApiError.notFound('Quote not found');
     if (quote.status === 'ordered') throw ApiError.conflict('An order has already been placed for this quote');
     const choice = quote.result.options?.find((o) => o.key === quote.selectedOption);
-    if (choice?.inverters?.length) {
-      const design = designSystem(choice.capacityKw, await loadPricing());
+    if (choice?.panelCount && choice?.inverters?.length) {
+      const design = designSystem(choice.panelCount, await loadPricing());
       system = { ...design, custom: true };
     } else {
       // Quote saved before component-based sizing: order its package.
@@ -91,6 +91,7 @@ export async function createOrder(req, res) {
       capacityKw: system.capacityKw,
       custom: system.custom,
       panelCount: system.panelCount,
+      panelWatts: system.panelWatts,
       inverters: system.inverters,
       inverterLabel: system.inverterLabel,
       breakdown: system.breakdown,

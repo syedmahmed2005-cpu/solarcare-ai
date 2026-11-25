@@ -15,6 +15,7 @@ const optionSchema = new mongoose.Schema(
     name: String, // "10.5 kW solar system"
     capacityKw: Number, // panel kW
     panelCount: Number,
+    panelWatts: Number,
     inverters: [Number], // inverter sizes in kW, e.g. [12] or [10, 5]
     inverterLabel: String,
     price: Number,
@@ -57,6 +58,7 @@ const quoteSchema = new mongoose.Schema(
       roofAreaNeededSqft: Number,
       options: [optionSchema],
       budgetNote: String,
+      notes: [String], // roof and budget results shown above the cards
       electricityRatePerUnit: Number,
       assumptions: [String],
       warnings: [String],

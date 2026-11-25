@@ -166,6 +166,7 @@ const SETTINGS = [
   { key: 'peakSunHours', value: 5, description: 'Average peak sun hours per day used by the estimator (Pakistan)' },
   { key: 'systemEfficiency', value: 0.8, description: 'Overall system efficiency used by the estimator' },
   { key: 'electricityRatePerUnit', value: 60, description: 'Electricity rate (PKR per unit) used for savings and payback in the estimator' },
+  { key: 'panelWattage', value: 585, description: 'Estimator: watts per panel (inventory item PNL-585-NB)' },
   { key: 'panelRatePerKw', value: 65000, description: 'Estimator: panels + structure + cabling + protection, PKR per kW' },
   { key: 'inverterPrices', value: { 3: 160000, 5: 230000, 8: 330000, 10: 410000, 12: 490000 }, description: 'Estimator: price per standard inverter size (kW to PKR)' },
   { key: 'installationFee', value: 50000, description: 'Estimator: installation fee per system (PKR)' },

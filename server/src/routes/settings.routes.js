@@ -25,6 +25,11 @@ const settingsSchema = z.object({
     .number({ error: 'Enter the electricity rate per unit' })
     .min(1, { error: 'At least Rs 1 per unit' })
     .max(500, { error: 'At most Rs 500 per unit' }),
+  panelWattage: z.coerce
+    .number({ error: 'Enter the panel wattage' })
+    .int({ error: 'Whole watts only' })
+    .min(100, { error: 'At least 100 W' })
+    .max(1000, { error: 'At most 1000 W' }),
   panelRatePerKw: z.coerce
     .number({ error: 'Enter the panel rate per kW' })
     .min(10000, { error: 'At least Rs 10,000 per kW' })

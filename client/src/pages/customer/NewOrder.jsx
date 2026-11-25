@@ -147,7 +147,7 @@ export default function NewOrder() {
             <h2 className="mt-2 text-xl font-semibold">{designed ? choice.name : pkg.name}</h2>
             <p className="text-sm text-mist-400">
               {designed
-                ? `${choice.panelCount} × 585 W panels · ${choice.inverterLabel}`
+                ? `${choice.panelCount} × ${choice.panelWatts || 585} W panels · ${choice.inverterLabel}`
                 : `${pkg.capacityKw} kW · ${pkg.panels?.count} × ${pkg.panels?.wattage} W panels`}
             </p>
             <dl className="mt-5 divide-y divide-white/8">

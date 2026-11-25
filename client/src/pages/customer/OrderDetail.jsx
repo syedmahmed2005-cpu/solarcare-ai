@@ -90,7 +90,7 @@ export default function OrderDetail() {
                     {systemName(order)} ({systemKw(order)} kW)
                     {order.system?.custom && (
                       <span className="block text-xs text-mist-500">
-                        {order.system.panelCount} × 585 W panels · {order.system.inverterLabel}
+                        {order.system.panelCount} × {order.system.panelWatts || 585} W panels · {order.system.inverterLabel}
                       </span>
                     )}
                   </InfoRow>

@@ -20,6 +20,7 @@ const orderSchema = new mongoose.Schema(
       capacityKw: Number, // panel kW
       custom: { type: Boolean, default: false },
       panelCount: Number,
+      panelWatts: Number,
       inverters: [Number], // inverter sizes in kW
       inverterLabel: String,
       breakdown: { panels: Number, inverter: Number, installation: Number },
