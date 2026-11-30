@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
   LifeBuoy, MessageCircle, Star, User, CalendarDays, CalendarClock, Briefcase, Users,
   FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
+  MapPinned,
 } from 'lucide-react';
 
 // Public navbar links. `to` = a separate page (active by route);
@@ -39,6 +40,7 @@ export const AREAS = {
       { path: 'tickets', label: 'Support Tickets', icon: LifeBuoy, summary: 'Report a problem and follow its status until it is resolved.', day: 2 },
       { path: 'assistant', label: 'AI Assistant', icon: MessageCircle, summary: 'Chat with the SolarCare assistant, which knows your orders and warranty.', day: 3 },
       { path: 'reviews', label: 'Reviews', icon: Star, summary: 'Rate your installation or service visit with 1–5 stars and a written review.', day: 3 },
+      { path: 'visit-us', label: 'Visit Us', icon: MapPinned, summary: 'Find the SolarCare customer office in Johar Town and plan your visit.', day: 3 },
       { path: 'profile', label: 'Profile', icon: User, summary: 'Your name, phone number, address and password.', day: 1 },
     ],
   },
