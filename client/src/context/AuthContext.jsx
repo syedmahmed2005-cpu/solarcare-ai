@@ -61,7 +61,17 @@ export function AuthProvider({ children }) {
     [startSession],
   );
 
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, login, register, logout]);
+  // Reloads the current account after profile changes so the whole dashboard stays in sync.
+  const refreshUser = useCallback(async () => {
+    const data = await api('/auth/me');
+    setUser(data.user);
+    return data;
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, loading, login, register, logout, refreshUser }),
+    [user, loading, login, register, logout, refreshUser],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

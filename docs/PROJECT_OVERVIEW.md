@@ -3,7 +3,7 @@
 > Presentation guide for the Web Technologies final project (COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105).
 > **Keep this file updated** whenever a module is added or changed (CLAUDE.md sections 12 and 13).
 
-**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface including quotation and warranty management, the technician interface, tickets + service visits, customer records and reviews, admin analytics, and the knowledge-base ingestion/retrieval module are built. n8n workflows and the customer-facing AI chatbot are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
+**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface including quotation and warranty management, the technician interface, tickets + service visits, customer records and reviews, shared customer/technician profile management, admin analytics, and the knowledge-base ingestion/retrieval module are built. n8n workflows and the customer-facing AI chatbot are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
 
 ---
 
@@ -82,7 +82,7 @@ solarcare-ai/
 | `src/lib/api.js` | `api()` fetch wrapper (adds the JWT, readable errors) and the `useApiData` hook |
 | `src/lib/format.js` | Money, date, phone and status-label helpers; estimate options (`estimateOptions`, `chosenOption`) and order system names (`systemName`) |
 | `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
-| `src/context/AuthContext.jsx` | Current user, login / register / logout |
+| `src/context/AuthContext.jsx` | Current user, login / register / logout, and refreshing account details after profile edits |
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
 | `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
 | `src/layouts/PublicLayout.jsx` | Public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
@@ -103,6 +103,7 @@ solarcare-ai/
 | `src/components/PrintSheet.jsx` | Printable "paper" page with letterhead and a Print button (warranty, receipts); light in both themes |
 | `src/pages/public/` | `Home` (hero + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
+| `src/pages/Profile.jsx` | Shared customer/technician page for contact details, address and password; technicians also see admin-controlled skills and service areas |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews` |
 | `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews` |
 | `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
@@ -178,7 +179,7 @@ The customer fills in the order form and clicks **Place order**.
 
 | Module | What it does | Server files | Client pages | Interface |
 |---|---|---|---|---|
-| **Auth** | Register (customers only), login, "who am I", JWT + roles | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All |
+| **Auth & profiles** | Register (customers only), login, "who am I", JWT + roles, own contact/address update and current-password-verified password change. Technician skills/service areas remain admin-controlled | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, `Profile.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | All logged-in roles; profile pages for customer and technician |
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
 | **Settings** | Advance %, estimator pricing (panel wattage, max DC/AC ratio, Best value minimum saving, panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
 | **Quotes / estimator** | Smart Requirement Form → component-based "Full coverage" and "Best value" / "Best within your budget" cards (panels + inverter + installation) with savings and payback; customers save or order either card; admins filter/search quotations and inspect the saved requirements and selected design | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx`, admin `Quotations.jsx` | Public, customer, admin |

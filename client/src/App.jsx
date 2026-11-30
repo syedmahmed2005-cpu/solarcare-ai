@@ -48,6 +48,7 @@ import TechnicianJobs from './pages/technician/Jobs.jsx';
 import TechnicianJobDetail from './pages/technician/JobDetail.jsx';
 import TechnicianAvailability from './pages/technician/Availability.jsx';
 import TechnicianRatings from './pages/technician/Ratings.jsx';
+import Profile from './pages/Profile.jsx';
 import { AREAS } from './config/navigation.js';
 
 // Recharts is only needed on the admin dashboard, so load that page on demand instead of
@@ -67,6 +68,7 @@ const BUILT_PAGES = {
     receipts: CustomerReceipts,
     'service-history': CustomerServiceHistory,
     reviews: CustomerReviews,
+    profile: Profile,
   },
   technician: {
     '': TechnicianDashboard,
@@ -74,6 +76,7 @@ const BUILT_PAGES = {
     jobs: TechnicianJobs,
     availability: TechnicianAvailability,
     ratings: TechnicianRatings,
+    profile: Profile,
   },
   admin: {
     '': AdminDashboard,

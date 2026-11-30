@@ -42,3 +42,29 @@ export async function me(req, res) {
   }
   res.json(data);
 }
+
+// PATCH /api/auth/profile — updates the logged-in user's own contact details.
+export async function updateProfile(req, res) {
+  const { name, phone, address } = req.body;
+  req.user.name = name;
+  req.user.phone = phone;
+  req.user.address = address;
+  await req.user.save();
+  res.json({ success: true, user: req.user });
+}
+
+// POST /api/auth/password — changes the logged-in user's password after checking the old one.
+export async function changePassword(req, res) {
+  const { currentPassword, newPassword } = req.body;
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  if (!user || !(await user.comparePassword(currentPassword))) {
+    throw ApiError.badRequest('Current password is incorrect', [{ field: 'currentPassword', message: 'Current password is incorrect' }]);
+  }
+  if (await user.comparePassword(newPassword)) {
+    throw ApiError.badRequest('Choose a password different from your current password', [{ field: 'newPassword', message: 'New password must be different' }]);
+  }
+
+  await user.setPassword(newPassword);
+  await user.save();
+  res.json({ success: true, message: 'Password changed successfully' });
+}
