@@ -1,51 +1,187 @@
-// Floating assistant shortcut shown on public and customer pages. Signed-in customers open
-// the full account-aware assistant; visitors are directed to login first.
-import { useState } from 'react';
-import { MessageCircle, X, Sparkles } from 'lucide-react';
+// Compact SolarCare Assistant drawer shown on public and customer pages. Customers can read
+// and continue the saved conversation, start a new one, or expand into the full assistant.
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { Bot, ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
+import { api } from '../lib/api.js';
+import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { LogoMark } from './Logo.jsx';
-import { useAuth } from '../context/AuthContext.jsx';
+import { Alert, Spinner } from './ui.jsx';
 
-// Floating assistant button shown on every page. The Gemini RAG bot is wired in on Day 3.
+const QUICK_QUESTIONS = [
+  'What is my latest order status?',
+  'Is my warranty active?',
+  'How should I maintain my panels?',
+];
+
+// One compact chat bubble for the drawer.
+function DrawerMessage({ message }) {
+  const mine = message.role === 'user';
+  if (message.role === 'system') return <p className="mx-auto max-w-[90%] rounded-xl bg-leaf-500/10 px-3 py-2 text-center text-xs text-leaf-fg">{message.text}</p>;
+  return (
+    <div className={`flex gap-2 ${mine ? 'justify-end' : 'justify-start'}`}>
+      {!mine && <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-leaf-500/12 text-leaf-fg"><Bot className="h-3.5 w-3.5" /></span>}
+      <div className={`max-w-[82%] rounded-2xl px-3 py-2.5 text-sm leading-5 ${mine ? 'rounded-tr-sm bg-leaf-600 text-ink' : 'rounded-tl-sm bg-navy-950/65 text-mist-200 ring-1 ring-white/8'}`}>
+        <p className="whitespace-pre-wrap wrap-break-word">{message.text}</p>
+        {!mine && message.sources?.length > 0 && <p className="mt-2 border-t border-white/8 pt-1.5 text-[0.65rem] text-mist-500">Sources: {message.sources.join(', ')}</p>}
+      </div>
+    </div>
+  );
+}
+
+// Floating button plus the Instagram-style right chat drawer.
 export default function ChatWidget() {
-  const [open, setOpen] = useState(false);
   const { user } = useAuth();
-  const assistantPath = user?.role === 'customer' ? '/customer/assistant' : '/login';
+  const [open, setOpen] = useState(false);
+  const [loadedFor, setLoadedFor] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [sessionId, setSessionId] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [suggestions, setSuggestions] = useState([]);
+  const [escalation, setEscalation] = useState(null);
+  const endRef = useRef(null);
+  const isCustomer = user?.role === 'customer';
+
+  // Loads the customer's latest saved web conversation the first time the drawer opens.
+  useEffect(() => {
+    if (!open || !isCustomer || loadedFor === user._id) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    setNotice(null);
+    api('/customer/assistant')
+      .then((data) => {
+        if (cancelled) return;
+        setSessionId(data.session?._id || '');
+        setMessages(data.session?.messages || []);
+        setEscalation(data.session?.pendingEscalation || null);
+        setLoadedFor(user._id);
+      })
+      .catch((error) => !cancelled && setNotice({ type: 'error', text: error.message }))
+      .finally(() => !cancelled && setLoading(false));
+    return () => { cancelled = true; };
+  }, [open, isCustomer, loadedFor, user?._id]);
+
+  // Escape closes the drawer without losing the saved conversation.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => event.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [open, messages, busy]);
+
+  // Starts a separate conversation and keeps older sessions in the database.
+  async function newConversation() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const data = await api('/customer/assistant/sessions', { method: 'POST' });
+      setSessionId(data.session._id);
+      setMessages(data.session.messages);
+      setSuggestions([]);
+      setEscalation(null);
+      setInput('');
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Sends one message through the same backend used by the full Assistant page.
+  async function send(text = input) {
+    const clean = text.trim();
+    if (!isCustomer || clean.length < 2 || busy) return;
+    setBusy(true);
+    setNotice(null);
+    setSuggestions([]);
+    setInput('');
+    setMessages((current) => [...current, { role: 'user', text: clean, at: new Date().toISOString() }]);
+    try {
+      const data = await api('/customer/assistant/messages', { method: 'POST', body: { ...(sessionId ? { sessionId } : {}), message: clean } });
+      setSessionId(data.sessionId);
+      setMessages((current) => [...current, data.message]);
+      setSuggestions(data.suggestedQuestions || []);
+      setEscalation(data.escalation);
+    } catch (error) {
+      setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === 'user' && message.text === clean)));
+      setInput(clean);
+      setNotice({ type: 'error', text: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onKeyDown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <>
+      {open && <button type="button" className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px]" onClick={() => setOpen(false)} aria-label="Close assistant drawer" />}
       {open && (
-        <div className="card w-80 p-0" role="dialog" aria-label="SolarCare assistant">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <LogoMark className="h-7 w-7" />
-              <div>
-                <p className="text-sm font-semibold text-white">SolarCare Assistant</p>
-                <p className="text-xs text-leaf-fg">AI support</p>
-              </div>
+        <aside className="fixed inset-y-0 right-0 z-[60] flex w-full flex-col border-l border-white/10 bg-navy-900 shadow-2xl shadow-black/50 sm:w-[390px]" role="dialog" aria-modal="true" aria-label="SolarCare Assistant">
+          <header className="flex items-center gap-3 border-b border-white/8 bg-navy-950/70 px-4 py-3 backdrop-blur">
+            <div className="relative"><LogoMark className="h-10 w-10" /><Sparkles className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">SolarCare Assistant</h2><p className="flex items-center gap-1.5 text-xs text-leaf-fg"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Ready to help</p></div>
+            {isCustomer && <button type="button" onClick={newConversation} disabled={busy} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="New conversation" title="New conversation"><Plus className="h-4 w-4" /></button>}
+            {isCustomer && <Link to="/customer/assistant" onClick={() => setOpen(false)} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Expand assistant" title="Open full assistant"><Maximize2 className="h-4 w-4" /></Link>}
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Close assistant"><X className="h-4 w-4" /></button>
+          </header>
+
+          {!isCustomer ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-leaf-500/12 text-leaf-fg"><MessageCircle className="h-8 w-8" /></div>
+              <h2 className="mt-5 text-xl font-semibold">Chat with SolarCare</h2>
+              <p className="mt-2 max-w-xs text-sm leading-6 text-mist-400">Sign in as a customer to ask about your orders, warranty, maintenance and safe troubleshooting.</p>
+              {user ? <Link to={dashboardPathFor(user.role)} className="btn-primary mt-6" onClick={() => setOpen(false)}>Return to your dashboard</Link> : <Link to="/login" state={{ from: '/customer/assistant' }} className="btn-primary mt-6" onClick={() => setOpen(false)}><LogIn className="h-4 w-4" />Log in to chat</Link>}
+              {!user && <Link to="/register" state={{ from: '/customer/assistant' }} className="btn-ghost mt-2" onClick={() => setOpen(false)}>Create customer account</Link>}
             </div>
-            <button onClick={() => setOpen(false)} className="rounded-lg p-1 text-mist-400 hover:bg-white/10 hover:text-white" aria-label="Close chat">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="space-y-3 px-4 py-5 text-sm text-mist-300">
-            <p className="rounded-xl rounded-tl-sm bg-navy-950/60 p-3">
-              Assalam-o-Alaikum! Ask about SolarCare orders, warranty, maintenance and safe troubleshooting.
-            </p>
-            <p className="flex items-center gap-2 text-xs text-mist-500">
-              <Sparkles className="h-3.5 w-3.5 text-solar-fg" /> Answers use approved guides and your account details.
-            </p>
-            <Link to={assistantPath} className="btn-primary w-full" onClick={() => setOpen(false)}>{user?.role === 'customer' ? 'Open assistant' : 'Log in to continue'}</Link>
-          </div>
-        </div>
+          ) : (
+            <>
+              <div className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-live="polite">
+                {loading && <div className="flex justify-center py-12"><Spinner label="Loading conversation…" /></div>}
+                {!loading && messages.length === 0 && (
+                  <div className="rounded-2xl border border-leaf-500/20 bg-leaf-500/6 p-4">
+                    <p className="text-sm leading-6 text-mist-200">Assalam-o-Alaikum! Ask me about your SolarCare orders, warranty, maintenance or a system problem.</p>
+                    <div className="mt-4 space-y-2">{QUICK_QUESTIONS.map((question) => <button key={question} type="button" onClick={() => send(question)} className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2.5 text-left text-xs text-mist-300 transition hover:border-leaf-500/35"><span>{question}</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /></button>)}</div>
+                  </div>
+                )}
+                {messages.map((message, index) => <DrawerMessage key={`${message.at || 'message'}-${index}`} message={message} />)}
+                {busy && <div className="flex items-center gap-2 text-xs text-mist-400"><Bot className="h-4 w-4 text-leaf-fg" /><span className="animate-pulse">Checking your account and guides…</span></div>}
+                {suggestions.length > 0 && !escalation && <div className="flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => send(suggestion)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[0.68rem] text-mist-300 hover:border-leaf-500/40">{suggestion}</button>)}</div>}
+                {escalation && <div className="rounded-xl border border-solar-500/30 bg-solar-500/8 p-3"><p className="text-xs leading-5 text-solar-fg-soft">{escalation.reason || 'SolarCare support should take over this case.'}</p><Link to="/customer/assistant" onClick={() => setOpen(false)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-white">Continue in full assistant <Maximize2 className="h-3.5 w-3.5" /></Link></div>}
+                <div ref={endRef} />
+              </div>
+
+              <footer className="border-t border-white/8 bg-navy-950/55 p-3">
+                {notice && <Alert type={notice.type} className="mb-2">{notice.text}</Alert>}
+                <div className="flex items-end gap-2">
+                  <textarea className="input max-h-28 min-h-11 resize-none" rows={1} maxLength={1000} placeholder="Type a message…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={busy || loading} aria-label="Assistant message" />
+                  <button type="button" className="btn-primary h-11 w-11 shrink-0 p-0" onClick={() => send()} disabled={busy || loading || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /></button>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3 text-[0.65rem] text-mist-500"><span>Enter to send · Shift+Enter for a new line</span><Link to="/customer/assistant" onClick={() => setOpen(false)} className="shrink-0 font-semibold text-leaf-fg">Full view</Link></div>
+              </footer>
+            </>
+          )}
+        </aside>
       )}
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105"
-        aria-label={open ? 'Close chat' : 'Open chat'}
-      >
-        {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
-      </button>
-    </div>
+
+      {!open && (
+        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500" aria-label="Open SolarCare Assistant">
+          <LogoMark className="h-9 w-9" />
+          <span className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-solar-400 ring-2 ring-navy-900"><Sparkles className="h-2.5 w-2.5" /></span>
+        </button>
+      )}
+    </>
   );
 }
