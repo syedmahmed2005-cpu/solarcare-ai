@@ -127,6 +127,9 @@ function areaRoutes(area) {
       <Suspense fallback={<div className="card text-sm text-mist-400">Loading page…</div>}><Built /></Suspense>
     ) : <Placeholder key={item.path || 'index'} item={item} isHome={!item.path} />;
   };
+  // Built pages that have no sidebar item (e.g. Profile, opened from the sidebar footer card).
+  const navPaths = new Set(nav.map((item) => item.path));
+  const pagesWithoutNavItem = Object.keys(built).filter((path) => !navPaths.has(path));
 
   return (
     <Route
@@ -140,6 +143,9 @@ function areaRoutes(area) {
       {nav.map((item) =>
         item.path ? <Route key={item.path} path={item.path} element={page(item)} /> : <Route key="index" index element={page(item)} />,
       )}
+      {pagesWithoutNavItem.map((path) => (
+        <Route key={path} path={path} element={page({ path })} />
+      ))}
       {(EXTRA_ROUTES[area] || []).map(({ path, Component, item }) => {
         if (Component) return <Route key={path} path={path} element={<Component />} />;
         const parent = nav.find((n) => path.startsWith(`${n.path}/`));

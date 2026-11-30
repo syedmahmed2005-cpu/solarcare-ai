@@ -2,7 +2,7 @@
 // with theme toggle, user name and logout, and the page content.
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Menu, X, LogOut, Globe } from 'lucide-react';
+import { Menu, X, LogOut } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -16,10 +16,30 @@ const ROLE_BADGE = {
   admin: 'bg-sky-500/15 text-sky-fg',
 };
 
+// Sidebar footer identity card colours per role (same role colours as the badges).
+const IDENTITY_STYLES = {
+  customer: {
+    avatar: 'from-leaf-500 to-leaf-600 shadow-leaf-500/15 ring-leaf-500/15 group-hover:ring-leaf-500/35',
+    hoverText: 'group-hover:text-leaf-fg',
+    fallbackName: 'Customer',
+  },
+  technician: {
+    avatar: 'from-solar-400 to-solar-500 shadow-solar-500/15 ring-solar-500/15 group-hover:ring-solar-500/35',
+    hoverText: 'group-hover:text-solar-fg',
+    fallbackName: 'Technician',
+  },
+  admin: {
+    avatar: 'from-sky-400 to-sky-500 shadow-sky-500/15 ring-sky-500/15 group-hover:ring-sky-500/35',
+    hoverText: 'group-hover:text-sky-fg',
+    fallbackName: 'Administrator',
+  },
+};
+
 // Shared shell for the customer, technician and admin interfaces.
 export default function DashboardLayout({ area }) {
   const { user, logout } = useAuth();
   const { title, base, nav } = AREAS[area];
+  const identity = IDENTITY_STYLES[area];
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
@@ -85,22 +105,17 @@ export default function DashboardLayout({ area }) {
           );
         })}
       </nav>
+      {/* Identity card: the only sidebar link to this role's Profile page. */}
       <div className="border-t border-white/5 p-3">
-        {area === 'customer' || area === 'admin' ? (
-          <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || area} profile`}>
-            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-sm font-bold text-ink shadow-md ring-2 transition ${area === 'admin' ? 'from-sky-400 to-sky-500 shadow-sky-500/15 ring-sky-500/15 group-hover:ring-sky-500/35' : 'from-leaf-500 to-leaf-600 shadow-leaf-500/15 ring-leaf-500/15 group-hover:ring-leaf-500/35'}`}>
-              {user?.name?.[0]?.toUpperCase() || (area === 'admin' ? 'A' : 'C')}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">{user?.name || (area === 'admin' ? 'Administrator' : 'Customer')}</p>
-              <p className={`text-xs text-mist-500 transition ${area === 'admin' ? 'group-hover:text-sky-fg' : 'group-hover:text-leaf-fg'}`}>View profile</p>
-            </div>
-          </Link>
-        ) : (
-          <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-mist-400 hover:bg-white/5 hover:text-white">
-            <Globe className="h-4.5 w-4.5" /> Public website
-          </Link>
-        )}
+        <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-sm font-bold text-ink shadow-md ring-2 transition ${identity.avatar}`}>
+            {user?.name?.[0]?.toUpperCase() || identity.fallbackName[0]}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-white">{user?.name || identity.fallbackName}</p>
+            <p className={`text-xs text-mist-500 transition ${identity.hoverText}`}>View profile</p>
+          </div>
+        </Link>
       </div>
     </div>
   );

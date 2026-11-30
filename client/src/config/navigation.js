@@ -2,7 +2,7 @@
 // technician and admin interfaces (with a short description used by placeholder pages).
 import {
   LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
-  LifeBuoy, MessageCircle, Star, User, CalendarDays, CalendarClock, Briefcase, Users,
+  LifeBuoy, MessageCircle, Star, CalendarDays, CalendarClock, Briefcase, Users,
   FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
   MapPinned,
 } from 'lucide-react';
@@ -52,7 +52,6 @@ export const AREAS = {
       { path: 'jobs', label: 'My Jobs', icon: Briefcase, summary: 'Job details with customer, address, map link, complaint summary and equipment. Update status, upload photos and mark complete.', day: 2 },
       { path: 'availability', label: 'Availability', icon: CalendarClock, summary: 'Set working days, hours and leave days.', day: 2 },
       { path: 'ratings', label: 'My Ratings', icon: Star, summary: 'Your customer ratings and feedback.', day: 3 },
-      { path: 'profile', label: 'Profile', icon: User, summary: 'Your contact details, skills and service areas.', day: 2 },
     ],
   },
   admin: {
