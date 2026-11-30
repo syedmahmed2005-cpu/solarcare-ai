@@ -1,4 +1,4 @@
-// ChatSession model (AI assistant, Day 3): one conversation on the web widget or WhatsApp,
+// ChatSession model (customer assistant): one conversation on the web portal or WhatsApp,
 // with messages, escalation flag and linked ticket.
 import mongoose from 'mongoose';
 
@@ -21,6 +21,15 @@ const chatSessionSchema = new mongoose.Schema(
     escalated: { type: Boolean, default: false },
     escalationReason: String,
     ticket: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket' },
+    // Structured handoff proposed by the assistant; a ticket is created only after confirmation.
+    pendingEscalation: {
+      category: String,
+      description: String,
+      attemptedSteps: [String],
+      reason: String,
+      needsTechnician: Boolean,
+      relatedOrderCode: String,
+    },
     lastMessageAt: { type: Date, default: Date.now },
   },
   { timestamps: true },

@@ -3,7 +3,7 @@
 > Presentation guide for the Web Technologies final project (COMSATS Lahore) by Syed Muhammad Ahmed (FA24-BCS-120) and Sheikh Mehdi Raza (FA24-BCS-105).
 > **Keep this file updated** whenever a module is added or changed (CLAUDE.md sections 12 and 13).
 
-**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface including quotation and warranty management, the technician interface, tickets + service visits, customer records and reviews, shared customer/technician profile management, admin analytics, and the knowledge-base ingestion/retrieval module are built. n8n workflows and the customer-facing AI chatbot are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
+**Status:** Day 1 (foundation, public site, customer ordering, email), the Day 2 admin interface including quotation and warranty management, the technician interface, tickets + service visits, customer records and reviews, shared portal profiles, admin analytics, the knowledge base, and the signed-in customer assistant are built. n8n workflows and the Chatwoot/WhatsApp channel adapters are still to come (see the automation & AI checklist in CLAUDE.md section 8a); WhatsApp (WAHA) and Chatwoot wait until a WhatsApp number is arranged. They are marked *(planned)* below.
 
 ---
 
@@ -30,8 +30,8 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - Outside services:
   - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
   - **Brevo** sends emails through its HTTP API.
-  - **Google Gemini** *(planned)* will power the AI bot and the document search.
-  - **Chatwoot** *(planned, waits for a WhatsApp number)* runs the website chat and the human handoff. Our Gemini bot is connected to it as a Chatwoot **Agent Bot** through a webhook; we do not build our own chat widget.
+  - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
+  - **Chatwoot** *(planned, waits for a WhatsApp number)* will provide the public website widget and human agent inbox. Its Agent Bot adapter will reuse the same channel-independent assistant logic; the current portal page is for signed-in customers, not a replacement public chat widget.
   - **WAHA** *(planned, waits for a WhatsApp number)* will send WhatsApp messages and be the bot's WhatsApp channel.
   - **n8n** *(planned)* will run scheduled jobs such as reminders and daily summaries, by calling protected `/api/internal/*` endpoints.
 - The bot is one channel-independent service with thin adapters (Chatwoot web, WhatsApp via WAHA).
@@ -46,7 +46,7 @@ flowchart LR
   API -- "Mongoose" --> DB[("MongoDB Atlas")]
   API -- "image uploads" --> CL["Cloudinary"]
   API -- "emails (HTTP API)" --> BR["Brevo"]
-  API -. "chat + embeddings (planned)" .-> GE["Google Gemini"]
+  API -- "assistant + embeddings" --> GE["Google Gemini"]
   API -. "WhatsApp messages (planned)" .-> WA["WAHA (Docker)"]
   CW["Chatwoot (Docker, planned)<br/>website chat + human handoff"] -. "Agent Bot webhook" .-> API
   N8N["n8n workflows (Docker, planned)"] -. "X-Internal-Key<br/>/api/internal/*" .-> API
@@ -95,7 +95,7 @@ solarcare-ai/
 | `src/components/EstimateResult.jsx` | Estimator result: "Full coverage" and "Best value" / "Best within your budget" cards (panel kW, inverter, price breakdown, advance, generation, coverage, savings, payback, closest fixed package), assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
-| `src/components/ChatWidget.jsx` | Floating chat button placeholder; to be replaced by the Chatwoot website widget |
+| `src/components/ChatWidget.jsx` | Floating shortcut to the signed-in customer assistant; public visitors are sent to login (Chatwoot adapter comes later) |
 | `src/components/JobCard.jsx` | One job in the technician lists (time, customer, address, system or complaint, status) |
 | `src/components/TicketTimeline.jsx` | Ticket steps Open → In review → Visit scheduled → Resolved → Closed, with the dated history |
 | `src/components/TicketMessages.jsx` | Ticket conversation (customer, support, technician, system) with a reply box |
@@ -104,7 +104,7 @@ solarcare-ai/
 | `src/pages/public/` | `Home` (hero + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
-| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews` |
+| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff) |
 | `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews` |
 | `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
@@ -129,6 +129,7 @@ solarcare-ai/
 | `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot (installations, and service visits with skills from the complaint) |
 | `src/services/ai.js` | The only place that calls Gemini: `generateJson`, `classifyComplaint` (category check, safety, summary, duplicate) |
 | `src/services/knowledge.js` | Extracts PDF/TXT/Markdown text, creates starter guides, chunks documents, generates Gemini embeddings and retrieves passages with cosine similarity |
+| `src/controllers/assistant.controller.js` | Signed-in web assistant: customer-owned order/warranty context, safe RAG answers, saved history and confirmed ticket handoff |
 | `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails; books or moves visits (`bookServiceVisit`) and books safety visits automatically (`autoBookVisit`) |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
@@ -141,7 +142,7 @@ solarcare-ai/
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
 `auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
 Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`.
-Models for the planned modules already exist: Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
+Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---
 
@@ -195,7 +196,7 @@ The customer fills in the order form and clicks **Place order**.
 | **Tickets + service visits** | Customer complaints (order, category, description, photos) → Gemini classification (keywords only if Gemini fails), duplicate linking, safety advice + high priority + required visit, warranty check, overdue flag; admin reply, status, visit booking with the scheduling engine; the technician completes the visit → ticket resolved + service record; emails at each step | `tickets.routes.js`, `tickets.controller.js`, `Ticket.js`, `services/tickets.js`, `services/ai.js`, `technicians.controller.js` (visits) | customer `Tickets`, `NewTicket`, `TicketDetail`; admin `Tickets`, `TicketDetail`; technician `JobDetail`, `JobCard` | Customer, admin, technician |
 | **Customer records** | Warranty (equipment, dates, days left, status, printable certificate), receipts RC-/IR- (printable), service history per order (installation + visits with photos) | `warranties.routes.js`, `warranties.controller.js`, `Warranty.js`; `orders.controller.js` (`listMyReceipts`, `getMyReceipt`, `getMyServiceHistory`) | customer `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `PrintSheet.jsx` | Customer |
 | *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
-| *AI assistant + RAG (partial)* | Knowledge ingestion, embeddings and retrieval test are built; the Gemini bot, customer/order context, Chatwoot Agent Bot adapter, WhatsApp adapter and human handoff are pending | `services/knowledge.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js`, `ChatSession.js` | admin `KnowledgeBase`; Chatwoot website widget *(pending)* | Admin; later public/customer |
+| **Customer assistant + RAG** | Saved web conversations, approved knowledge retrieval with source titles, customer-owned order/warranty context, strict electrical-safety response, safe fallback, and explicit confirmation before a support ticket is created or linked. Chatwoot/WhatsApp adapters remain pending | `assistant.routes.js`, `assistant.controller.js`, `ChatSession.js`, `services/ai.js`, `services/knowledge.js`, `services/tickets.js` | customer `Assistant.jsx`; `ChatWidget.jsx` shortcut | Customer |
 | **Reviews** | Customer rates each completed installation / visit (real stars + text); Gemini sentiment + themes (keyword fallback); technician average; admin filters and Gemini summary of recurring issues per technician; internal endpoints for n8n rating requests | `reviews.routes.js`, `reviews.controller.js`, `Review.js`, `services/ai.js` | customer `Reviews`; technician `Ratings`; admin `Reviews`; `StarRating.jsx` | Customer, technician, admin |
 | **Knowledge base** | Admin creates text documents or uploads PDF/TXT/Markdown, installs project-owned FAQ/safety/warranty/maintenance guides, tracks indexing and tests retrieved passages; Gemini creates 3072-dimension embeddings and MongoDB stores the chunks | `knowledge.routes.js`, `knowledge.controller.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js`, `services/knowledge.js`, `services/ai.js` | admin `KnowledgeBase.jsx` | Admin |
 | **Analytics charts** | Live MongoDB aggregates for sales/order value, verified advances, daily orders, ticket status and resolution time, active technician jobs and review distribution | `dashboard.controller.js` | admin `Dashboard` | Admin |

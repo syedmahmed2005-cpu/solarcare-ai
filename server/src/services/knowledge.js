@@ -161,3 +161,26 @@ export async function searchKnowledge(query, limit = 5) {
     .slice(0, limit)
     .map((result) => ({ ...result, score: Math.round(result.score * 1000) / 1000 }));
 }
+
+// Keyword retrieval fallback used when the embedding service is temporarily unavailable.
+export async function searchKnowledgeLexical(query, limit = 5) {
+  const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])];
+  if (!words.length) return [];
+  const chunks = await KnowledgeChunk.find().populate('doc', 'title type sourceUrl status').lean();
+  return chunks
+    .filter((chunk) => chunk.doc?.status === 'indexed')
+    .map((chunk) => {
+      const haystack = `${chunk.doc.title} ${chunk.text}`.toLowerCase();
+      const matches = words.filter((word) => haystack.includes(word)).length;
+      return {
+        chunkId: chunk._id,
+        text: chunk.text,
+        score: matches / words.length,
+        document: { id: chunk.doc._id, title: chunk.doc.title, type: chunk.doc.type, sourceUrl: chunk.doc.sourceUrl },
+      };
+    })
+    .filter((result) => result.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((result) => ({ ...result, score: Math.round(result.score * 1000) / 1000 }));
+}

@@ -27,6 +27,7 @@ import CustomerReceipts from './pages/customer/Receipts.jsx';
 import PrintReceipt from './pages/customer/PrintReceipt.jsx';
 import CustomerServiceHistory from './pages/customer/ServiceHistory.jsx';
 import CustomerReviews from './pages/customer/Reviews.jsx';
+import CustomerAssistant from './pages/customer/Assistant.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
 import AdminOrderDetail from './pages/admin/OrderDetail.jsx';
 import AdminPayments from './pages/admin/Payments.jsx';
@@ -68,6 +69,7 @@ const BUILT_PAGES = {
     receipts: CustomerReceipts,
     'service-history': CustomerServiceHistory,
     reviews: CustomerReviews,
+    assistant: CustomerAssistant,
     profile: Profile,
   },
   technician: {

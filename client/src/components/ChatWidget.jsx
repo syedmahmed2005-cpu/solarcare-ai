@@ -1,12 +1,16 @@
-// Floating chat button shown on public and customer pages (public + customer interfaces).
-// The Gemini-powered assistant is connected on Day 3; for now it shows a welcome message.
+// Floating assistant shortcut shown on public and customer pages. Signed-in customers open
+// the full account-aware assistant; visitors are directed to login first.
 import { useState } from 'react';
 import { MessageCircle, X, Sparkles } from 'lucide-react';
+import { Link } from 'react-router';
 import { LogoMark } from './Logo.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 // Floating assistant button shown on every page. The Gemini RAG bot is wired in on Day 3.
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const assistantPath = user?.role === 'customer' ? '/customer/assistant' : '/login';
 
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
@@ -26,12 +30,12 @@ export default function ChatWidget() {
           </div>
           <div className="space-y-3 px-4 py-5 text-sm text-mist-300">
             <p className="rounded-xl rounded-tl-sm bg-navy-950/60 p-3">
-              Assalam-o-Alaikum! I&apos;ll soon answer questions about packages, your orders, warranty and system
-              troubleshooting.
+              Assalam-o-Alaikum! Ask about SolarCare orders, warranty, maintenance and safe troubleshooting.
             </p>
             <p className="flex items-center gap-2 text-xs text-mist-500">
-              <Sparkles className="h-3.5 w-3.5 text-solar-fg" /> The AI assistant is being connected.
+              <Sparkles className="h-3.5 w-3.5 text-solar-fg" /> Answers use approved guides and your account details.
             </p>
+            <Link to={assistantPath} className="btn-primary w-full" onClick={() => setOpen(false)}>{user?.role === 'customer' ? 'Open assistant' : 'Log in to continue'}</Link>
           </div>
         </div>
       )}

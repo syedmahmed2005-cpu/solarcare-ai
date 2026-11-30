@@ -105,7 +105,7 @@ export default function DashboardLayout({ area }) {
         <Outlet />
       </main>
 
-      {area === 'customer' && <ChatWidget />}
+      {area === 'customer' && pathname !== '/customer/assistant' && <ChatWidget />}
     </div>
   );
 }
