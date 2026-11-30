@@ -13,4 +13,6 @@ const knowledgeChunkSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+knowledgeChunkSchema.index({ doc: 1, index: 1 }, { unique: true });
+
 export default mongoose.model('KnowledgeChunk', knowledgeChunkSchema);

@@ -5,7 +5,9 @@ import multer from 'multer';
 import { ApiError } from '../utils/ApiError.js';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const DOCUMENT_TYPES = ['application/pdf', 'text/plain', 'text/markdown'];
 export const MAX_IMAGE_MB = 5;
+export const MAX_DOCUMENT_MB = 10;
 
 export const MAX_PHOTOS_PER_UPLOAD = 5;
 
@@ -27,4 +29,15 @@ export const uploadPhotos = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMAGE_MB * 1024 * 1024, files: MAX_PHOTOS_PER_UPLOAD },
   fileFilter: imageFilter,
+});
+
+// One PDF, plain-text or Markdown knowledge-base document.
+export const uploadDocument = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_DOCUMENT_MB * 1024 * 1024, files: 1 },
+  fileFilter(req, file, cb) {
+    const markdownByName = file.originalname.toLowerCase().endsWith('.md');
+    if (DOCUMENT_TYPES.includes(file.mimetype) || markdownByName) return cb(null, true);
+    cb(ApiError.badRequest('Please upload a PDF, TXT or Markdown file', [{ field: file.fieldname, message: 'Only PDF, TXT and Markdown files are allowed' }]));
+  },
 });

@@ -33,7 +33,8 @@ export function errorHandler(err, req, res, next) {
     message = 'Your session has expired. Please log in again.';
   } else if (err?.name === 'MulterError') {
     status = 400;
-    message = err.code === 'LIMIT_FILE_SIZE' ? 'The file is too large. The maximum size is 5 MB.' : `Upload error: ${err.message}`;
+    const maxSize = err.field === 'file' ? '10 MB' : '5 MB';
+    message = err.code === 'LIMIT_FILE_SIZE' ? `The file is too large. The maximum size is ${maxSize}.` : `Upload error: ${err.message}`;
     details = [{ field: err.field || 'file', message }];
   } else if (err?.type === 'entity.parse.failed') {
     status = 400;

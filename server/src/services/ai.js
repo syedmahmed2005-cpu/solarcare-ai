@@ -6,6 +6,38 @@ import { config } from '../config/env.js';
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const TIMEOUT_MS = 15000;
+const EMBEDDING_TIMEOUT_MS = 30000;
+
+// Creates one retrieval embedding. Transient quota/capacity errors are retried twice.
+export async function embedText(text, taskType = 'RETRIEVAL_DOCUMENT') {
+  if (!config.gemini.apiKey) throw new Error('GEMINI_API_KEY is not set');
+  const model = `models/${config.gemini.embeddingModel}`;
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(`${GEMINI_BASE}/${model}:embedContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': config.gemini.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ model, content: { parts: [{ text }] }, taskType }),
+        signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = new Error(data.error?.message || `Gemini embedding HTTP ${res.status}`);
+        error.retryable = res.status === 429 || res.status === 503;
+        throw error;
+      }
+      const values = data.embedding?.values;
+      if (!Array.isArray(values) || !values.length) throw new Error('Gemini returned no embedding values');
+      return values;
+    } catch (error) {
+      lastError = error;
+      if (!error.retryable || attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+  throw lastError;
+}
 
 // Asks Gemini for a JSON answer that follows `schema` (OpenAPI-style) and returns the parsed object.
 export async function generateJson(prompt, schema) {

@@ -20,6 +20,7 @@ import warrantiesRoutes from './routes/warranties.routes.js';
 import reviewsRoutes from './routes/reviews.routes.js';
 import customersRoutes from './routes/customers.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
+import knowledgeRoutes from './routes/knowledge.routes.js';
 
 const app = express();
 
@@ -56,6 +57,7 @@ app.use('/api', warrantiesRoutes);
 app.use('/api', reviewsRoutes);
 app.use('/api', customersRoutes);
 app.use('/api', dashboardRoutes);
+app.use('/api', knowledgeRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
