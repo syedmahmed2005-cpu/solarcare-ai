@@ -86,7 +86,7 @@ solarcare-ai/
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
 | `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
 | `src/layouts/PublicLayout.jsx` | Rounded glass public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
-| `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for all portals; the customer sidebar footer shows a name/initial avatar card linked to Profile, while technician/admin retain the Public website shortcut |
+| `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for all portals; the customer sidebar footer name/initial avatar card is the only sidebar Profile access (no duplicate main-nav item), while technician/admin retain their Profile item and Public website shortcut |
 | `src/components/ui.jsx` | Small shared pieces: Spinner, Alert, ThemeToggle, PageHeader, badges, stat tiles, … |
 | `src/components/FormField.jsx` | Input, select and textarea with label and error message |
 | `src/components/Logo.jsx` | Sun + leaf logo mark and "SolarCare" wordmark |
