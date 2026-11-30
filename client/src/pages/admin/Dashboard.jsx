@@ -1,7 +1,7 @@
 // Admin interface dashboard (/admin): operational queues plus live sales, ticket,
 // technician workload and customer satisfaction analytics from MongoDB.
 import { Link } from 'react-router';
-import { ShoppingCart, CreditCard, CalendarCheck, CalendarClock, LifeBuoy, Boxes, ArrowRight } from 'lucide-react';
+import { ShoppingCart, CreditCard, CalendarCheck, CalendarClock, LifeBuoy, Boxes, ArrowRight, TriangleAlert } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -19,7 +19,7 @@ import {
 } from 'recharts';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { formatDateTime, formatPKR, systemName } from '../../lib/format.js';
-import { Alert, LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
+import { LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
 const CHART = {
@@ -63,6 +63,35 @@ export default function AdminDashboard() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {s && (
         <>
+          {data.lowStock.length > 0 && (
+            <section className="card relative overflow-hidden border-solar-500/35 bg-linear-to-br from-solar-500/12 via-navy-800/75 to-navy-950/60 p-0">
+              <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-solar-500/10 blur-3xl" />
+              <div className="relative flex flex-col gap-4 border-b border-solar-500/15 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-solar-500/15 text-solar-fg ring-1 ring-solar-500/25"><TriangleAlert className="h-5 w-5" /></div>
+                  <div>
+                    <p className="label-caps text-solar-fg">Inventory attention</p>
+                    <h2 className="mt-1 text-xl font-semibold">{data.lowStock.length} item{data.lowStock.length > 1 ? 's are' : ' is'} at or below the alert level</h2>
+                    <p className="mt-1 text-sm text-mist-400">Review availability before scheduling another installation.</p>
+                  </div>
+                </div>
+                <Link to="/admin/inventory?low=1" className="btn-solar shrink-0"><Boxes className="h-4 w-4" />Review inventory</Link>
+              </div>
+              <div className="relative grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
+                {data.lowStock.slice(0, 4).map((item) => (
+                  <div key={item._id} className="rounded-2xl border border-white/8 bg-navy-950/35 p-4 backdrop-blur-sm">
+                    <p className="truncate text-sm font-semibold text-white" title={item.name}>{item.name}</p>
+                    <div className="mt-3 flex items-end justify-between gap-3">
+                      <div><p className="font-display text-xl font-semibold text-danger-fg">{item.available} <span className="text-sm">{item.unit}</span></p><p className="text-xs text-mist-500">available now</p></div>
+                      <span className="rounded-full bg-solar-500/12 px-2.5 py-1 text-xs font-semibold text-solar-fg ring-1 ring-solar-500/25">Alert at {item.lowStockThreshold}</span>
+                    </div>
+                  </div>
+                ))}
+                {data.lowStock.length > 4 && <Link to="/admin/inventory?low=1" className="flex min-h-24 items-center justify-center rounded-2xl border border-dashed border-solar-500/30 bg-solar-500/5 p-4 text-center text-sm font-semibold text-solar-fg hover:bg-solar-500/10">+{data.lowStock.length - 4} more low-stock items</Link>}
+              </div>
+            </section>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard icon={ShoppingCart} label="Orders today" value={s.todaysOrders} to="/admin/orders" />
             <StatCard icon={CreditCard} label="Payments to verify" value={s.pendingVerifications} to="/admin/payments" tone={s.pendingVerifications ? 'orange' : 'green'} />
@@ -168,20 +197,6 @@ export default function AdminDashboard() {
               </div>
             </div>
           </section>
-
-          {data.lowStock.length > 0 && (
-            <Alert type="warning">
-              <p className="font-semibold">Low stock: {data.lowStock.length} item{data.lowStock.length > 1 ? 's' : ''} at or below the alert level</p>
-              <ul className="mt-1.5 space-y-0.5">
-                {data.lowStock.map((i) => (
-                  <li key={i._id}>
-                    {i.name} — {i.available} {i.unit} available (alert at {i.lowStockThreshold})
-                  </li>
-                ))}
-              </ul>
-              <Link to="/admin/inventory?low=1" className="mt-2 inline-block font-semibold underline underline-offset-2">Open inventory</Link>
-            </Alert>
-          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="card">
