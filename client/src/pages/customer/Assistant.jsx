@@ -159,19 +159,6 @@ export default function CustomerAssistant() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
         <div className="space-y-5">
-          <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
-            <section className="card flex min-w-0 flex-col justify-between gap-4 border-leaf-500/15 bg-linear-to-br from-leaf-500/8 to-navy-800/70 p-5 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Sparkles className="h-4 w-4" /></div><div><h2 className="text-sm font-semibold">Your systems</h2><p className="text-xs text-mist-400">Account context available to the assistant</p></div></div>
-                {orders.length ? (
-                  <div className="mt-4 flex flex-wrap gap-2">{orders.slice(0, 3).map((order) => <Link key={order.id} to={`/customer/orders/${order.orderCode}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2 transition hover:border-leaf-500/35"><span className="text-sm font-semibold">{order.orderCode}</span><span className="hidden max-w-40 truncate text-xs text-mist-400 sm:inline">{order.system}</span><Badge tone="sky">{ORDER_STATUS_LABELS[order.status] || order.status}</Badge></Link>)}</div>
-                ) : <p className="mt-3 text-sm text-mist-400">No orders yet. The assistant can still answer from approved SolarCare guides.</p>}
-              </div>
-              <Link to="/customer/orders" className="btn-ghost shrink-0 px-4">View all orders <ExternalLink className="h-4 w-4" /></Link>
-            </section>
-            <Alert type="info" className="h-full items-center">Answers use approved SolarCare content. Equipment-specific instructions should always come from the manufacturer manual or a qualified technician.</Alert>
-          </div>
-
           <section className="card flex min-h-[660px] min-w-0 flex-col overflow-hidden p-0 sm:min-h-[720px]">
             <div className="flex items-center justify-between gap-4 border-b border-white/8 bg-linear-to-r from-leaf-500/8 via-transparent to-solar-500/5 px-4 py-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
@@ -229,6 +216,19 @@ export default function CustomerAssistant() {
               </div>
             </div>
           </section>
+
+          <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+            <section className="card flex min-w-0 flex-col justify-between gap-4 border-leaf-500/15 bg-linear-to-br from-leaf-500/8 to-navy-800/70 p-5 sm:flex-row sm:items-center">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Sparkles className="h-4 w-4" /></div><div><h2 className="text-sm font-semibold">Your systems</h2><p className="text-xs text-mist-400">Account context available to the assistant</p></div></div>
+                {orders.length ? (
+                  <div className="mt-4 flex flex-wrap gap-2">{orders.slice(0, 3).map((order) => <Link key={order.id} to={`/customer/orders/${order.orderCode}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2 transition hover:border-leaf-500/35"><span className="text-sm font-semibold">{order.orderCode}</span><span className="hidden max-w-40 truncate text-xs text-mist-400 sm:inline">{order.system}</span><Badge tone="sky">{ORDER_STATUS_LABELS[order.status] || order.status}</Badge></Link>)}</div>
+                ) : <p className="mt-3 text-sm text-mist-400">No orders yet. The assistant can still answer from approved SolarCare guides.</p>}
+              </div>
+              <Link to="/customer/orders" className="btn-ghost shrink-0 px-4">View all orders <ExternalLink className="h-4 w-4" /></Link>
+            </section>
+            <Alert type="info" className="h-full items-center">Answers use approved SolarCare content. Equipment-specific instructions should always come from the manufacturer manual or a qualified technician.</Alert>
+          </div>
         </div>
       )}
     </div>
