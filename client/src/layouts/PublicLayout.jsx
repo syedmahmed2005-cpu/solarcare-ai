@@ -115,8 +115,8 @@ export default function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-navy-900/80 backdrop-blur-lg">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5">
+        <div className="mx-auto flex h-18 max-w-[95rem] items-center justify-between rounded-2xl border border-white/10 bg-navy-950/82 px-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:px-6">
           <Logo />
           <nav className="hidden items-center gap-4 lg:flex xl:gap-7">{PUBLIC_LINKS.map(navLink)}</nav>
           <div className="hidden items-center gap-2 lg:flex">
@@ -131,7 +131,7 @@ export default function PublicLayout() {
           </div>
         </div>
         {open && (
-          <div className="border-t border-white/5 px-4 pb-5 lg:hidden">
+          <div className="mx-auto mt-2 max-w-[95rem] rounded-2xl border border-white/10 bg-navy-950/95 px-4 pb-5 shadow-2xl backdrop-blur-xl lg:hidden">
             <nav className="flex flex-col items-start gap-3 py-4">{PUBLIC_LINKS.map(navLink)}</nav>
             <div className="flex gap-2">{authButtons}</div>
           </div>
