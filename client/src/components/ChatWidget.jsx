@@ -1,4 +1,4 @@
-// Compact SolarCare Assistant drawer shown on public and customer pages. Customers can read
+// Compact SolarCare Assistant floating window shown above public and customer pages. Customers can read
 // and continue the saved conversation, start a new one, or expand into the full assistant.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -29,7 +29,7 @@ function DrawerMessage({ message }) {
   );
 }
 
-// Floating button plus the Instagram-style right chat drawer.
+// Floating button plus the Instagram-style chat window; the page stays interactive behind it.
 export default function ChatWidget() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -45,7 +45,7 @@ export default function ChatWidget() {
   const endRef = useRef(null);
   const isCustomer = user?.role === 'customer';
 
-  // Loads the customer's latest saved web conversation the first time the drawer opens.
+  // Loads the customer's latest saved web conversation the first time the window opens.
   useEffect(() => {
     if (!open || !isCustomer || loadedFor === user._id) return undefined;
     let cancelled = false;
@@ -64,7 +64,7 @@ export default function ChatWidget() {
     return () => { cancelled = true; };
   }, [open, isCustomer, loadedFor, user?._id]);
 
-  // Escape closes the drawer without losing the saved conversation.
+  // Escape minimizes the window without losing the saved conversation.
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => event.key === 'Escape' && setOpen(false);
@@ -127,9 +127,8 @@ export default function ChatWidget() {
 
   return (
     <>
-      {open && <button type="button" className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px]" onClick={() => setOpen(false)} aria-label="Close assistant drawer" />}
       {open && (
-        <aside className="fixed inset-y-0 right-0 z-[60] flex w-full flex-col border-l border-white/10 bg-navy-900 shadow-2xl shadow-black/50 sm:w-[390px]" role="dialog" aria-modal="true" aria-label="SolarCare Assistant">
+        <aside className="fixed bottom-4 right-4 z-50 flex h-[min(500px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-navy-900 shadow-2xl shadow-black/55 ring-1 ring-leaf-500/10 sm:bottom-5 sm:right-5 sm:h-[520px] sm:w-[370px]" role="region" aria-label="SolarCare Assistant chat window">
           <header className="flex items-center gap-3 border-b border-white/8 bg-navy-950/70 px-4 py-3 backdrop-blur">
             <div className="relative"><LogoMark className="h-10 w-10" /><Sparkles className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">SolarCare Assistant</h2><p className="flex items-center gap-1.5 text-xs text-leaf-fg"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Ready to help</p></div>
