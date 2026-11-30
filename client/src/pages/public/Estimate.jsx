@@ -3,8 +3,10 @@
 // card; guests save their choice after logging in or registering.
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Calculator, Save, Minus, Plus, LogIn, ShoppingCart } from 'lucide-react';
-import FormField from '../../components/FormField.jsx';
+import {
+  AirVent, Calculator, Check, Fan, Grid3X3, Home, LogIn, MapPin, Minus, Plus,
+  Ruler, Save, ShoppingCart, Sparkles, Wallet, Zap,
+} from 'lucide-react';
 import EstimateResult from '../../components/EstimateResult.jsx';
 import { Alert, LoadingState, ErrorState } from '../../components/ui.jsx';
 import { api, useApiData } from '../../lib/api.js';
@@ -24,17 +26,17 @@ const INITIAL = {
 };
 
 // Number box with − and + buttons (ACs, fans).
-function Stepper({ label, name, value, onChange, max }) {
+function Stepper({ label, name, value, onChange, max, icon: Icon }) {
   const set = (v) => onChange(name, Math.max(0, Math.min(max, v)));
   return (
     <div>
-      <span className="field-label">{label}</span>
-      <div className="flex items-center gap-2">
+      <span className="field-label flex items-center gap-2">{Icon && <Icon className="h-4 w-4 text-leaf-fg" />}{label}</span>
+      <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-navy-950/45 p-1">
         <button type="button" className="btn-ghost h-11 w-11 p-0" onClick={() => set(value - 1)} aria-label={`Fewer ${label}`}>
           <Minus className="h-4 w-4" />
         </button>
         <input
-          className="input w-20 text-center"
+          className="min-w-0 flex-1 border-0 bg-transparent text-center font-display font-semibold text-white outline-none"
           inputMode="numeric"
           aria-label={label}
           value={value}
@@ -145,52 +147,61 @@ export default function Estimate() {
   const canSave = !user || user.role === 'customer';
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-      <div className="max-w-2xl">
-        <p className="label-caps">Smart requirement form</p>
-        <h1 className="accent-underline mt-3 text-4xl font-semibold">Get your solar estimate</h1>
-        <p className="mt-5 text-mist-300">
-          Tell us about your electricity use. We recommend a system size and an approximate price, and show exactly how we
-          calculated it.
+    <section className="relative isolate overflow-hidden px-4 py-10 sm:px-6 sm:py-14">
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-[radial-gradient(circle_at_78%_10%,rgba(34,197,94,0.18),transparent_42%),radial-gradient(circle_at_18%_0%,rgba(245,158,11,0.10),transparent_38%)]" />
+      <div className="mx-auto max-w-7xl">
+      <div className="max-w-4xl">
+        <p className="label-caps flex items-center gap-2"><Sparkles className="h-4 w-4" />Smart solar planning</p>
+        <h1 className="mt-3 text-4xl font-semibold leading-tight sm:text-5xl">Design a system around <span className="text-gradient-care">your real energy use</span></h1>
+        <p className="mt-4 max-w-3xl text-base text-mist-300 sm:text-lg">
+          Add your monthly usage and home details to compare a practical system size, expected generation, savings and price in one clear view.
         </p>
+        <div className="mt-5 flex flex-wrap gap-2 text-sm text-mist-300">
+          <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Real component sizing</span>
+          <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Budget-aware options</span>
+          <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Transparent assumptions</span>
+        </div>
       </div>
 
-      <div className="mt-10 grid items-start gap-8 lg:grid-cols-[1fr_1.1fr]">
-        <form onSubmit={onSubmit} className="card space-y-5" noValidate>
+      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(370px,0.82fr)_minmax(0,1.35fr)]">
+        <form onSubmit={onSubmit} className="card relative space-y-5 overflow-hidden border-leaf-500/20 p-4 sm:p-6" noValidate>
+          <div className="pointer-events-none absolute -left-20 top-20 h-52 w-52 rounded-full bg-leaf-500/8 blur-3xl" />
+          <div className="relative flex items-start gap-3 border-b border-white/8 pb-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Grid3X3 className="h-5 w-5" /></div>
+            <div><h2 className="text-lg font-semibold">Home & energy details</h2><p className="mt-1 text-sm text-mist-400">A few details help us size the system more accurately.</p></div>
+          </div>
           {message && <Alert type="error">{message}</Alert>}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="field-propertyType" className="field-label">Property type</label>
+              <label htmlFor="field-propertyType" className="field-label flex items-center gap-2"><Home className="h-4 w-4 text-leaf-fg" />Property type</label>
               <select id="field-propertyType" name="propertyType" className="input" value={form.propertyType} onChange={onInput}>
                 {Object.entries(PROPERTY_LABELS).map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
               </select>
             </div>
-            <FormField label="Location (area, city)" name="location" placeholder="e.g. Johar Town, Lahore" value={form.location} onChange={onInput} error={errors.location} />
+            <div>
+              <label htmlFor="field-location" className="field-label flex items-center gap-2"><MapPin className="h-4 w-4 text-leaf-fg" />Location (area, city)</label>
+              <input id="field-location" className={`input ${errors.location ? 'input-error' : ''}`} name="location" placeholder="e.g. Johar Town, Lahore" value={form.location} onChange={onInput} />
+              {errors.location && <p className="mt-1.5 text-xs text-danger-fg">{errors.location}</p>}
+            </div>
           </div>
 
-          <FormField
-            label="Average monthly units (kWh)"
-            name="monthlyUnits"
-            type="number"
-            inputMode="numeric"
-            min="50"
-            placeholder="e.g. 600"
-            hint="Find this on your electricity bill. Use a summer month or the yearly average."
-            value={form.monthlyUnits}
-            onChange={onInput}
-            error={errors.monthlyUnits}
-          />
+          <div>
+            <label htmlFor="field-monthlyUnits" className="field-label flex items-center gap-2"><Zap className="h-4 w-4 text-leaf-fg" />Average monthly units (kWh)</label>
+            <div className="relative"><input id="field-monthlyUnits" className={`input pr-24 ${errors.monthlyUnits ? 'input-error' : ''}`} name="monthlyUnits" type="number" inputMode="numeric" min="50" placeholder="e.g. 600" value={form.monthlyUnits} onChange={onInput} /><span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs text-mist-500">kWh / month</span></div>
+            {errors.monthlyUnits ? <p className="mt-1.5 text-xs text-danger-fg">{errors.monthlyUnits}</p> : <p className="mt-1.5 text-xs text-mist-500">Use a summer bill or your yearly monthly average.</p>}
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Stepper label="Air conditioners" name="acs" value={form.acs} onChange={setField} max={30} />
-            <Stepper label="Ceiling fans" name="fans" value={form.fans} onChange={setField} max={100} />
+            <Stepper label="Air conditioners" name="acs" value={form.acs} onChange={setField} max={30} icon={AirVent} />
+            <Stepper label="Ceiling fans" name="fans" value={form.fans} onChange={setField} max={100} icon={Fan} />
           </div>
 
           <fieldset>
-            <legend className="field-label">Other appliances you use</legend>
+            <legend className="field-label flex items-center gap-2"><Grid3X3 className="h-4 w-4 text-leaf-fg" />Other appliances you use</legend>
+            <p className="mb-3 text-xs text-mist-500">Select appliances used regularly at your property.</p>
             {cfg.loading && <p className="text-sm text-mist-500">Loading…</p>}
             {cfg.error && <ErrorState error={cfg.error} onRetry={cfg.reload} />}
             <div className="grid gap-2 sm:grid-cols-2">
@@ -199,11 +210,12 @@ export default function Estimate() {
                 return (
                   <label
                     key={a.key}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${
-                      checked ? 'border-leaf-500/50 bg-leaf-500/10 text-white' : 'border-white/10 text-mist-300 hover:border-white/20'
+                    className={`group flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm transition ${
+                      checked ? 'border-leaf-500/60 bg-linear-to-br from-leaf-500/16 to-leaf-600/5 text-white shadow-sm shadow-leaf-500/10' : 'border-white/10 bg-navy-950/25 text-mist-300 hover:border-white/20'
                     }`}
                   >
-                    <input type="checkbox" className="h-4 w-4 accent-[#10B981]" checked={checked} onChange={() => toggleAppliance(a.key)} />
+                    <input type="checkbox" className="sr-only" checked={checked} onChange={() => toggleAppliance(a.key)} />
+                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${checked ? 'border-leaf-500 bg-leaf-500 text-ink' : 'border-white/20'}`}>{checked && <Check className="h-3.5 w-3.5" />}</span>
                     <span className="flex-1">{a.label}</span>
                     <span className="text-xs text-mist-500">{a.kw} kW</span>
                   </label>
@@ -213,16 +225,16 @@ export default function Estimate() {
           </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Usable roof area (sq ft) — optional" name="roofAreaSqft" type="number" inputMode="numeric" placeholder="e.g. 400" value={form.roofAreaSqft} onChange={onInput} error={errors.roofAreaSqft} />
-            <FormField label="Budget (PKR) — optional" name="budget" type="number" inputMode="numeric" placeholder="e.g. 1200000" value={form.budget} onChange={onInput} error={errors.budget} />
+            <div><label htmlFor="field-roofAreaSqft" className="field-label flex items-center gap-2"><Ruler className="h-4 w-4 text-leaf-fg" />Roof area <span className="text-mist-500">(optional)</span></label><input id="field-roofAreaSqft" className={`input ${errors.roofAreaSqft ? 'input-error' : ''}`} name="roofAreaSqft" type="number" inputMode="numeric" placeholder="e.g. 400 sq ft" value={form.roofAreaSqft} onChange={onInput} />{errors.roofAreaSqft && <p className="mt-1.5 text-xs text-danger-fg">{errors.roofAreaSqft}</p>}</div>
+            <div><label htmlFor="field-budget" className="field-label flex items-center gap-2"><Wallet className="h-4 w-4 text-leaf-fg" />Budget <span className="text-mist-500">(optional)</span></label><input id="field-budget" className={`input ${errors.budget ? 'input-error' : ''}`} name="budget" type="number" inputMode="numeric" placeholder="e.g. 1,200,000 PKR" value={form.budget} onChange={onInput} />{errors.budget && <p className="mt-1.5 text-xs text-danger-fg">{errors.budget}</p>}</div>
           </div>
 
-          <button type="submit" className="btn-primary w-full py-3" disabled={busy}>
+          <button type="submit" className="btn-primary w-full py-3.5 text-base" disabled={busy}>
             <Calculator className="h-4 w-4" /> {busy ? 'Calculating…' : 'Calculate my system'}
           </button>
         </form>
 
-        <div ref={resultRef} className="scroll-mt-24">
+        <div ref={resultRef} className="scroll-mt-24 xl:sticky xl:top-24">
           {busy && !result && <LoadingState label="Calculating…" />}
           {result ? (
             <>
@@ -231,19 +243,22 @@ export default function Estimate() {
                   <Alert type="error">{saveError}</Alert>
                 </div>
               )}
-              <EstimateResult result={result} renderActions={cardActions} />
+              <EstimateResult result={result} renderActions={cardActions} showChart />
               {!canSave && <p className="mt-4 text-sm text-mist-400">Log in with a customer account to save quotes and order.</p>}
             </>
           ) : (
             !busy && (
-              <div className="card flex min-h-80 flex-col items-center justify-center text-center">
-                <Calculator className="h-10 w-10 text-solar-fg" />
-                <p className="mt-4 font-display text-lg font-semibold text-white">Your result appears here</p>
-                <p className="mt-2 max-w-sm text-sm text-mist-400">Fill in the form and press “Calculate my system”.</p>
+              <div className="card relative flex min-h-[520px] flex-col items-center justify-center overflow-hidden border-leaf-500/15 text-center">
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(34,197,94,0.16),transparent_34%)]" />
+                <div className="relative flex h-24 w-24 items-center justify-center rounded-3xl border border-leaf-500/25 bg-leaf-500/10 text-leaf-fg shadow-2xl shadow-leaf-500/10"><Calculator className="h-11 w-11" /></div>
+                <p className="relative mt-6 font-display text-2xl font-semibold text-white">Your recommendation will appear here</p>
+                <p className="relative mt-3 max-w-md text-sm leading-6 text-mist-400">Complete your energy details to unlock a personalized system size, expected generation, savings and price comparison.</p>
+                <div className="relative mt-8 grid w-full max-w-lg grid-cols-2 gap-3 sm:grid-cols-4">{['System size', 'Generation', 'Savings', 'Coverage'].map((label) => <div key={label} className="rounded-xl border border-white/8 bg-navy-950/35 px-3 py-4 text-xs text-mist-500"><div className="mx-auto mb-2 h-2 w-10 rounded-full bg-white/8" />{label}</div>)}</div>
               </div>
             )
           )}
         </div>
+      </div>
       </div>
     </section>
   );
