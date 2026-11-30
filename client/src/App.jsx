@@ -92,6 +92,7 @@ const BUILT_PAGES = {
     reviews: AdminReviews,
     warranties: AdminWarranties,
     'knowledge-base': AdminKnowledgeBase,
+    profile: Profile,
   },
 };
 

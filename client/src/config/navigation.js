@@ -71,6 +71,7 @@ export const AREAS = {
       { path: 'reviews', label: 'Reviews', icon: Star, summary: 'Customer reviews with an AI sentiment summary per technician.', day: 3 },
       { path: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen, summary: 'Upload manuals, FAQs and policies for the AI assistant.', day: 3 },
       { path: 'settings', label: 'Settings', icon: Settings, summary: 'Advance-payment %, package prices and WhatsApp numbers.', day: 2 },
+      { path: 'profile', label: 'Profile', icon: User, summary: 'Your admin contact details, address and password.', day: 2 },
     ],
   },
 };

@@ -1,5 +1,5 @@
-// Shared customer and technician profile page: contact/address editing, password change,
-// and a read-only technician qualification summary controlled by the admin.
+// Shared customer, technician and admin profile page: responsive contact/address editing,
+// password changes, and a read-only technician qualification summary.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { CalendarClock, KeyRound, MapPin, Save, ShieldCheck, Star, UserRound } from 'lucide-react';
@@ -10,6 +10,11 @@ import { api, useApiData } from '../lib/api.js';
 
 const EMPTY_PROFILE = { name: '', phone: '', address: { line1: '', area: '', city: 'Lahore' } };
 const EMPTY_PASSWORDS = { currentPassword: '', newPassword: '', confirmPassword: '' };
+const ROLE_META = {
+  customer: { label: 'Customer', title: 'Your customer profile', tone: 'green' },
+  technician: { label: 'Technician', title: 'Your technician profile', tone: 'sky' },
+  admin: { label: 'Admin', title: 'Your admin profile', tone: 'orange' },
+};
 
 // Converts a stored profile into controlled form fields.
 function profileForm(user) {
@@ -24,7 +29,7 @@ function profileForm(user) {
   };
 }
 
-// Lets a customer or technician maintain their own account details.
+// Lets any signed-in role maintain its own account details.
 export default function Profile() {
   const { user, refreshUser } = useAuth();
   const { data, error, loading, reload } = useApiData('/auth/me');
@@ -91,23 +96,24 @@ export default function Profile() {
 
   const technician = data?.technicianProfile;
   const isTechnician = user?.role === 'technician';
+  const role = ROLE_META[user?.role] || ROLE_META.customer;
 
   return (
     <div>
       <PageHeader
         label="Profile"
-        title={isTechnician ? 'Your technician profile' : 'Your account details'}
+        title={role.title}
         subtitle="Keep your contact details current and protect your account with a strong password."
       />
       {loading && !data && <LoadingState label="Loading profile…" />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
-          <div className="space-y-6">
-            <form onSubmit={saveProfile} className="card space-y-5" noValidate>
-              <div className="flex items-center gap-3">
-                <UserRound className="h-5 w-5 text-leaf-fg" />
-                <div><h2 className="font-semibold">Personal information</h2><p className="text-sm text-mist-400">Used for orders, visits and account communication.</p></div>
+        <div className="grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
+          <div className="min-w-0 space-y-4 sm:space-y-6">
+            <form onSubmit={saveProfile} className="card space-y-5 p-4 sm:p-6" noValidate>
+              <div className="flex items-start gap-3 sm:items-center">
+                <UserRound className="mt-0.5 h-5 w-5 shrink-0 text-leaf-fg sm:mt-0" />
+                <div className="min-w-0"><h2 className="font-semibold">Personal information</h2><p className="text-sm text-mist-400">Used for orders, visits and account communication.</p></div>
               </div>
               {profileMessage && <Alert type={profileMessage.type}>{profileMessage.text}</Alert>}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -121,13 +127,13 @@ export default function Profile() {
                 <FormField label="Area" name="address.area" value={form.address.area} onChange={(e) => setAddress('area', e.target.value)} error={profileErrors['address.area']} />
                 <FormField label="City" name="address.city" autoComplete="address-level2" value={form.address.city} onChange={(e) => setAddress('city', e.target.value)} error={profileErrors['address.city']} />
               </div>
-              <button className="btn-primary" disabled={savingProfile}><Save className="h-4 w-4" />{savingProfile ? 'Saving…' : 'Save profile'}</button>
+              <button className="btn-primary w-full sm:w-auto" disabled={savingProfile}><Save className="h-4 w-4" />{savingProfile ? 'Saving…' : 'Save profile'}</button>
             </form>
 
-            <form onSubmit={savePassword} className="card space-y-5" noValidate>
-              <div className="flex items-center gap-3">
-                <KeyRound className="h-5 w-5 text-solar-fg" />
-                <div><h2 className="font-semibold">Change password</h2><p className="text-sm text-mist-400">Your current password is required for security.</p></div>
+            <form onSubmit={savePassword} className="card space-y-5 p-4 sm:p-6" noValidate>
+              <div className="flex items-start gap-3 sm:items-center">
+                <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-solar-fg sm:mt-0" />
+                <div className="min-w-0"><h2 className="font-semibold">Change password</h2><p className="text-sm text-mist-400">Your current password is required for security.</p></div>
               </div>
               {passwordMessage && <Alert type={passwordMessage.type}>{passwordMessage.text}</Alert>}
               <FormField label="Current password" name="currentPassword" type="password" autoComplete="current-password" value={passwords.currentPassword} onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })} error={passwordErrors.currentPassword} />
@@ -135,22 +141,22 @@ export default function Profile() {
                 <FormField label="New password" name="newPassword" type="password" autoComplete="new-password" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} error={passwordErrors.newPassword} hint="At least 8 characters with a letter and a number." />
                 <FormField label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" value={passwords.confirmPassword} onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })} error={passwordErrors.confirmPassword} />
               </div>
-              <button className="btn-ghost" disabled={savingPassword}><ShieldCheck className="h-4 w-4" />{savingPassword ? 'Changing…' : 'Change password'}</button>
+              <button className="btn-ghost w-full sm:w-auto" disabled={savingPassword}><ShieldCheck className="h-4 w-4" />{savingPassword ? 'Changing…' : 'Change password'}</button>
             </form>
           </div>
 
-          <aside className="space-y-6">
-            <div className="card">
+          <aside className="min-w-0 space-y-4 sm:space-y-6">
+            <div className="card p-4 sm:p-6">
               <h2 className="font-semibold">Account</h2>
               <dl className="mt-3 divide-y divide-white/8">
-                <InfoRow label="Role"><Badge tone={isTechnician ? 'sky' : 'green'}>{isTechnician ? 'Technician' : 'Customer'}</Badge></InfoRow>
+                <InfoRow label="Role"><Badge tone={role.tone}>{role.label}</Badge></InfoRow>
                 <InfoRow label="Status"><Badge tone="green">Active</Badge></InfoRow>
                 <InfoRow label="Member since">{new Date(data.user.createdAt).toLocaleDateString('en-PK', { dateStyle: 'medium' })}</InfoRow>
               </dl>
             </div>
 
             {isTechnician && (
-              <div className="card space-y-5">
+              <div className="card space-y-5 p-4 sm:p-6">
                 <div><h2 className="font-semibold">Qualifications & service</h2><p className="mt-1 text-sm text-mist-400">Managed by the admin to keep job matching accurate.</p></div>
                 <div>
                   <p className="field-label">Skills</p>

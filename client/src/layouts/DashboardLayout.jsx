@@ -70,7 +70,7 @@ export default function DashboardLayout({ area }) {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <aside className="relative h-full w-72 border-r border-white/5 bg-navy-950">{sidebar}</aside>
+          <aside className="relative h-full w-[min(18rem,calc(100vw-2rem))] border-r border-white/5 bg-navy-950">{sidebar}</aside>
         </div>
       )}
 
@@ -84,24 +84,24 @@ export default function DashboardLayout({ area }) {
           </Link>
           <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
         </div>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <div className="text-right">
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <ThemeToggle className="px-2.5 sm:px-3" />
+          <div className="hidden text-right sm:block">
             <p className="text-sm font-semibold text-white">{user?.name}</p>
             <span className={`inline-block rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider ${ROLE_BADGE[user?.role]}`}>
               {user?.role}
             </span>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-ink">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-ink sm:h-10 sm:w-10">
             {user?.name?.[0]?.toUpperCase()}
           </div>
-          <button onClick={logout} className="btn-ghost px-3" aria-label="Log out" title="Log out">
+          <button onClick={logout} className="btn-ghost px-2.5 sm:px-3" aria-label="Log out" title="Log out">
             <LogOut className="h-4 w-4" />
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
 
