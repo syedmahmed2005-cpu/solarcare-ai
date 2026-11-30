@@ -2,7 +2,9 @@
 // saved quotes in the customer interface. The calculation itself lives in services/estimator.js.
 import mongoose from 'mongoose';
 import Quote from '../models/Quote.js';
+import User from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
+import { escapeRegex } from '../utils/helpers.js';
 import { estimate, getEstimatorConfig } from '../services/estimator.js';
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs';
@@ -60,4 +62,33 @@ export async function getMyQuote(req, res) {
     .lean();
   if (!quote) throw ApiError.notFound('Quote not found');
   res.json({ success: true, quote });
+}
+
+// GET /api/admin/quotes?status=&q= — saved quotations with customer, selected design and linked order.
+export async function listQuotes(req, res) {
+  const { status, q } = req.query;
+  const filter = {};
+  if (status && ['draft', 'saved', 'ordered'].includes(status)) filter.status = status;
+
+  if (q && String(q).trim()) {
+    const search = new RegExp(escapeRegex(String(q).trim()), 'i');
+    const customers = await User.find(
+      { role: 'customer', $or: [{ name: search }, { email: search }, { phone: search }] },
+      '_id',
+    ).lean();
+    filter.$or = [{ customer: { $in: customers.map((customer) => customer._id) } }, { 'inputs.location': search }];
+  }
+
+  const [quotes, counts] = await Promise.all([
+    Quote.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .populate(QUOTE_POPULATE)
+      .populate('customer', 'name email phone')
+      .populate('order', 'orderId status')
+      .lean(),
+    Quote.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ]);
+
+  res.json({ success: true, quotes, counts: Object.fromEntries(counts.map((count) => [count._id, count.n])) });
 }

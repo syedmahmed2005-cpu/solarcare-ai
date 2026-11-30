@@ -35,6 +35,7 @@ import AdminInventory from './pages/admin/Inventory.jsx';
 import AdminTechnicians from './pages/admin/Technicians.jsx';
 import AdminCustomers from './pages/admin/Customers.jsx';
 import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
+import AdminQuotations from './pages/admin/Quotations.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminTicketDetail from './pages/admin/TicketDetail.jsx';
@@ -76,6 +77,7 @@ const BUILT_PAGES = {
     inventory: AdminInventory,
     technicians: AdminTechnicians,
     customers: AdminCustomers,
+    quotations: AdminQuotations,
     settings: AdminSettings,
     tickets: AdminTickets,
     reviews: AdminReviews,

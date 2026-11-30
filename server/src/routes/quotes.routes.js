@@ -2,7 +2,7 @@
 // in the customer interface (/api/customer/quotes).
 import { Router } from 'express';
 import { z } from 'zod';
-import { estimatorConfig, runEstimate, saveQuote, listMyQuotes, getMyQuote } from '../controllers/quotes.controller.js';
+import { estimatorConfig, runEstimate, saveQuote, listMyQuotes, getMyQuote, listQuotes } from '../controllers/quotes.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { APPLIANCES, PROPERTY_TYPES } from '../services/estimator.js';
@@ -38,5 +38,7 @@ router.post('/estimator/estimate', validate(estimateSchema), runEstimate);
 router.get('/customer/quotes', allow('customer'), listMyQuotes);
 router.post('/customer/quotes', allow('customer'), validate(saveQuoteSchema), saveQuote);
 router.get('/customer/quotes/:id', allow('customer'), getMyQuote);
+
+router.get('/admin/quotes', allow('admin'), listQuotes);
 
 export default router;
