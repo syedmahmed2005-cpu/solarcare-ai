@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { Bot, ExternalLink, LifeBuoy, MessageCircle, Plus, Send, ShieldAlert, Sparkles, UserRound } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { ORDER_STATUS_LABELS } from '../../lib/format.js';
-import { Alert, Badge, ErrorState, LoadingState, PageHeader } from '../../components/ui.jsx';
+import { Alert, Badge, ErrorState, LoadingState } from '../../components/ui.jsx';
 
 const STARTERS = [
   'What is the status of my latest order?',
@@ -28,8 +28,8 @@ function Message({ message }) {
   }
   return (
     <div className={`flex gap-2.5 sm:gap-3 ${mine ? 'justify-end' : 'justify-start'}`}>
-      {!mine && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-leaf-500/15 text-leaf-fg"><Bot className="h-4 w-4" /></div>}
-      <div className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-3 text-sm leading-relaxed sm:max-w-[78%] sm:px-4 ${mine ? 'rounded-tr-sm bg-leaf-600 text-ink' : 'rounded-tl-sm bg-navy-950/70 text-mist-200 ring-1 ring-white/8'}`}>
+      {!mine && <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-leaf-500/20 bg-leaf-500/12 text-leaf-fg shadow-sm"><Bot className="h-4 w-4" /></div>}
+      <div className={`min-w-0 max-w-[88%] rounded-2xl px-4 py-3.5 text-sm leading-7 shadow-sm sm:max-w-[76%] sm:px-5 ${mine ? 'rounded-tr-md bg-linear-to-br from-leaf-500 to-leaf-600 text-ink' : 'rounded-tl-md border border-white/8 bg-navy-950/55 text-mist-200'}`}>
         <p className="whitespace-pre-wrap wrap-break-word">{message.text}</p>
         {!mine && message.sources?.length > 0 && (
           <div className="mt-3 border-t border-white/10 pt-2">
@@ -38,7 +38,7 @@ function Message({ message }) {
           </div>
         )}
       </div>
-      {mine && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-solar-500/15 text-solar-fg"><UserRound className="h-4 w-4" /></div>}
+      {mine && <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-solar-500/20 bg-solar-500/12 text-solar-fg"><UserRound className="h-4 w-4" /></div>}
     </div>
   );
 }
@@ -147,23 +147,42 @@ export default function CustomerAssistant() {
 
   return (
     <div>
-      <PageHeader
-        label="SolarCare Assistant"
-        title="Ask about your solar journey"
-        subtitle="Get answers from approved SolarCare guides and your own account records. Support tickets are created only with your confirmation."
-        actions={<button type="button" className="btn-ghost" onClick={newConversation} disabled={busy}><Plus className="h-4 w-4" />New conversation</button>}
-      />
+      <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="label-caps">SolarCare Assistant</p>
+          <h1 className="accent-underline mt-2 text-3xl font-semibold">Ask about your solar journey</h1>
+          <p className="mt-4 max-w-2xl text-mist-300">Get answers from approved SolarCare guides and your own account records. Support tickets are created only with your confirmation.</p>
+        </div>
+        <button type="button" className="btn-ghost shrink-0" onClick={newConversation} disabled={busy}><Plus className="h-4 w-4" />New conversation</button>
+      </div>
       {loading && <LoadingState label="Loading conversation…" />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
-        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
-          <section className="card flex min-h-[620px] min-w-0 flex-col p-0 sm:min-h-[680px]">
-            <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3.5 sm:px-5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-leaf-500 to-leaf-600 text-ink"><Sparkles className="h-5 w-5" /></div>
-              <div className="min-w-0"><h2 className="font-semibold">SolarCare support</h2><p className="truncate text-xs text-mist-400">Knowledge base + your account details</p></div>
+        <div className="space-y-5">
+          <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+            <section className="card flex min-w-0 flex-col justify-between gap-4 border-leaf-500/15 bg-linear-to-br from-leaf-500/8 to-navy-800/70 p-5 sm:flex-row sm:items-center">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Sparkles className="h-4 w-4" /></div><div><h2 className="text-sm font-semibold">Your systems</h2><p className="text-xs text-mist-400">Account context available to the assistant</p></div></div>
+                {orders.length ? (
+                  <div className="mt-4 flex flex-wrap gap-2">{orders.slice(0, 3).map((order) => <Link key={order.id} to={`/customer/orders/${order.orderCode}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2 transition hover:border-leaf-500/35"><span className="text-sm font-semibold">{order.orderCode}</span><span className="hidden max-w-40 truncate text-xs text-mist-400 sm:inline">{order.system}</span><Badge tone="sky">{ORDER_STATUS_LABELS[order.status] || order.status}</Badge></Link>)}</div>
+                ) : <p className="mt-3 text-sm text-mist-400">No orders yet. The assistant can still answer from approved SolarCare guides.</p>}
+              </div>
+              <Link to="/customer/orders" className="btn-ghost shrink-0 px-4">View all orders <ExternalLink className="h-4 w-4" /></Link>
+            </section>
+            <Alert type="info" className="h-full items-center">Answers use approved SolarCare content. Equipment-specific instructions should always come from the manufacturer manual or a qualified technician.</Alert>
+          </div>
+
+          <section className="card flex min-h-[660px] min-w-0 flex-col overflow-hidden p-0 sm:min-h-[720px]">
+            <div className="flex items-center justify-between gap-4 border-b border-white/8 bg-linear-to-r from-leaf-500/8 via-transparent to-solar-500/5 px-4 py-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-lg shadow-leaf-500/15"><Sparkles className="h-5 w-5" /></div>
+                <div className="min-w-0"><h2 className="font-semibold">SolarCare support</h2><p className="truncate text-sm text-mist-400">Knowledge base + your account details</p></div>
+              </div>
+              <span className="hidden items-center gap-2 rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5 text-xs text-leaf-fg sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Account-aware</span>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto px-3 py-5 sm:px-5" aria-live="polite">
+            <div className="flex-1 overflow-y-auto px-3 py-6 sm:px-6" aria-live="polite">
+              <div className="mx-auto w-full max-w-6xl space-y-5">
               {messages.length === 0 && (
                 <div className="mx-auto max-w-xl py-8 text-center">
                   <MessageCircle className="mx-auto h-10 w-10 text-leaf-fg" />
@@ -196,26 +215,20 @@ export default function CustomerAssistant() {
               )}
               {suggestions.length > 0 && !escalation && <div className="flex flex-wrap gap-2 sm:ml-11">{suggestions.map((suggestion) => <button key={suggestion} type="button" className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-mist-300 hover:border-leaf-500/40" onClick={() => send(suggestion)}>{suggestion}</button>)}</div>}
               <div ref={endRef} />
+              </div>
             </div>
 
-            <div className="border-t border-white/8 p-3 sm:p-4">
-              {notice && <Alert type={notice.type} className="mb-3">{notice.text}</Alert>}
-              <div className="flex items-end gap-2">
-                <textarea className="input max-h-32 min-h-11 resize-none" rows={1} maxLength={1000} placeholder="Ask a question…" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} disabled={busy} aria-label="Message" />
-                <button type="button" className="btn-primary h-11 shrink-0 px-3.5 sm:px-5" onClick={() => send()} disabled={busy || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /><span className="hidden sm:inline">Send</span></button>
+            <div className="border-t border-white/8 bg-navy-950/20 p-3 sm:p-5">
+              <div className="mx-auto w-full max-w-6xl">
+                {notice && <Alert type={notice.type} className="mb-3">{notice.text}</Alert>}
+                <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-navy-950/45 p-2 shadow-inner transition focus-within:border-leaf-500/40 focus-within:ring-2 focus-within:ring-leaf-500/10">
+                  <textarea className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-white outline-none placeholder:text-mist-500" rows={1} maxLength={1000} placeholder="Ask about your order, warranty or solar system…" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} disabled={busy} aria-label="Message" />
+                  <button type="button" className="btn-primary h-11 shrink-0 rounded-xl px-3.5 sm:px-5" onClick={() => send()} disabled={busy || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /><span className="hidden sm:inline">Send</span></button>
+                </div>
+                <p className="mt-2 text-center text-xs text-mist-500">For immediate fire, smoke or electric-shock danger, leave the area and contact local emergency services.</p>
               </div>
-              <p className="mt-2 text-center text-[0.68rem] text-mist-500">For immediate fire, smoke or electric-shock danger, leave the area and contact local emergency services.</p>
             </div>
           </section>
-
-          <aside className="space-y-4">
-            <div className="card p-4">
-              <h2 className="text-sm font-semibold">Your systems</h2>
-              {orders.length ? <div className="mt-3 space-y-3">{orders.slice(0, 4).map((order) => <Link key={order.id} to={`/customer/orders/${order.orderCode}`} className="block rounded-xl border border-white/8 p-3 transition hover:border-leaf-500/35"><p className="text-sm font-semibold">{order.orderCode}</p><p className="mt-0.5 truncate text-xs text-mist-400">{order.system}</p><Badge tone="sky">{ORDER_STATUS_LABELS[order.status] || order.status}</Badge></Link>)}</div> : <p className="mt-2 text-sm text-mist-400">No orders yet.</p>}
-              <Link to="/customer/orders" className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-leaf-fg">View all orders <ExternalLink className="h-3.5 w-3.5" /></Link>
-            </div>
-            <Alert type="info">Answers use approved SolarCare content. Equipment-specific instructions should always come from the manufacturer manual or a qualified technician.</Alert>
-          </aside>
         </div>
       )}
     </div>
