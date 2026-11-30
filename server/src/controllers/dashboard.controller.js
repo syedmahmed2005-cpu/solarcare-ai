@@ -2,13 +2,41 @@
 // plus the customer's order and quote overview.
 import Order from '../models/Order.js';
 import Quote from '../models/Quote.js';
-import Ticket, { OPEN_TICKET_STATUSES } from '../models/Ticket.js';
+import Ticket, { AWAITING_ACTION_STATUSES, OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import InventoryItem from '../models/InventoryItem.js';
 import Appointment from '../models/Appointment.js';
 import Review from '../models/Review.js';
+import Warranty from '../models/Warranty.js';
+import KnowledgeDoc from '../models/KnowledgeDoc.js';
 import { pkDateString } from '../utils/helpers.js';
 
 const PK_TIMEZONE = '+05:00';
+
+// GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
+export async function adminNavigationCounts(req, res) {
+  const now = new Date();
+  const expiringBy = new Date(now);
+  expiringBy.setDate(expiringBy.getDate() + 90);
+
+  const [quotations, payments, scheduling, inventory, tickets, warranties, knowledgeBase] = await Promise.all([
+    Quote.countDocuments({ status: 'saved' }),
+    Order.countDocuments({ 'payment.status': 'submitted' }),
+    Order.countDocuments({ status: 'payment_verified' }),
+    InventoryItem.countDocuments({
+      $expr: {
+        $lte: [
+          { $subtract: [{ $ifNull: ['$quantity', 0] }, { $ifNull: ['$reserved', 0] }] },
+          { $ifNull: ['$lowStockThreshold', 0] },
+        ],
+      },
+    }),
+    Ticket.countDocuments({ status: { $in: AWAITING_ACTION_STATUSES } }),
+    Warranty.countDocuments({ status: 'active', endDate: { $gte: now, $lte: expiringBy } }),
+    KnowledgeDoc.countDocuments({ status: 'failed' }),
+  ]);
+
+  res.json({ success: true, counts: { quotations, payments, scheduling, inventory, tickets, warranties, knowledgeBase } });
+}
 
 // Last `count` calendar months in Pakistan time, oldest first.
 function recentMonths(count) {

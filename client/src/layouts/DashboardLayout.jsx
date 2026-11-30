@@ -1,6 +1,6 @@
 // Page frame for the customer, technician and admin interfaces: sidebar menu, top bar
 // with theme toggle, user name and logout, and the page content.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Menu, X, LogOut, Globe } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
@@ -8,6 +8,7 @@ import ChatWidget from '../components/ChatWidget.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AREAS } from '../config/navigation.js';
 import { ThemeToggle } from '../components/ui.jsx';
+import { api } from '../lib/api.js';
 
 const ROLE_BADGE = {
   customer: 'bg-leaf-500/15 text-leaf-fg-soft',
@@ -22,6 +23,33 @@ export default function DashboardLayout({ area }) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
+  const [navCounts, setNavCounts] = useState({});
+
+  // Refresh actionable admin counts on load, route changes, focus and every 15 seconds.
+  useEffect(() => {
+    if (area !== 'admin') {
+      setNavCounts({});
+      return undefined;
+    }
+    let cancelled = false;
+    async function refreshCounts() {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const data = await api('/admin/navigation-counts');
+        if (!cancelled) setNavCounts(data.counts || {});
+      } catch {
+        // Sidebar counts are supplementary; page-level errors continue to handle API outages.
+      }
+    }
+    refreshCounts();
+    const timer = window.setInterval(refreshCounts, 15000);
+    window.addEventListener('focus', refreshCounts);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshCounts);
+    };
+  }, [area, pathname]);
 
   if (pathname !== lastPath) {
     setLastPath(pathname);
@@ -35,33 +63,37 @@ export default function DashboardLayout({ area }) {
       </div>
       <p className="label-caps px-6 pb-3 pt-2 text-[0.65rem] text-mist-500">{title}</p>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6">
-        {nav.map(({ path, label, icon: Icon }) => (
-          <NavLink
-            key={path}
-            to={path ? `${base}/${path}` : base}
-            end={!path}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                isActive
-                  ? 'bg-linear-to-r from-leaf-500/20 to-leaf-600/5 text-white ring-1 ring-leaf-500/30'
-                  : 'text-mist-400 hover:bg-white/5 hover:text-white'
-              }`
-            }
-          >
-            <Icon className="h-4.5 w-4.5 shrink-0" />
-            {label}
-          </NavLink>
-        ))}
+        {nav.map(({ path, label, icon: Icon, alertKey }) => {
+          const count = alertKey ? Number(navCounts[alertKey]) || 0 : 0;
+          return (
+            <NavLink
+              key={path}
+              to={path ? `${base}/${path}` : base}
+              end={!path}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  isActive
+                    ? 'bg-linear-to-r from-leaf-500/20 to-leaf-600/5 text-white ring-1 ring-leaf-500/30'
+                    : 'text-mist-400 hover:bg-white/5 hover:text-white'
+                }`
+              }
+            >
+              <Icon className="h-4.5 w-4.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {count > 0 && <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[0.65rem] font-bold leading-none text-white shadow-sm shadow-red-500/30" aria-label={`${count} items need attention`} title={`${count} items need attention`}>{count > 99 ? '99+' : count}</span>}
+            </NavLink>
+          );
+        })}
       </nav>
       <div className="border-t border-white/5 p-3">
-        {area === 'customer' ? (
-          <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || 'customer'} profile`}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 font-display text-sm font-bold text-ink shadow-md shadow-leaf-500/15 ring-2 ring-leaf-500/15 transition group-hover:ring-leaf-500/35">
-              {user?.name?.[0]?.toUpperCase() || 'C'}
+        {area === 'customer' || area === 'admin' ? (
+          <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || area} profile`}>
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-sm font-bold text-ink shadow-md ring-2 transition ${area === 'admin' ? 'from-sky-400 to-sky-500 shadow-sky-500/15 ring-sky-500/15 group-hover:ring-sky-500/35' : 'from-leaf-500 to-leaf-600 shadow-leaf-500/15 ring-leaf-500/15 group-hover:ring-leaf-500/35'}`}>
+              {user?.name?.[0]?.toUpperCase() || (area === 'admin' ? 'A' : 'C')}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">{user?.name || 'Customer'}</p>
-              <p className="text-xs text-mist-500 transition group-hover:text-leaf-fg">View profile</p>
+              <p className="truncate text-sm font-semibold text-white">{user?.name || (area === 'admin' ? 'Administrator' : 'Customer')}</p>
+              <p className={`text-xs text-mist-500 transition ${area === 'admin' ? 'group-hover:text-sky-fg' : 'group-hover:text-leaf-fg'}`}>View profile</p>
             </div>
           </Link>
         ) : (
