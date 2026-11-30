@@ -40,6 +40,7 @@ import AdminSettings from './pages/admin/Settings.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminTicketDetail from './pages/admin/TicketDetail.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
+import AdminWarranties from './pages/admin/Warranties.jsx';
 import TechnicianDashboard from './pages/technician/Dashboard.jsx';
 import TechnicianSchedule from './pages/technician/Schedule.jsx';
 import TechnicianJobs from './pages/technician/Jobs.jsx';
@@ -81,6 +82,7 @@ const BUILT_PAGES = {
     settings: AdminSettings,
     tickets: AdminTickets,
     reviews: AdminReviews,
+    warranties: AdminWarranties,
   },
 };
 
