@@ -1,5 +1,6 @@
 // All page routes of the React app: public pages, and the customer, technician and admin
 // interfaces (each protected by role). Sidebar pages without a built page show a placeholder.
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import PublicLayout from './layouts/PublicLayout.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
@@ -26,7 +27,6 @@ import CustomerReceipts from './pages/customer/Receipts.jsx';
 import PrintReceipt from './pages/customer/PrintReceipt.jsx';
 import CustomerServiceHistory from './pages/customer/ServiceHistory.jsx';
 import CustomerReviews from './pages/customer/Reviews.jsx';
-import AdminDashboard from './pages/admin/Dashboard.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
 import AdminOrderDetail from './pages/admin/OrderDetail.jsx';
 import AdminPayments from './pages/admin/Payments.jsx';
@@ -48,6 +48,10 @@ import TechnicianJobDetail from './pages/technician/JobDetail.jsx';
 import TechnicianAvailability from './pages/technician/Availability.jsx';
 import TechnicianRatings from './pages/technician/Ratings.jsx';
 import { AREAS } from './config/navigation.js';
+
+// Recharts is only needed on the admin dashboard, so load that page on demand instead of
+// adding the chart library to every visitor's initial bundle.
+const AdminDashboard = lazy(() => import('./pages/admin/Dashboard.jsx'));
 
 // Built pages per area, keyed by sidebar path ('' = dashboard home).
 // Sidebar items without an entry here show a placeholder.
@@ -109,7 +113,9 @@ function areaRoutes(area) {
   const built = BUILT_PAGES[area] || {};
   const page = (item) => {
     const Built = built[item.path];
-    return Built ? <Built /> : <Placeholder key={item.path || 'index'} item={item} isHome={!item.path} />;
+    return Built ? (
+      <Suspense fallback={<div className="card text-sm text-mist-400">Loading page…</div>}><Built /></Suspense>
+    ) : <Placeholder key={item.path || 'index'} item={item} isHome={!item.path} />;
   };
 
   return (

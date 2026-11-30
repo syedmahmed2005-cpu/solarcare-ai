@@ -1,13 +1,51 @@
-// Admin interface dashboard (/admin): today's orders, payments to verify, orders to schedule,
-// scheduled installations, open tickets, low-stock alert, proof queue and upcoming jobs.
+// Admin interface dashboard (/admin): operational queues plus live sales, ticket,
+// technician workload and customer satisfaction analytics from MongoDB.
 import { Link } from 'react-router';
 import { ShoppingCart, CreditCard, CalendarCheck, CalendarClock, LifeBuoy, Boxes, ArrowRight } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { formatDateTime, formatPKR, systemName } from '../../lib/format.js';
 import { Alert, LoadingState, ErrorState, StatCard } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
-// Stat tiles, low-stock alert, proof queue and upcoming installations.
+const CHART = {
+  green: '#22c55e',
+  orange: '#f59e0b',
+  sky: '#38bdf8',
+  red: '#ef4444',
+  purple: '#a78bfa',
+  grid: '#64748b33',
+};
+const TICKET_LABELS = { open: 'Open', in_review: 'In review', visit_scheduled: 'Visit scheduled', resolved: 'Resolved', closed: 'Closed' };
+const TICKET_COLORS = [CHART.orange, CHART.sky, CHART.purple, CHART.green, '#10b981'];
+const compactNumber = (value) => new Intl.NumberFormat('en-PK', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+const tooltipStyle = { background: 'var(--color-navy-800)', border: '1px solid var(--color-mist-500)', borderRadius: 12, color: 'var(--color-white)' };
+
+// Shared heading for one analytics card.
+function ChartHeading({ title, subtitle }) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="mt-1 text-xs text-mist-500">{subtitle}</p>
+    </div>
+  );
+}
+
+// Stat tiles, analytics charts, low-stock alert, proof queue and upcoming installations.
 export default function AdminDashboard() {
   const { user } = useAuth();
   const { data, error, loading, reload } = useApiData('/admin/dashboard');
@@ -33,6 +71,103 @@ export default function AdminDashboard() {
             <StatCard icon={LifeBuoy} label="Open tickets" value={s.openTickets} to="/admin/tickets" tone={s.openTickets ? 'orange' : 'green'} />
             <StatCard icon={Boxes} label="Low-stock items" value={s.lowStockItems} to="/admin/inventory?low=1" tone={s.lowStockItems ? 'red' : 'green'} />
           </div>
+
+          <section>
+            <div className="mb-4">
+              <p className="label-caps">Business intelligence</p>
+              <h2 className="mt-2 text-2xl font-semibold">Performance overview</h2>
+            </div>
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div className="card">
+                <ChartHeading title="Sales and collections" subtitle="Order value and verified advances for the last six months" />
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.analytics.monthlySales} margin={{ left: 4, right: 10, top: 8, bottom: 0 }}>
+                      <CartesianGrid stroke={CHART.grid} vertical={false} />
+                      <XAxis dataKey="month" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis tickFormatter={compactNumber} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
+                      <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatPKR(value)} />
+                      <Legend />
+                      <Line type="monotone" dataKey="orderValue" name="Order value" stroke={CHART.green} strokeWidth={3} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="advancesReceived" name="Advance received" stroke={CHART.orange} strokeWidth={3} dot={{ r: 3 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="card">
+                <ChartHeading title="Daily orders" subtitle="New non-cancelled orders during the last 14 days" />
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.analytics.dailyOrders} margin={{ left: 0, right: 6, top: 8, bottom: 0 }}>
+                      <CartesianGrid stroke={CHART.grid} vertical={false} />
+                      <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} interval={1} />
+                      <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Bar dataKey="orders" name="Orders" fill={CHART.sky} radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="card">
+                <ChartHeading
+                  title="Complaint resolution"
+                  subtitle={`${data.analytics.ticketResolution.resolved} resolved · average ${data.analytics.ticketResolution.averageHours || 0} hours`}
+                />
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={data.analytics.ticketResolution.statuses} dataKey="count" nameKey="status" innerRadius={55} outerRadius={92} paddingAngle={3}>
+                        {data.analytics.ticketResolution.statuses.map((entry, index) => <Cell key={entry.status} fill={TICKET_COLORS[index]} />)}
+                      </Pie>
+                      <Tooltip contentStyle={tooltipStyle} formatter={(value, _name, item) => [value, TICKET_LABELS[item.payload.status]]} />
+                      <Legend formatter={(value) => TICKET_LABELS[value] || value} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="card">
+                <ChartHeading title="Technician workload" subtitle="Scheduled, on-the-way and in-progress jobs" />
+                {data.analytics.technicianWorkload.length === 0 ? (
+                  <p className="py-24 text-center text-sm text-mist-400">No active technician jobs.</p>
+                ) : (
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.analytics.technicianWorkload} layout="vertical" margin={{ left: 12, right: 12, top: 8, bottom: 0 }}>
+                        <CartesianGrid stroke={CHART.grid} horizontal={false} />
+                        <XAxis type="number" allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                        <YAxis type="category" dataKey="technician" width={100} tick={{ fill: '#cbd5e1', fontSize: 12 }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Legend />
+                        <Bar dataKey="installations" name="Installations" stackId="jobs" fill={CHART.green} radius={[0, 0, 0, 0]} />
+                        <Bar dataKey="serviceVisits" name="Service visits" stackId="jobs" fill={CHART.orange} radius={[0, 6, 6, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="card xl:col-span-2">
+                <ChartHeading
+                  title="Customer satisfaction"
+                  subtitle={`${data.analytics.satisfaction.average.toFixed(1)} average from ${data.analytics.satisfaction.total} review${data.analytics.satisfaction.total === 1 ? '' : 's'} · ${data.analytics.satisfaction.sentiment.positive} positive, ${data.analytics.satisfaction.sentiment.neutral} neutral, ${data.analytics.satisfaction.sentiment.negative} negative`}
+                />
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.analytics.satisfaction.stars} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                      <CartesianGrid stroke={CHART.grid} vertical={false} />
+                      <XAxis dataKey="stars" tick={{ fill: '#f59e0b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Bar dataKey="count" name="Reviews" fill={CHART.orange} radius={[8, 8, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </section>
 
           {data.lowStock.length > 0 && (
             <Alert type="warning">
