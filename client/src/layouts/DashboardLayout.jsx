@@ -54,9 +54,21 @@ export default function DashboardLayout({ area }) {
         ))}
       </nav>
       <div className="border-t border-white/5 p-3">
-        <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-mist-400 hover:bg-white/5 hover:text-white">
-          <Globe className="h-4.5 w-4.5" /> Public website
-        </Link>
+        {area === 'customer' ? (
+          <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || 'customer'} profile`}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 font-display text-sm font-bold text-ink shadow-md shadow-leaf-500/15 ring-2 ring-leaf-500/15 transition group-hover:ring-leaf-500/35">
+              {user?.name?.[0]?.toUpperCase() || 'C'}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{user?.name || 'Customer'}</p>
+              <p className="text-xs text-mist-500 transition group-hover:text-leaf-fg">View profile</p>
+            </div>
+          </Link>
+        ) : (
+          <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-mist-400 hover:bg-white/5 hover:text-white">
+            <Globe className="h-4.5 w-4.5" /> Public website
+          </Link>
+        )}
       </div>
     </div>
   );
