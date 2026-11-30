@@ -37,48 +37,41 @@ export default function CustomerVisitUs() {
         actions={<a href={DIRECTIONS_URL} target="_blank" rel="noreferrer" className="btn-primary"><Navigation className="h-4 w-4" />Get directions</a>}
       />
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.55fr)]">
-        <section className="card overflow-hidden p-0">
-          <div className="relative min-h-[420px] bg-navy-950 sm:min-h-[520px]">
-            <iframe
-              title="SolarCare Customer Office map"
-              src={MAP_EMBED_URL}
-              className="absolute inset-0 h-full w-full border-0 grayscale-[15%] contrast-[1.05]"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
-            />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-linear-to-b from-navy-950/45 to-transparent" />
-            <div className="pointer-events-none absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-5 sm:right-auto sm:max-w-md">
-              <div className="rounded-2xl border border-white/15 bg-navy-950/90 p-4 shadow-2xl backdrop-blur-md">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-leaf-500 to-leaf-600 text-ink"><MapPin className="h-5 w-5" /></div>
-                  <div><p className="font-semibold text-white">{OFFICE_NAME}</p><p className="mt-1 text-sm leading-6 text-mist-300">{OFFICE_ADDRESS}</p></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-col gap-3 border-t border-white/8 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <p className="flex items-center gap-2 text-sm text-mist-400"><Building2 className="h-4 w-4 text-leaf-fg" />Near Main Boulevard, Johar Town</p>
-            <a href={DIRECTIONS_URL} target="_blank" rel="noreferrer" className="btn-ghost"><ExternalLink className="h-4 w-4" />Open in Google Maps</a>
-          </div>
+      <div className="space-y-6">
+        <section className="card relative overflow-hidden border-leaf-500/25 bg-linear-to-br from-leaf-500/12 via-navy-800/70 to-navy-950/70">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-leaf-500/15 blur-3xl" />
+          <div className="relative max-w-3xl"><p className="label-caps text-leaf-fg">Customer office</p><h2 className="mt-3 text-2xl font-semibold">Plan your visit</h2><p className="mt-3 text-base leading-7 text-mist-300">Walk-ins are welcome. For quotations or technical discussions, message us first so the right team member is available.</p></div>
         </section>
 
-        <aside className="space-y-4">
-          <div className="card relative overflow-hidden border-leaf-500/25 bg-linear-to-br from-leaf-500/12 via-navy-800/70 to-navy-950/70">
-            <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-leaf-500/15 blur-3xl" />
-            <div className="relative"><p className="label-caps text-leaf-fg">Customer office</p><h2 className="mt-3 text-2xl font-semibold">Plan your visit</h2><p className="mt-3 text-sm leading-6 text-mist-300">Walk-ins are welcome. For quotations or technical discussions, message us first so the right team member is available.</p></div>
-          </div>
-
+        <section className="grid gap-4 md:grid-cols-2">
           <DetailCard icon={MapPin} title="Office address">{OFFICE_ADDRESS}</DetailCard>
           <DetailCard icon={Clock3} title="Working hours" note="Closed on Sundays and public holidays."><span className="block">Monday – Saturday</span><span className="font-semibold text-white">9:00 am – 6:00 pm</span></DetailCard>
           <DetailCard icon={MessageCircle} title="Confirm before visiting" note="Best for booking a quotation or service discussion.">
             {whatsapp ? <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 font-semibold text-leaf-fg hover:underline"><PhoneCall className="h-4 w-4" />{formatPhone(whatsapp)}</a> : <span>Support number will appear here when configured.</span>}
           </DetailCard>
           <DetailCard icon={CalendarCheck} title="What to bring" note="Photos help only when they were taken safely.">Bring your latest electricity bill and any quotation, receipt, warranty card or inverter error details relevant to your visit.</DetailCard>
+        </section>
 
-          <Alert type="info"><span className="inline-flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />For sparks, smoke, fire or electric-shock risk, do not travel with damaged equipment. Keep away and use Support Tickets for urgent help.</span></Alert>
-        </aside>
+        <Alert type="info"><span className="inline-flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />For sparks, smoke, fire or electric-shock risk, do not travel with damaged equipment. Keep away and use Support Tickets for urgent help.</span></Alert>
+
+        <section className="card overflow-hidden p-0" aria-labelledby="office-map-title">
+          <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div><p className="label-caps text-leaf-fg">Find us</p><h2 id="office-map-title" className="mt-1 text-lg font-semibold">{OFFICE_NAME}</h2></div>
+            <p className="flex items-center gap-2 text-sm text-mist-400"><Building2 className="h-4 w-4 text-leaf-fg" />Near Main Boulevard, Johar Town</p>
+          </div>
+          <iframe
+            title="SolarCare Customer Office map"
+            src={MAP_EMBED_URL}
+            className="h-56 w-full border-0 grayscale-[10%] contrast-[1.05] sm:h-64"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+          />
+          <div className="flex flex-col gap-3 border-t border-white/8 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <p className="text-sm leading-6 text-mist-300">{OFFICE_ADDRESS}</p>
+            <a href={DIRECTIONS_URL} target="_blank" rel="noreferrer" className="btn-ghost shrink-0"><ExternalLink className="h-4 w-4" />Open in Google Maps</a>
+          </div>
+        </section>
       </div>
     </div>
   );
