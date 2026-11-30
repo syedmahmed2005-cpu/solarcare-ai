@@ -128,31 +128,31 @@ export default function ChatWidget() {
   return (
     <>
       {open && (
-        <aside className="fixed bottom-4 right-4 z-50 flex h-[min(500px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-navy-900 shadow-2xl shadow-black/55 ring-1 ring-leaf-500/10 sm:bottom-5 sm:right-5 sm:h-[520px] sm:w-[370px]" role="region" aria-label="SolarCare Assistant chat window">
-          <header className="flex items-center gap-3 border-b border-white/8 bg-navy-950/70 px-4 py-3 backdrop-blur">
-            <div className="relative"><LogoMark className="h-10 w-10" /><Sparkles className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
+        <aside className="fixed bottom-4 right-4 z-50 flex h-[min(420px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-navy-900 shadow-2xl shadow-black/55 ring-1 ring-leaf-500/10 sm:bottom-5 sm:right-5 sm:h-[440px] sm:w-[330px]" role="region" aria-label="SolarCare Assistant chat window">
+          <header className="flex items-center gap-2 border-b border-white/8 bg-navy-950/70 px-3 py-2.5 backdrop-blur">
+            <div className="relative"><LogoMark className="h-8 w-8" /><Sparkles className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">SolarCare Assistant</h2><p className="flex items-center gap-1.5 text-xs text-leaf-fg"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Ready to help</p></div>
-            {isCustomer && <button type="button" onClick={newConversation} disabled={busy} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="New conversation" title="New conversation"><Plus className="h-4 w-4" /></button>}
-            {isCustomer && <Link to="/customer/assistant" onClick={() => setOpen(false)} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Expand assistant" title="Open full assistant"><Maximize2 className="h-4 w-4" /></Link>}
-            <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Close assistant"><X className="h-4 w-4" /></button>
+            {isCustomer && <button type="button" onClick={newConversation} disabled={busy} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="New conversation" title="New conversation"><Plus className="h-4 w-4" /></button>}
+            {isCustomer && <Link to="/customer/assistant" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Expand assistant" title="Open full assistant"><Maximize2 className="h-4 w-4" /></Link>}
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Close assistant"><X className="h-4 w-4" /></button>
           </header>
 
           {!isCustomer ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-leaf-500/12 text-leaf-fg"><MessageCircle className="h-8 w-8" /></div>
-              <h2 className="mt-5 text-xl font-semibold">Chat with SolarCare</h2>
+            <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-leaf-500/12 text-leaf-fg"><MessageCircle className="h-7 w-7" /></div>
+              <h2 className="mt-4 text-lg font-semibold">Chat with SolarCare</h2>
               <p className="mt-2 max-w-xs text-sm leading-6 text-mist-400">Sign in as a customer to ask about your orders, warranty, maintenance and safe troubleshooting.</p>
               {user ? <Link to={dashboardPathFor(user.role)} className="btn-primary mt-6" onClick={() => setOpen(false)}>Return to your dashboard</Link> : <Link to="/login" state={{ from: '/customer/assistant' }} className="btn-primary mt-6" onClick={() => setOpen(false)}><LogIn className="h-4 w-4" />Log in to chat</Link>}
               {!user && <Link to="/register" state={{ from: '/customer/assistant' }} className="btn-ghost mt-2" onClick={() => setOpen(false)}>Create customer account</Link>}
             </div>
           ) : (
             <>
-              <div className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-live="polite">
+              <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-live="polite">
                 {loading && <div className="flex justify-center py-12"><Spinner label="Loading conversation…" /></div>}
                 {!loading && messages.length === 0 && (
-                  <div className="rounded-2xl border border-leaf-500/20 bg-leaf-500/6 p-4">
+                  <div className="rounded-2xl border border-leaf-500/20 bg-leaf-500/6 p-3">
                     <p className="text-sm leading-6 text-mist-200">Assalam-o-Alaikum! Ask me about your SolarCare orders, warranty, maintenance or a system problem.</p>
-                    <div className="mt-4 space-y-2">{QUICK_QUESTIONS.map((question) => <button key={question} type="button" onClick={() => send(question)} className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2.5 text-left text-xs text-mist-300 transition hover:border-leaf-500/35"><span>{question}</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /></button>)}</div>
+                    <div className="mt-3 space-y-1.5">{QUICK_QUESTIONS.map((question) => <button key={question} type="button" onClick={() => send(question)} className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2 text-left text-xs text-mist-300 transition hover:border-leaf-500/35"><span>{question}</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /></button>)}</div>
                   </div>
                 )}
                 {messages.map((message, index) => <DrawerMessage key={`${message.at || 'message'}-${index}`} message={message} />)}
@@ -162,11 +162,11 @@ export default function ChatWidget() {
                 <div ref={endRef} />
               </div>
 
-              <footer className="border-t border-white/8 bg-navy-950/55 p-3">
+              <footer className="border-t border-white/8 bg-navy-950/55 p-2.5">
                 {notice && <Alert type={notice.type} className="mb-2">{notice.text}</Alert>}
                 <div className="flex items-end gap-2">
-                  <textarea className="input max-h-28 min-h-11 resize-none" rows={1} maxLength={1000} placeholder="Type a message…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={busy || loading} aria-label="Assistant message" />
-                  <button type="button" className="btn-primary h-11 w-11 shrink-0 p-0" onClick={() => send()} disabled={busy || loading || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /></button>
+                  <textarea className="input max-h-24 min-h-10 resize-none py-2" rows={1} maxLength={1000} placeholder="Type a message…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={busy || loading} aria-label="Assistant message" />
+                  <button type="button" className="btn-primary h-10 w-10 shrink-0 p-0" onClick={() => send()} disabled={busy || loading || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /></button>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3 text-[0.65rem] text-mist-500"><span>Enter to send · Shift+Enter for a new line</span><Link to="/customer/assistant" onClick={() => setOpen(false)} className="shrink-0 font-semibold text-leaf-fg">Full view</Link></div>
               </footer>
