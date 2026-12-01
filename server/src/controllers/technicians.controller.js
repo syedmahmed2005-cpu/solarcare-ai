@@ -17,7 +17,7 @@ import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateString, pkDateFromString, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
-import { notifyInstallationCompleted } from '../services/notify.js';
+import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
 import { resolveTicket } from './tickets.controller.js';
 
@@ -239,7 +239,8 @@ export async function completeJob(req, res) {
   return completeInstallation(job, req, res);
 }
 
-// Service visit done: the ticket is resolved (customer emailed) and a service record is added
+// Service visit done: the ticket is resolved (customer emailed with the visit photos), the admin
+// gets a completion email with the same photos, and a service record is added
 // to the order. The technician must describe the work done.
 async function completeServiceVisit(job, req, res) {
   const workDone = (req.body.note || '').trim();
@@ -277,13 +278,28 @@ async function completeServiceVisit(job, req, res) {
     );
   }
   if (ticket && !['resolved', 'closed'].includes(ticket.status)) {
-    await resolveTicket(ticket, { note: workDone, by: req.user._id, from: 'technician' });
+    await resolveTicket(ticket, { note: workDone, by: req.user._id, from: 'technician', photos: job.photos });
   }
+  // Admin copy with the visit photos (the customer's copy is the "ticket resolved" email above).
+  const customer = await User.findById(job.customer, 'name phone');
+  runInBackground(
+    notifyServiceVisitCompleted({
+      ticket,
+      customer,
+      technician: req.user,
+      workDone,
+      photos: job.photos,
+      categoryLabel: ticket ? CATEGORY_LABELS[ticket.category] : undefined,
+      completedAt: now,
+    }),
+    'service_visit_completed admin email',
+  );
   res.json({ success: true, job, ticket: ticket && { ticketId: ticket.ticketId, status: ticket.status } });
 }
 
 // Installation done: order Completed, reserved stock consumed, warranty activated, installation
-// receipt emailed. Needs at least one installation photo.
+// receipt (with the installation photos) emailed to the customer and a completion email to the admin;
+// needs at least one installation photo.
 async function completeInstallation(job, req, res) {
   if (!job.photos.length) {
     throw ApiError.badRequest('Upload at least one installation photo before completing the job', [{ field: 'photos', message: 'Upload at least one photo' }]);
@@ -321,7 +337,10 @@ async function completeInstallation(job, req, res) {
   await job.save();
   await TechnicianProfile.updateOne({ user: req.user._id, activeJobs: { $gt: 0 } }, { $inc: { activeJobs: -1 } });
 
-  runInBackground(notifyInstallationCompleted({ order, customer: order.customer, technician: req.user, warranty }), 'installation_completed email');
+  runInBackground(
+    notifyInstallationCompleted({ order, customer: order.customer, technician: req.user, warranty, photos: job.photos, workNotes: order.installation.notes }),
+    'installation_completed emails',
+  );
   res.json({ success: true, job, order: { orderId: order.orderId, status: order.status, receiptNo: order.installation.receiptNo }, warranty, consumed });
 }
 

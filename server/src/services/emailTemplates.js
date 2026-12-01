@@ -26,6 +26,34 @@ export const formatPKR = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString(
 export const formatDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '—';
 
+const MAX_EMAIL_PHOTOS = 12;
+
+// Small, fast-loading copy of a Cloudinary image for the email (the link opens the full photo).
+function photoThumbnail(url) {
+  return String(url).includes('/upload/') ? String(url).replace('/upload/', '/upload/c_fill,w_520,h_390,q_auto,f_jpg/') : url;
+}
+
+// Two-column grid of job photos; each thumbnail links to the full-size image.
+function photosHtml(photos, title) {
+  const shown = photos.slice(0, MAX_EMAIL_PHOTOS);
+  const rows = [];
+  for (let i = 0; i < shown.length; i += 2) rows.push(shown.slice(i, i + 2));
+  const cell = (url, n) => `<td width="50%" style="padding:5px;vertical-align:top">
+      <a href="${esc(url)}" target="_blank" style="display:block;text-decoration:none">
+        <img src="${esc(photoThumbnail(url))}" alt="Photo ${n}" width="260" style="display:block;width:100%;max-width:260px;height:auto;border:0;border-radius:10px;background:${C.line}">
+      </a>
+    </td>`;
+  const more = photos.length > shown.length ? `<p style="margin:8px 0 0;font-size:13px;color:${C.muted}">+ ${photos.length - shown.length} more photo(s) in your SolarCare account.</p>` : '';
+  return `<div style="margin:22px 0 8px">
+      <div style="font-size:13px;font-weight:700;color:${C.navy};margin-bottom:8px">${esc(title)} (${photos.length})</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+        ${rows.map((pair, r) => `<tr>${pair.map((url, c) => cell(url, r * 2 + c + 1)).join('')}${pair.length === 1 ? '<td width="50%"></td>' : ''}</tr>`).join('')}
+      </table>
+      <p style="margin:6px 0 0;font-size:12px;color:${C.muted}">Tap a photo to open it in full size.</p>
+      ${more}
+    </div>`;
+}
+
 /**
  * Renders a SolarCare email.
  * @param {object} o
@@ -36,10 +64,12 @@ export const formatDate = (d) =>
  * @param {string[]} o.paragraphs Plain-text paragraphs (escaped)
  * @param {Array<[string,string]>} [o.rows] Key/value table
  * @param {string} [o.highlight]  Highlighted note box (plain text)
+ * @param {string[]} [o.photos]   Photo URLs (Cloudinary) shown as a grid, e.g. installation photos
+ * @param {string} [o.photosTitle] Heading above the photo grid
  * @param {{text:string,url:string}} [o.cta]
  * @param {string[]} [o.footerLines]
  */
-export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs = [], rows = [], highlight, cta, footerLines = [] }) {
+export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs = [], rows = [], highlight, photos = [], photosTitle = 'Photos', cta, footerLines = [] }) {
   const rowsHtml = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border:1px solid ${C.line};border-radius:12px;border-collapse:separate;overflow:hidden">
         ${rows
@@ -86,6 +116,7 @@ export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs 
           ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${C.text}">${esc(p)}</p>`).join('')}
           ${rowsHtml}
           ${highlightHtml}
+          ${photos.length ? photosHtml(photos, photosTitle) : ''}
           ${ctaHtml}
         </td></tr>
         <tr><td style="padding:22px 28px 28px">
@@ -101,7 +132,7 @@ export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs 
 }
 
 // Plain-text version for email clients that do not show HTML.
-export function renderText({ title, paragraphs = [], rows = [], highlight, cta }) {
+export function renderText({ title, paragraphs = [], rows = [], highlight, photos = [], photosTitle = 'Photos', cta }) {
   return [
     `SolarCare — ${title}`,
     '',
@@ -109,6 +140,7 @@ export function renderText({ title, paragraphs = [], rows = [], highlight, cta }
     '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
     highlight ? `\n${highlight}` : '',
+    photos.length ? `\n${photosTitle}:\n${photos.map((url, i) => `${i + 1}. ${url}`).join('\n')}` : '',
     cta ? `\n${cta.text}: ${cta.url}` : '',
   ]
     .filter((l) => l !== undefined)

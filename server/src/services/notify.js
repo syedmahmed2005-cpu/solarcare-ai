@@ -312,15 +312,46 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
 }
 
 // Installation completed -> customer: digital installation receipt (order, equipment, date,
-// payment record, warranty). The rating request is sent later by n8n (CLAUDE.md 8a).
-export async function notifyInstallationCompleted({ order, customer, technician, warranty }) {
+// payment record, warranty, the technician's photos) + admin: completion alert with the same photos.
+// The rating request is sent later by n8n (CLAUDE.md 8a).
+export async function notifyInstallationCompleted({ order, customer, technician, warranty, photos = [], workNotes = '' }) {
   const system = order.system?.name || order.package?.name;
   const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
   const balance = order.totalAmount - advancePaid;
   const warrantyLines = (warranty?.equipment || []).map(
     (e) => [`Warranty: ${e.item}`, `${e.warrantyYears} year${e.warrantyYears === 1 ? '' : 's'} (until ${formatDate(e.endDate)})`],
   );
-  return sendTemplated({
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+
+  const toAdmin = sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'installation_completed_admin',
+    subject: `Installation completed: ${order.orderId} by ${technician.name}`,
+    payload: { orderId: order.orderId, receiptNo: order.installation.receiptNo },
+    content: {
+      preheader: `${technician.name} completed the ${system} installation for ${customer.name}.`,
+      label: 'Job completed',
+      title: 'Installation completed',
+      paragraphs: [`${technician.name} has marked the installation for ${customer.name} as complete. The warranty is active and the receipt was emailed to the customer.`],
+      rows: [
+        ['Order ID', order.orderId],
+        ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
+        ['System', system],
+        ['Address', fullAddress(order.address)],
+        ['Completed on', formatDate(order.installation.completedAt)],
+        ['Technician', technician.name],
+        ['Receipt no.', order.installation.receiptNo],
+        ['Balance due', formatPKR(balance)],
+      ],
+      highlight: workNotes ? `Technician notes: ${workNotes}` : undefined,
+      photos,
+      photosTitle: 'Installation photos',
+      cta: { text: 'Open the order', url: `${clientUrl()}/admin/orders/${order.orderId}` },
+    },
+  });
+
+  const toCustomer = sendTemplated({
     to: customer.email,
     toName: customer.name,
     userId: customer._id,
@@ -347,8 +378,43 @@ export async function notifyInstallationCompleted({ order, customer, technician,
         ['Balance due', formatPKR(balance)],
         ...warrantyLines,
       ],
+      photos,
+      photosTitle: 'Photos of your installation',
       cta: { text: 'View your warranty', url: `${clientUrl()}/customer/warranty` },
       footerLines: ['Your warranty details are also in your SolarCare account.'],
+    },
+  });
+
+  return Promise.all([toCustomer, toAdmin]);
+}
+
+// Service visit completed -> admin: what the technician found and did, with the visit photos.
+// (The customer gets the "ticket resolved" email, which carries the same photos.)
+export async function notifyServiceVisitCompleted({ ticket, customer, technician, workDone, photos = [], categoryLabel, completedAt }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  const reference = ticket?.ticketId || 'Service visit';
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'service_visit_completed_admin',
+    subject: `Service visit completed: ${reference} by ${technician.name}`,
+    payload: { ticketId: ticket?.ticketId },
+    content: {
+      preheader: `${technician.name} completed the service visit for ${customer?.name || 'the customer'}.`,
+      label: 'Job completed',
+      title: 'Service visit completed',
+      paragraphs: [`${technician.name} has completed the service visit${ticket ? ` for complaint ${ticket.ticketId}` : ''}.`],
+      rows: [
+        ...(ticket ? [['Ticket', ticket.ticketId]] : []),
+        ['Customer', `${customer?.name || '—'}${customer?.phone ? ` · +${customer.phone}` : ''}`],
+        ...(categoryLabel ? [['Problem', categoryLabel]] : []),
+        ['Completed on', formatDate(completedAt)],
+        ['Technician', technician.name],
+      ],
+      highlight: workDone ? `What the technician did: ${workDone}` : undefined,
+      photos,
+      photosTitle: 'Service visit photos',
+      cta: ticket ? { text: 'Open the ticket', url: `${clientUrl()}/admin/tickets/${ticket.ticketId}` } : undefined,
     },
   });
 }
@@ -538,8 +604,9 @@ export async function notifyVisitChangeRequested({ ticket, customer, scheduledAt
   });
 }
 
-// Ticket resolved -> customer (the rating request is sent later by n8n, see CLAUDE.md 8a)
-export async function notifyTicketResolved({ ticket, customer, resolution, categoryLabel }) {
+// Ticket resolved -> customer, with the technician's visit photos when a visit resolved it
+// (the rating request is sent later by n8n, see CLAUDE.md 8a)
+export async function notifyTicketResolved({ ticket, customer, resolution, categoryLabel, photos = [] }) {
   return sendTemplated({
     to: customer.email,
     toName: customer.name,
@@ -558,6 +625,8 @@ export async function notifyTicketResolved({ ticket, customer, resolution, categ
         ['Resolved on', formatDate(ticket.resolvedAt)],
         ['What we did', resolution || '—'],
       ],
+      photos,
+      photosTitle: 'Photos from the technician\'s visit',
       cta: { text: 'View your ticket', url: `${clientUrl()}/customer/tickets/${ticket.ticketId}` },
     },
   });

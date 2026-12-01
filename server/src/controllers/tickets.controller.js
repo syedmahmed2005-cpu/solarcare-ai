@@ -233,15 +233,16 @@ export async function replyToTicket(req, res) {
   res.status(201).json({ success: true, messages: ticket.messages, status: ticket.status });
 }
 
-// Marks a ticket resolved with a note and emails the customer (also used when a visit is completed).
-export async function resolveTicket(ticket, { note, by, from = 'admin' }) {
+// Marks a ticket resolved with a note and emails the customer (also used when a visit is completed;
+// then `photos` are the technician's visit photos and appear in the email).
+export async function resolveTicket(ticket, { note, by, from = 'admin', photos = [] }) {
   const now = new Date();
   ticket.set({ status: 'resolved', resolvedAt: now });
   ticket.history.push({ status: 'resolved', note, by, at: now });
   ticket.messages.push({ from, by, text: `Resolved: ${note}`, at: now });
   await ticket.save();
   const customer = await User.findById(ticket.customer, 'name email');
-  runInBackground(notifyTicketResolved({ ticket, customer, resolution: note, categoryLabel: CATEGORY_LABELS[ticket.category] }), 'ticket_resolved email');
+  runInBackground(notifyTicketResolved({ ticket, customer, resolution: note, categoryLabel: CATEGORY_LABELS[ticket.category], photos }), 'ticket_resolved email');
 }
 
 // PATCH /api/admin/tickets/:ticketId/status — In review, Resolved (with a note) or Closed.
