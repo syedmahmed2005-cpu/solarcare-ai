@@ -7,7 +7,12 @@ import { embedText } from './ai.js';
 
 const MAX_CHUNK_CHARS = 1400;
 const CHUNK_OVERLAP = 180;
-const LEXICAL_STOP_WORDS = new Set(['about', 'after', 'again', 'also', 'been', 'before', 'could', 'does', 'from', 'have', 'help', 'into', 'just', 'please', 'should', 'that', 'their', 'there', 'these', 'they', 'this', 'what', 'when', 'where', 'which', 'with', 'would', 'your']);
+const LEXICAL_STOP_WORDS = new Set([
+  'about', 'after', 'again', 'also', 'been', 'before', 'could', 'does', 'from', 'have',
+  'hello', 'help', 'into', 'just', 'know', 'more', 'need', 'please', 'should', 'some',
+  'tell', 'than', 'that', 'their', 'there', 'these', 'they', 'this', 'very', 'want',
+  'were', 'what', 'when', 'where', 'which', 'will', 'with', 'would', 'your',
+]);
 
 // Project-owned starter content; equipment-specific manuals must come from manufacturers.
 export const STARTER_DOCUMENTS = [
@@ -173,6 +178,78 @@ SolarCare checks for an existing related open ticket to avoid duplicates. Safety
 Assistant handoff
 The assistant may prepare a handoff, but it creates or links a ticket only after the signed-in customer confirms and selects an owned order. The assistant must never claim that a ticket, visit or technician assignment exists before the portal returns a ticket number or appointment. For immediate fire, smoke or shock danger, emergency action takes priority over waiting for a ticket response.`,
   },
+  {
+    title: 'SolarCare packages, pricing and estimator guide',
+    type: 'manual',
+    content: `Standard solar packages
+SolarCare offers five standard packages on the Packages page: Starter 3 kW (on-grid, 6 x 585 W Tier-1 N-type bifacial panels, 3 kW on-grid inverter, net-metering ready), Home 5 kW (hybrid, 9 panels, 6 kW hybrid inverter, 5 kWh LiFePO4 battery), Family 8 kW (hybrid, 14 panels, 8 kW hybrid inverter, 5 kWh LiFePO4 battery), Premium 10 kW (hybrid, 18 panels, 10 kW hybrid inverter, 10 kWh LiFePO4 battery) and Commercial 15 kW (three-phase on-grid, 26 panels, 15 kW inverter). Live PKR prices come from the active catalog or estimator settings and must never be guessed from memory.
+
+Custom estimator sizing
+The Smart Requirement Form on the Get Estimate page calculates a component-based system from monthly electricity units, property type, roof area, ACs, fans, appliances and optional budget. Needed kW is the larger of daily energy demand (monthly units divided by 30, divided by 5 peak sun hours at 0.8 efficiency) and diversified appliance load (60% diversity). Panel count is rounded up to whole 585 W panels, paired with standard 3, 5, 8, 10 or 12 kW hybrid inverters (or a dual-inverter pair up to 24 kW) with up to 1.10 DC-to-AC ratio, and capped by available roof space (about 70 sq ft per kW).
+
+Estimate cards and site inspection
+Without a budget, the estimator shows Full coverage and, when a smaller inverter still covers at least 85% of monthly units and saves at least 10%, a Best value option. With a budget, it shows Full coverage if affordable or Best within your budget. All estimates and savings are preliminary and subject to physical site inspection, shading, wiring condition and actual electricity tariff or net-metering rules.`,
+  },
+  {
+    title: 'Solar system sizing, on-grid vs hybrid and load guide',
+    type: 'guide',
+    content: `On-grid vs hybrid solar systems
+On-grid systems (such as Starter 3 kW and Commercial 15 kW) feed solar power to daytime household loads and export surplus electricity when net metering is active. Because they have no battery and follow anti-islanding protection, an on-grid system automatically shuts down during a WAPDA/grid outage. Hybrid systems (such as Home 5 kW, Family 8 kW and Premium 10 kW) include a hybrid inverter and LiFePO4 battery so selected backup loads can keep running during load-shedding while still supporting grid export.
+
+Typical appliance load assumptions
+SolarCare's estimator assumes about 1.5 kW running power per 1.5-ton inverter AC and 0.08 kW per ceiling fan, with 60% of connected load running simultaneously on average. Heavy heating or motor loads such as electric geysers, irons, water pumps and microwaves draw high instantaneous power and quickly drain battery backup if connected to backup circuits.
+
+Backup duration and shading factors
+Battery backup time depends on battery capacity (kWh), depth of discharge, battery condition and the wattage of active backup loads. Roof shading from nearby walls, water tanks or trees, high panel temperature, tilt angle and dust reduce actual generation compared to ideal peak sun hours.`,
+  },
+  {
+    title: 'Scheduling, technician assignment and service visit guide',
+    type: 'manual',
+    content: `Installation scheduling
+Once an order's advance payment is verified, SolarCare checks inventory availability for every panel, inverter, battery, mounting structure, cable and protection component before scheduling. An administrator assigns a technician using SolarCare's scheduling engine, which scores active technicians by service area match, required skills, earliest available slot (respecting working days, hours, leave days and daily job limits) and 7-day workload. Standard installations are scheduled as 6-hour appointments.
+
+Service visits and automatic safety booking
+Service visits for support tickets are scheduled as 3-hour appointments using the complaint category's required skills. Safety-related tickets and urgent bot escalations needing a technician are automatically assigned the highest-scoring eligible technician's earliest free slot when available.
+
+Confirming or rescheduling a visit
+When a service visit is booked, the customer can open the ticket in Support Tickets and either confirm the proposed time or request another time if the slot is inconvenient. Administrators can reassign or move appointments when needed, and confirmation emails are sent to both customer and technician.`,
+  },
+  {
+    title: 'SolarCare service areas, office hours and contact guide',
+    type: 'faq',
+    content: `Service areas
+SolarCare installs and services residential and commercial solar systems in Lahore, including Gulberg, DHA, Model Town, Garden Town, Cantt, Johar Town, Wapda Town, Bahria Town, Township and Valencia. Availability in nearby sectors is confirmed during site inspection and scheduling.
+
+Customer office location and hours
+The SolarCare Customer Office is located at Office 12, First Floor, Block H-3, Main Boulevard, Johar Town, Lahore. Office working hours are Monday to Saturday, 9:00 am to 6:00 pm (closed on Sundays and public holidays). Customers can view directions and the map on the Visit Us page inside the customer portal.
+
+Planning a visit and contacting support
+Walk-ins are welcome, though messaging SolarCare support first on the configured WhatsApp number helps ensure the right advisor or engineer is available. Customers visiting about an issue should bring their latest electricity bill, order or quote reference, receipt or warranty details, and only safe-distance photos. Never bring damaged or hazardous electrical equipment to the office; report electrical hazards through Support Tickets.`,
+  },
+  {
+    title: 'SolarCare receipts, service history and reviews guide',
+    type: 'faq',
+    content: `Digital receipts and warranty certificates
+SolarCare issues two types of digital receipts in the Receipts section of the customer portal: payment receipts starting with RC- (issued when an advance payment is verified) and installation receipts starting with IR- (issued when the technician marks the installation completed). Both receipts and the activated Warranty certificate have printable paper views that can be saved as PDF or printed directly.
+
+Tracking service history
+The Service History page shows a chronological record per order, starting with the completed installation (equipment, technician, notes and installation photos) followed by every completed service visit and resolution note.
+
+Rating installations and service visits
+After an installation or service visit is marked completed, the customer can submit a 1 to 5 star rating and written review once per completed job on the Reviews page. Customer star ratings are never altered; SolarCare uses automated sentiment and theme summaries only to help improve technician quality and service.`,
+  },
+  {
+    title: 'Common solar and inverter symptoms safe triage guide',
+    type: 'guide',
+    content: `Grid outage vs system fault vs offline app
+If backup lights or outlets stay off during load-shedding on an on-grid system, that is normal anti-islanding protection because on-grid systems require grid reference voltage. On a hybrid system, check from the normal user position whether the Wi-Fi monitoring app simply shows "offline" due to home internet issues while the inverter screen itself is still generating power normally.
+
+Normal afternoon heat vs electrical hazard
+Inverters naturally feel warm and may gently reduce output (thermal derating) during peak summer heat if ventilation is restricted. Keep the area clear and shaded without covering vents. By contrast, a burning smell, smoke, sparks, melted insulation, buzzing arcing sounds, water intrusion or repeated breaker tripping are electrical hazards requiring immediate isolation and a Support Ticket.
+
+Information to share before creating a ticket
+For low output, compare kWh energy across clear sunny days of the same season rather than cloudy or hazy days. For error codes or battery drain, note the exact code on the inverter display, inverter model, time of day, weather, grid state and which loads were running. Never open covers, climb onto the roof or touch DC/AC connectors.`,
+  },
 ];
 
 // Normalises extracted text while keeping paragraph boundaries useful for retrieval.
@@ -318,19 +395,22 @@ export async function searchKnowledge(query, limit = 5) {
 }
 
 // Keyword retrieval fallback used when the embedding service is temporarily unavailable.
-export async function searchKnowledgeLexical(query, limit = 5) {
+export async function searchKnowledgeLexical(query, limit = 6) {
   const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter((word) => !LEXICAL_STOP_WORDS.has(word));
   if (!words.length) return [];
   const chunks = await KnowledgeChunk.find().populate('doc', 'title type sourceUrl status').lean();
   return chunks
     .filter((chunk) => chunk.doc?.status === 'indexed')
     .map((chunk) => {
-      const haystack = `${chunk.doc.title} ${chunk.text}`.toLowerCase();
-      const matches = words.filter((word) => haystack.includes(word)).length;
+      const titleLower = chunk.doc.title.toLowerCase();
+      const bodyLower = chunk.text.toLowerCase();
+      const bodyMatches = words.filter((word) => bodyLower.includes(word)).length;
+      const titleMatches = words.filter((word) => titleLower.includes(word)).length;
+      const score = Math.min(1, (bodyMatches + titleMatches * 0.5) / words.length);
       return {
         chunkId: chunk._id,
         text: chunk.text,
-        score: matches / words.length,
+        score,
         document: { id: chunk.doc._id, title: chunk.doc.title, type: chunk.doc.type, sourceUrl: chunk.doc.sourceUrl },
       };
     })
@@ -341,10 +421,10 @@ export async function searchKnowledgeLexical(query, limit = 5) {
 }
 
 // Combines semantic and keyword retrieval so exact codes/terms and natural-language questions both work.
-export async function searchKnowledgeHybrid(query, limit = 5) {
+export async function searchKnowledgeHybrid(query, limit = 6) {
   const [semanticResult, lexicalResult] = await Promise.allSettled([
-    searchKnowledge(query, Math.max(limit * 2, 8)),
-    searchKnowledgeLexical(query, Math.max(limit * 2, 8)),
+    searchKnowledge(query, Math.max(limit * 2, 10)),
+    searchKnowledgeLexical(query, Math.max(limit * 2, 10)),
   ]);
   if (semanticResult.status === 'rejected' && lexicalResult.status === 'rejected') throw semanticResult.reason;
 
@@ -361,9 +441,9 @@ export async function searchKnowledgeHybrid(query, limit = 5) {
   return [...merged.values()]
     .map((item) => ({
       ...item,
-      score: Math.round((item.semanticScore + item.lexicalScore * 0.25) * 1000) / 1000,
+      score: Math.round((item.semanticScore + item.lexicalScore * 0.3) * 1000) / 1000,
     }))
-    .filter((item) => item.semanticScore >= 0.42 || item.lexicalScore >= 0.2)
+    .filter((item) => item.semanticScore >= 0.62 || item.lexicalScore >= 0.25)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
