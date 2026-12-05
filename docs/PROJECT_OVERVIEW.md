@@ -146,7 +146,7 @@ solarcare-ai/
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
 `auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
-Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`.
+Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue` and `GET /api/internal/technicians/today-jobs` (morning schedule).
 
 ### automation/ — WAHA + n8n (+ Chatwoot) in Docker
 
@@ -157,7 +157,8 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 | `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export`: manages workflows through the n8n public API (`N8N_API_KEY`) |
 | `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
 | `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |
-| `n8n-workflows/events-instant-whatsapp.json` | "Events - Instant WhatsApp": webhook `/webhook/solarcare-events` → internal key check → Switch by event → one message per recipient → "Send WhatsApp" |
+| `n8n-workflows/events-instant-whatsapp.json` | "Events - Instant WhatsApp": webhook `/webhook/solarcare-events` (n8n Header Auth on `X-Internal-Key`, 403 otherwise) → Switch by event → one message per recipient → "Send WhatsApp" |
+| `n8n-workflows/technician-morning-schedule.json` | "Technician Morning Schedule": every day 07:30 PKT → `GET /api/internal/technicians/today-jobs` → one message per technician listing the day's jobs in order (time, type, customer, address, map, job link) → "Send WhatsApp". Its test webhook is disabled |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---

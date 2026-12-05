@@ -168,7 +168,7 @@ Keep this list updated as we build (status: done / partial / pending).
 | Overdue tickets and visits alerts | n8n | partial — overdue flag + `GET /api/internal/tickets/overdue` done; visits endpoint and workflow pending |
 | Pending ticket follow-ups | n8n | pending |
 | Appointment reminders (customer + technician) | n8n | pending |
-| Technician morning schedule | n8n (+ WAHA) | pending |
+| Technician morning schedule | n8n (+ WAHA) | done in dry-run — "Technician Morning Schedule" (07:30 PKT) reads `GET /api/internal/technicians/today-jobs` and sends one message per technician (time, job type, customer, address, map link, job link); disabled test webhook `/webhook/test-technician-morning-schedule` |
 | ETA message + location request forwarded to the technician | n8n + WAHA | pending (waits for WhatsApp number) |
 | Rating request after installation / service | n8n | partial — `GET /api/internal/reviews/requests-due` + `POST /api/internal/reviews/requests/:id/sent` done; workflow pending (no rating button in backend emails) |
 | Warranty-expiry and preventive-maintenance reminders | n8n | pending |
