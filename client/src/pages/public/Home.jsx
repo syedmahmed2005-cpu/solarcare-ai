@@ -127,7 +127,92 @@ function ContactCards({ whatsapp }) {
   );
 }
 
-// Floating KPI badge used over the hero photograph. The copy avoids unverified customer-count claims.
+// Lightweight, theme-aware solar home artwork. It is inline SVG, so the hero does not
+// download a large raster image and every layer scales cleanly on wide and narrow screens.
+function HeroSolarHome() {
+  const panels = [
+    [340, 222], [438, 203], [536, 184], [634, 165],
+    [374, 272], [472, 253], [570, 234], [668, 215],
+  ];
+  return (
+    <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[68%] lg:block" aria-hidden="true">
+      <div className="absolute right-[8%] top-[6%] h-[62%] w-[72%] rounded-full bg-leaf-500/12 blur-3xl light:bg-leaf-500/8" />
+      <div className="absolute right-[14%] top-[11%] h-[48%] w-[56%] rounded-full border border-leaf-500/20 shadow-[0_0_70px_rgba(34,197,94,0.14)]" />
+      <svg viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid meet" className="absolute bottom-0 right-[-4%] h-[91%] w-[104%] overflow-visible drop-shadow-[0_28px_34px_rgba(0,0,0,0.3)]">
+        <defs>
+          <linearGradient id="hero-sky-arc" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#f59e0b" stopOpacity="0" />
+            <stop offset="0.42" stopColor="#fbbf24" stopOpacity="0.9" />
+            <stop offset="0.58" stopColor="#22c55e" stopOpacity="0.9" />
+            <stop offset="1" stopColor="#22c55e" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="hero-panel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#184d78" />
+            <stop offset="0.55" stopColor="#0d3154" />
+            <stop offset="1" stopColor="#071f38" />
+          </linearGradient>
+          <linearGradient id="hero-window" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fef3c7" />
+            <stop offset="1" stopColor="#f59e0b" />
+          </linearGradient>
+          <linearGradient id="hero-ground" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#064e3b" stopOpacity="0" />
+            <stop offset="0.5" stopColor="#166534" stopOpacity="0.72" />
+            <stop offset="1" stopColor="#052e16" stopOpacity="0.92" />
+          </linearGradient>
+          <filter id="hero-window-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="18" /></filter>
+        </defs>
+
+        <path d="M130 292 C315 44 735 26 932 270" fill="none" stroke="url(#hero-sky-arc)" strokeWidth="3" />
+        <path d="M50 682 C260 616 715 612 1005 665 L1005 800 L0 800 Z" fill="url(#hero-ground)" />
+        <ellipse cx="714" cy="671" rx="282" ry="55" fill="#000" opacity="0.25" />
+
+        <g className="text-white">
+          <path d="M312 390 L733 307 L926 434 L897 468 L720 372 L327 450 Z" className="fill-navy-700" stroke="currentColor" strokeOpacity="0.12" strokeWidth="2" />
+          <path d="M362 426 L742 355 L873 429 L859 692 L360 692 Z" className="fill-navy-800" stroke="currentColor" strokeOpacity="0.1" strokeWidth="2" />
+          <path d="M214 472 L450 422 L562 492 L546 692 L221 692 Z" className="fill-navy-800" stroke="currentColor" strokeOpacity="0.1" strokeWidth="2" />
+          <path d="M194 468 L446 406 L584 488 L558 519 L442 453 L216 505 Z" className="fill-navy-700" />
+
+          <g opacity="0.22" filter="url(#hero-window-glow)" fill="#f59e0b">
+            <rect x="408" y="470" width="370" height="170" rx="8" />
+            <rect x="258" y="519" width="230" height="118" rx="8" />
+          </g>
+          <g fill="url(#hero-window)" stroke="#fcd34d" strokeOpacity="0.4" strokeWidth="2">
+            <rect x="411" y="475" width="105" height="165" rx="4" />
+            <rect x="530" y="454" width="105" height="186" rx="4" />
+            <rect x="649" y="432" width="116" height="208" rx="4" />
+            <rect x="262" y="523" width="98" height="114" rx="4" />
+            <rect x="372" y="501" width="98" height="136" rx="4" />
+          </g>
+          <g stroke="#0f172a" strokeWidth="7" opacity="0.72">
+            <line x1="463" y1="476" x2="463" y2="640" /><line x1="582" y1="455" x2="582" y2="640" /><line x1="707" y1="433" x2="707" y2="640" />
+            <line x1="311" y1="524" x2="311" y2="637" /><line x1="421" y1="502" x2="421" y2="637" />
+          </g>
+
+          <path d="M304 395 L727 311 L875 397 L438 486 Z" fill="#061c2c" stroke="#324b62" strokeWidth="5" />
+          {panels.map(([x, y], index) => (
+            <g key={`${x}-${y}`} transform={`translate(${x} ${y}) skewY(-11) rotate(-1)`}>
+              <rect width="92" height="64" rx="2" fill="url(#hero-panel)" stroke="#6aa1c7" strokeWidth="2" />
+              <path d="M31 0 V64 M62 0 V64 M0 21 H92 M0 42 H92" fill="none" stroke="#91c7e9" strokeOpacity="0.55" strokeWidth="1" />
+              {index === 1 && <path d="M5 5 L86 5" stroke="#fcd34d" strokeOpacity="0.55" strokeWidth="3" />}
+            </g>
+          ))}
+
+          <g className="fill-leaf-600" opacity="0.85">
+            <circle cx="226" cy="650" r="48" /><circle cx="270" cy="665" r="40" /><circle cx="842" cy="655" r="54" /><circle cx="900" cy="674" r="44" />
+          </g>
+          <g fill="#fbbf24">
+            <rect x="324" y="641" width="8" height="44" rx="4" /><circle cx="328" cy="638" r="10" />
+            <rect x="801" y="625" width="8" height="56" rx="4" /><circle cx="805" cy="622" r="10" />
+          </g>
+        </g>
+      </svg>
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-linear-to-t from-navy-900 via-navy-900/55 to-transparent" />
+    </div>
+  );
+}
+
+// Floating KPI badge used over the code-native hero scene. The copy avoids unverified customer-count claims.
 function HeroStat({ icon: Icon, title, text, className = '' }) {
   return (
     <div className={`absolute z-20 hidden items-center gap-4 rounded-2xl border border-leaf-400/35 bg-[#071d17]/88 px-5 py-4 text-white shadow-[0_0_28px_rgba(34,197,94,0.18)] backdrop-blur-xl lg:flex ${className}`}>
@@ -188,11 +273,11 @@ export default function Home() {
 
   return (
     <>
-      {/* Premium hero: reference-led composition with a real image and code-native overlays. */}
-      <section className="relative isolate min-h-[760px] overflow-hidden border-b border-white/8 bg-[#020b09] text-white xl:min-h-[840px]">
-        <img src="/solar-home-hero.png" alt="Modern home with rooftop solar panels illuminated at night" className="absolute inset-0 h-full w-full object-cover object-[62%_center]" />
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,#020807_0%,rgba(2,8,7,0.97)_28%,rgba(2,8,7,0.65)_48%,rgba(2,8,7,0.08)_76%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08)_0%,rgba(0,0,0,0)_58%,rgba(0,9,7,0.72)_100%)]" />
+      {/* Premium hero: a fully code-native scene, with no large image request. */}
+      <section className="relative isolate min-h-[760px] overflow-hidden border-b border-white/8 bg-navy-900 text-white xl:min-h-[840px]">
+        <HeroSolarHome />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-navy-900)_0%,color-mix(in_srgb,var(--color-navy-900)_96%,transparent)_30%,color-mix(in_srgb,var(--color-navy-900)_62%,transparent)_49%,transparent_76%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-navy-900)_10%,transparent)_0%,transparent_58%,color-mix(in_srgb,var(--color-navy-900)_78%,transparent)_100%)]" />
         <div className="absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-leaf-500/10 blur-3xl" />
 
         <div className="relative z-10 mx-auto flex min-h-[760px] max-w-[95rem] items-center px-5 py-20 sm:px-8 lg:px-12 xl:min-h-[840px]">
