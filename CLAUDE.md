@@ -197,14 +197,14 @@ Two themes; **every page must work in both.** Default follows the system setting
 - Shared pieces: `btn-primary`, `btn-solar`, `btn-ghost`, `card`, `input`, `label-caps`, `accent-underline`, `text-gradient-care/solar`, `<Alert>`, `<Badge>`, `components/ui.jsx`. Use the `light:` / `dark:` variants only for rare one-off tweaks.
 
 ## 10. Environment variables (names only)
-server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, GMAIL_IMAP_USER, GMAIL_APP_PASSWORD, MEEZAN_EMAIL_FROM, PAYMENT_EMAIL_LOOKBACK_MINUTES, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
+server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, BREVO_TEST_RECIPIENT (optional, only for `npm run check`), GMAIL_IMAP_USER, GMAIL_APP_PASSWORD, MEEZAN_EMAIL_FROM, PAYMENT_EMAIL_LOOKBACK_MINUTES, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
 client/.env: `VITE_API_URL`
 
 ## 10a. Setup notes (verified)
 - `npm run check` in `server/` tests MongoDB, Cloudinary, Brevo and Gemini, printing one PASS/FAIL line each without secrets.
 - **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `connectDB()` in `src/config/db.js` calls `applyDnsFallback()` (same file) before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
 - **Gemini models:** `gemini-3.6-flash` (chat, sentiment) and `gemini-embedding-001` (RAG, 3072-dimension vectors; the Atlas Vector Search index must use `numDimensions: 3072`).
-- **Brevo:** the sender is a Gmail address, so test emails may land in spam. Check the spam folder during testing.
+- **Brevo:** emails are sent from `noreply@solarcares.tech`; the domain `solarcares.tech` is authenticated in Brevo, so mail is no longer sent from a Gmail address. Still check the spam folder while testing. `noreply@` has no inbox, so `npm run check` sends its test email to `BREVO_TEST_RECIPIENT` (a `syedmahmed2005+` alias) when it is set.
 
 ## 10b. Conventions in the code (Day 1)
 - **Versions:** Express 5 (async errors reach the error handler without wrappers), Mongoose 9, Zod 4, React 19, React Router 8 (import from `react-router`), Vite 8, Tailwind 4 (theme in `client/src/index.css` via `@theme`; shared classes like `btn-primary`, `card`, `label-caps` are `@utility` blocks).

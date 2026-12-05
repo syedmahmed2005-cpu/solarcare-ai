@@ -29,7 +29,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - The API reads and writes data in **MongoDB Atlas** through **Mongoose** models.
 - Outside services:
   - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
-  - **Brevo** sends emails through its HTTP API.
+  - **Brevo** sends emails through its HTTP API, from `noreply@solarcares.tech` (the `solarcares.tech` domain is authenticated in Brevo).
   - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored.
   - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
   - **Chatwoot** *(planned, waits for a WhatsApp number)* will provide the public website widget and human agent inbox. Its Agent Bot adapter will reuse the same channel-independent assistant logic; the current portal page is for signed-in customers, not a replacement public chat widget.
@@ -139,7 +139,7 @@ solarcare-ai/
 | `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
 | `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
 | `src/assets/logo-mark.svg` | Logo used in emails |
-| `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo and Gemini |
+| `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo (test email to `BREVO_TEST_RECIPIENT`) and Gemini |
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
 `auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
