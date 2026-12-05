@@ -18,6 +18,7 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 - Do not assume external spreadsheets, document templates, technician forms or manuals exist. Build each required form, certificate, report or starter document inside the project when its module is implemented; ask the user only when exact business/legal wording is required.
 - Batch optional questions until the module handoff; interrupt the user mid-task only when work cannot safely continue without an answer.
 - When the user asks to commit completed work, commit it and push it to the configured GitHub branch unless they explicitly request a local-only commit. Use a clear natural title; a conventional prefix such as `feat:` is optional.
+- **Commit authorship:** every commit is authored only by the user. This repo's local git config is `user.name "Syed Muhammad Ahmed"`, `user.email "syedmahmed2005@gmail.com"` (the email linked to the GitHub account); do not override it. Never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude" lines to commit messages or PR descriptions. Never rewrite or force-push old commits to change their authors or trailers.
 
 ## 3. Tech stack
 | Part | Technology |
