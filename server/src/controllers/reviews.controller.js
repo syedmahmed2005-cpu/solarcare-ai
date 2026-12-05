@@ -274,14 +274,17 @@ export async function listRatingRequestsDue(req, res) {
   res.json({ success: true, days, count: due.length, jobs: due });
 }
 
-// POST /api/internal/reviews/requests/:appointmentId/sent — n8n marks a rating request as sent.
+// POST /api/internal/reviews/requests/:appointmentId/sent — n8n marks a rating request as sent
+// (only once: n8n marks before sending and skips the job when alreadySent is true).
 export async function markRatingRequestSent(req, res) {
   if (!mongoose.isValidObjectId(req.params.appointmentId)) throw ApiError.notFound('Job not found');
   const job = await Appointment.findOneAndUpdate(
-    { _id: req.params.appointmentId, status: 'completed' },
+    { _id: req.params.appointmentId, status: 'completed', ratingRequestSentAt: { $exists: false } },
     { $set: { ratingRequestSentAt: new Date() } },
     { returnDocument: 'after' },
   );
-  if (!job) throw ApiError.notFound('Completed job not found');
-  res.json({ success: true, appointmentId: job._id, ratingRequestSentAt: job.ratingRequestSentAt });
+  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, ratingRequestSentAt: job.ratingRequestSentAt });
+  const existing = await Appointment.findOne({ _id: req.params.appointmentId, status: 'completed' }, 'ratingRequestSentAt').lean();
+  if (!existing) throw ApiError.notFound('Completed job not found');
+  res.json({ success: true, appointmentId: existing._id, alreadySent: true, ratingRequestSentAt: existing.ratingRequestSentAt });
 }
