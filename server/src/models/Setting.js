@@ -19,7 +19,7 @@ export const SETTING_DEFAULTS = {
   installationFee: 50000, // per system
   supportWhatsapp: config.supportWhatsapp || '',
   adminWhatsapp: config.adminWhatsapp || '',
-  adminNotificationEmail: config.brevo.senderEmail || '',
+  adminNotificationEmail: config.adminEmail, // from ADMIN_EMAIL
   paymentAccounts: [],
   ticketOverdueHours: 48, // a ticket still open / in review after this many hours is overdue (n8n alerts on it)
   warrantyYears: { panels: 10, inverter: 5, battery: 5, installation: 1 }, // activated on installation completion

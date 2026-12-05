@@ -36,6 +36,8 @@ export const config = {
     senderEmail: env.BREVO_SENDER_EMAIL,
     senderName: env.BREVO_SENDER_NAME || 'SolarCare',
   },
+  // Where admin alerts go when the adminNotificationEmail setting is not saved yet (never the no-reply sender).
+  adminEmail: env.ADMIN_EMAIL?.trim() || '',
   paymentEmail: {
     user: env.GMAIL_IMAP_USER?.trim(),
     appPassword: env.GMAIL_APP_PASSWORD,
