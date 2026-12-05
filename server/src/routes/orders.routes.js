@@ -41,6 +41,13 @@ const createOrderSchema = z
 
 // Customer: advance payment proof (the screenshot comes as a file).
 const paymentSchema = z.object({
+  amount: z
+    .string({ error: 'Enter the amount you paid' })
+    .trim()
+    .regex(/^\d+(?:\.\d{1,2})?$/, { error: 'Enter a valid amount with at most two decimal places' })
+    .transform(Number)
+    .refine((value) => value > 0, { error: 'Enter an amount greater than zero' })
+    .refine((value) => value <= 100000000, { error: 'The payment amount is too large' }),
   reference: z
     .string({ error: 'Enter the transaction reference' })
     .trim()

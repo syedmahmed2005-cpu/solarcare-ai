@@ -23,7 +23,7 @@ export async function listCustomers(req, res) {
         _id: '$customer',
         orders: { $sum: 1 },
         totalValue: { $sum: '$totalAmount' },
-        paid: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, '$advanceAmount', 0] } },
+        paid: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] } },
         lastOrderAt: { $max: '$createdAt' },
       },
     },
@@ -51,7 +51,7 @@ export async function getCustomer(req, res) {
   ]);
 
   const payments = orders
-    .flatMap((o) => (o.paymentHistory || []).map((p) => ({ ...p, orderId: o.orderId, amount: o.advanceAmount })))
+    .flatMap((o) => (o.paymentHistory || []).map((p) => ({ ...p, orderId: o.orderId, amount: p.amount ?? o.payment?.amount ?? o.advanceAmount })))
     .sort((a, b) => new Date(b.at) - new Date(a.at));
 
   res.json({ success: true, customer, orders, quotes, payments });

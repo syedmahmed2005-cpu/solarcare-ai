@@ -29,6 +29,7 @@ export default function Payments() {
                 <p className="font-display font-semibold text-white">{o.orderId} · {systemName(o)}</p>
                 <p className="text-sm text-mist-400">
                   Advance {formatPKR(o.advanceAmount)} ({o.advancePercent}%)
+                  {o.payment?.amount != null ? ` · entered ${formatPKR(o.payment.amount)}` : ''}
                   {o.payment?.submittedAt ? ` · submitted ${formatDate(o.payment.submittedAt)}` : ''}
                   {o.payment?.reference ? ` · ref ${o.payment.reference}` : ''}
                 </p>

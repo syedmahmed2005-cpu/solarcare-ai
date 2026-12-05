@@ -13,8 +13,8 @@ SolarCare AI runs the customer journey and daily operations of a solar installat
 
 1. A visitor fills in the **Smart Requirement Form** and gets a recommended system size and an approximate price.
 2. They register, **save the quote** and **place an order**. Each order gets a unique ID such as `SC-2026-0001`.
-3. They pay an **advance** by bank transfer and upload the transaction reference and a screenshot.
-4. The **admin verifies** the payment, which sends a receipt email.
+3. They pay an **advance** by bank transfer and submit the paid amount, transaction reference and a screenshot.
+4. A unique matching **Meezan credit email can verify the payment automatically**; otherwise the admin verifies it, which sends a receipt email.
 5. A **scheduling engine** suggests the best technician and the earliest free slot, after checking stock.
 6. The customer follows every step on a **timeline**, and gets an **email** at each step.
 
@@ -30,6 +30,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - Outside services:
   - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
   - **Brevo** sends emails through its HTTP API.
+  - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored.
   - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
   - **Chatwoot** *(planned, waits for a WhatsApp number)* will provide the public website widget and human agent inbox. Its Agent Bot adapter will reuse the same channel-independent assistant logic; the current portal page is for signed-in customers, not a replacement public chat widget.
   - **WAHA** *(planned, waits for a WhatsApp number)* will send WhatsApp messages and be the bot's WhatsApp channel.
@@ -131,6 +132,7 @@ solarcare-ai/
 | `src/services/knowledge.js` | Extracts PDF/TXT/Markdown text, creates starter guides, chunks documents, generates Gemini embeddings and retrieves passages with cosine similarity |
 | `src/controllers/assistant.controller.js` | Signed-in web assistant: customer-owned order/warranty context, safe RAG answers, saved history and confirmed ticket handoff |
 | `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails; books or moves visits (`bookServiceVisit`) and books safety visits automatically (`autoBookVisit`) |
+| `src/services/paymentEmailVerification.js` | Read-only Gmail IMAP check for one unique, recent, exact-amount Meezan credit alert; returns a safe pending outcome on ambiguity or failure |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
 | `src/utils/ApiError.js` | Error class for expected failures (404, 409, …) |
@@ -184,7 +186,7 @@ The customer fills in the order form and clicks **Place order**.
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
 | **Settings** | Advance %, estimator pricing (panel wattage, max DC/AC ratio, Best value minimum saving, panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
 | **Quotes / estimator** | Compact Smart Requirement Form with appliance icon cards and 500 ms debounced real-time preview → visual recommendation dashboard with seasonal generation-vs-usage graph and component-based "Full coverage" / budget-aware options (panels + inverter + installation), savings and payback. Live previews do not save; customers explicitly save or order an option, which is recalculated server-side | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx`, admin `Quotations.jsx` | Public, customer, admin |
-| **Orders & payments** | Place order (estimator design or fixed package), advance payment proof (Cloudinary), admin approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
+| **Orders & payments** | Place order (estimator design or fixed package), paid amount/reference/proof (Cloudinary), unique 30-minute Meezan-email auto-match with safe admin fallback, approve/reject, receipt | `orders.routes.js`, `orders.controller.js`, `Order.js`, `Counter.js`, `services/paymentEmailVerification.js` | customer `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`; admin `Orders`, `OrderDetail`, `Payments` | Customer, admin |
 | **Scheduling** | Stock check, ranked technicians, earliest slot, appointment, stock reservation | `orders.controller.js` (schedule), `services/scheduling.js`, `Appointment.js` | admin `SchedulePanel.jsx`, `Scheduling.jsx` | Admin |
 | **Inventory** | Items, reserved/available stock, adjustments with history, low-stock alerts | `inventory.routes.js`, `inventory.controller.js`, `InventoryItem.js`, `StockMovement.js` | admin `Inventory.jsx` | Admin |
 | **Technicians** | Admin: create/edit/deactivate technician accounts with skills, areas, hours. Technician: dashboard, jobs, status (on the way, in progress), notes, photos, completing installations, availability | `technicians.routes.js`, `technicians.controller.js`, `TechnicianProfile.js`, `Appointment.js` | admin `Technicians.jsx`; technician `Dashboard`, `Schedule`, `Jobs`, `JobDetail`, `Availability`, `JobCard.jsx` | Admin, technician |
@@ -237,11 +239,12 @@ The customer fills in the order form and clicks **Place order**.
    - A **Counter** document per prefix and year is increased with an atomic `$inc` (`findOneAndUpdate` with upsert).
    - So two orders placed at the same moment can never get the same number.
 7. **How is the advance payment verified?**
-   - The customer uploads a reference and a screenshot. Multer keeps the file in memory, and it is uploaded to **Cloudinary**.
-   - The admin views the proof:
+   - The customer enters the amount and reference, then uploads a screenshot. Multer keeps the file in memory, and it is uploaded to **Cloudinary**.
+   - The API reads Gmail through read-only IMAP and considers only the configured Meezan sender (and optional subject). If the amount equals the expected advance and exactly one credit email contains that PKR amount within the last 30 minutes, the payment is auto-verified.
+   - A duplicate email fingerprint, multiple candidates, no match, missing configuration or Gmail error leaves the payment pending. The admin then views the proof:
      - **Approve:** the status becomes Payment Verified, a receipt number is issued and the receipt is emailed.
      - **Reject:** requires a reason, which is emailed, and the customer can resubmit.
-   - Each event is kept in `paymentHistory`, and the same reference cannot be used on two orders.
+   - Each event and entered amount is kept in `paymentHistory`; the same reference cannot be used on two orders. No email body is saved.
 8. **Why is there no real payment gateway?**
    - The project scope uses a *verified transaction-reference* process (bank transfer + proof), which is common for local businesses.
    - It avoids gateway accounts and fees, while still keeping an audit trail.

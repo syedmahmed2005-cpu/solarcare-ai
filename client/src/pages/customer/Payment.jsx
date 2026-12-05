@@ -17,6 +17,7 @@ export default function Payment() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data, error, loading, reload } = useApiData(`/customer/orders/${orderId}`);
+  const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
@@ -37,6 +38,10 @@ export default function Payment() {
   const status = order?.payment?.status || 'not_submitted';
   const canPay = order?.status === 'pending' && ['not_submitted', 'rejected'].includes(status);
 
+  useEffect(() => {
+    if (order?.advanceAmount != null) setAmount(String(order.advanceAmount));
+  }, [order?._id, order?.advanceAmount]);
+
   function onFile(e) {
     const f = e.target.files?.[0];
     setErrors((er) => ({ ...er, screenshot: undefined }));
@@ -50,17 +55,23 @@ export default function Payment() {
     e.preventDefault();
     setMessage('');
     const clientErrors = {};
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) clientErrors.amount = 'Enter the amount you paid';
     if (reference.trim().length < 4) clientErrors.reference = 'Enter the transaction reference (at least 4 characters)';
     if (!file) clientErrors.screenshot = 'Attach a screenshot of the payment';
     if (Object.keys(clientErrors).length) return setErrors(clientErrors);
 
     const body = new FormData();
+    body.append('amount', amount);
     body.append('reference', reference.trim());
     body.append('screenshot', file);
     setSubmitting(true);
     try {
-      await api(`/customer/orders/${order.orderId}/payment`, { method: 'POST', body });
-      navigate(`/customer/orders/${order.orderId}`, { replace: true, state: { paymentSubmitted: true } });
+      const result = await api(`/customer/orders/${order.orderId}/payment`, { method: 'POST', body });
+      navigate(`/customer/orders/${order.orderId}`, {
+        replace: true,
+        state: { paymentSubmitted: true, autoVerified: result.autoVerified, verificationMessage: result.message },
+      });
     } catch (err) {
       setErrors(err.fieldErrors || {});
       setMessage(err.message);
@@ -128,6 +139,21 @@ export default function Payment() {
             )}
             {message && <Alert type="error">{message}</Alert>}
             <h2 className="text-lg font-semibold">Submit your payment proof</h2>
+            <FormField
+              label="Amount paid (PKR)"
+              name="amount"
+              type="number"
+              min="1"
+              step="0.01"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setErrors((er) => ({ ...er, amount: undefined }));
+              }}
+              hint={`Enter the exact amount sent. Advance due: ${formatPKR(order.advanceAmount)}.`}
+              error={errors.amount}
+            />
             <FormField
               label="Transaction reference / ID"
               name="reference"

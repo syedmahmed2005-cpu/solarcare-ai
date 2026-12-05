@@ -48,6 +48,7 @@ const orderSchema = new mongoose.Schema(
     advanceAmount: Number,
     payment: {
       reference: String,
+      amount: Number,
       proofUrl: String,
       status: { type: String, enum: PAYMENT_STATUSES, default: 'not_submitted' },
       submittedAt: Date,
@@ -56,6 +57,13 @@ const orderSchema = new mongoose.Schema(
       rejectReason: String,
       rejectedAt: Date,
       receiptNo: String, // issued when the advance is verified
+      verification: {
+        method: { type: String, enum: ['admin', 'gmail_meezan'] },
+        outcome: { type: String, enum: ['matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },
+        checkedAt: Date,
+        matchedEmailAt: Date,
+        emailFingerprint: { type: String, index: { unique: true, sparse: true } },
+      },
     },
     // Every payment event (submitted / verified / rejected), so earlier proofs are never lost.
     paymentHistory: [
@@ -63,6 +71,7 @@ const orderSchema = new mongoose.Schema(
         _id: false,
         action: { type: String, enum: ['submitted', 'verified', 'rejected'] },
         reference: String,
+        amount: Number,
         proofUrl: String,
         note: String,
         by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

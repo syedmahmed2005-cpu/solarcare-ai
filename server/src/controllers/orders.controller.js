@@ -15,6 +15,7 @@ import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers
 import { uploadBuffer } from '../config/cloudinary.js';
 import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
 import { designSystem, loadPricing } from '../services/estimator.js';
+import { matchMeezanPaymentEmail } from '../services/paymentEmailVerification.js';
 import {
   notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
   notifyInstallationScheduled, notifyTechnicianAssigned,
@@ -142,6 +143,7 @@ export async function submitPayment(req, res) {
 
   // The same bank/wallet reference cannot be used for two orders.
   const reference = req.body.reference;
+  const amount = req.body.amount;
   const usedElsewhere = await Order.exists({ _id: { $ne: order._id }, 'payment.reference': reference, 'payment.status': { $ne: 'rejected' } });
   if (usedElsewhere) {
     throw ApiError.conflict('This transaction reference has already been used for another order', [
@@ -153,16 +155,82 @@ export async function submitPayment(req, res) {
 
   order.set({
     'payment.reference': reference,
+    'payment.amount': amount,
     'payment.proofUrl': upload.secure_url,
     'payment.status': 'submitted',
     'payment.submittedAt': new Date(),
     'payment.rejectReason': undefined,
   });
-  order.paymentHistory.push({ action: 'submitted', reference, proofUrl: upload.secure_url, by: req.user._id });
+  order.paymentHistory.push({ action: 'submitted', reference, amount, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
 
+  let emailCheck;
+  if (Math.round(amount * 100) !== Math.round(order.advanceAmount * 100)) {
+    emailCheck = { outcome: 'amount_mismatch', checkedAt: new Date() };
+  } else {
+    emailCheck = await matchMeezanPaymentEmail({ amount, reference });
+  }
+
+  // One bank alert can verify only one order. A duplicate or race remains pending for admin review.
+  if (emailCheck.outcome === 'matched') {
+    const alreadyUsed = await Order.exists({
+      _id: { $ne: order._id },
+      'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
+    });
+    if (alreadyUsed) emailCheck = { outcome: 'ambiguous', checkedAt: emailCheck.checkedAt };
+  }
+
+  order.set({
+    'payment.verification.outcome': emailCheck.outcome,
+    'payment.verification.checkedAt': emailCheck.checkedAt,
+    'payment.verification.matchedEmailAt': emailCheck.matchedEmailAt,
+    'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
+  });
+
+  if (emailCheck.outcome === 'matched') {
+    try {
+      await verifySubmittedPayment(order, { method: 'gmail_meezan', customer: req.user });
+      return res.json({
+        success: true,
+        autoVerified: true,
+        message: 'Payment matched a recent Meezan credit alert and was verified automatically.',
+        order,
+      });
+    } catch (error) {
+      // A concurrent submission may claim the same unique email fingerprint first.
+      if (error?.code !== 11000 || !error?.keyPattern?.['payment.verification.emailFingerprint']) throw error;
+      await Order.updateOne(
+        { _id: order._id },
+        {
+          $set: {
+            'payment.verification.outcome': 'ambiguous',
+            'payment.verification.checkedAt': emailCheck.checkedAt,
+          },
+          $unset: {
+            'payment.verification.emailFingerprint': 1,
+            'payment.verification.matchedEmailAt': 1,
+          },
+        },
+      );
+      const pendingOrder = await findMyOrder(req);
+      runInBackground(notifyPaymentProofReceived({ order: pendingOrder, customer: req.user, pkg: emailSystem(pendingOrder, pendingOrder.package) }), 'payment_proof emails');
+      return res.json({
+        success: true,
+        autoVerified: false,
+        message: 'Payment proof submitted for admin verification.',
+        order: pendingOrder,
+      });
+    }
+  }
+
+  await order.save();
   runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package) }), 'payment_proof emails');
-  res.json({ success: true, order });
+  return res.json({
+    success: true,
+    autoVerified: false,
+    message: 'Payment proof submitted for admin verification.',
+    order,
+  });
 }
 
 // Name of what an order is for (designed system or package).
@@ -176,7 +244,7 @@ export async function listMyReceipts(req, res) {
   const receipts = [];
   for (const o of orders) {
     if (o.payment?.receiptNo && o.payment.status === 'verified') {
-      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.advanceAmount });
+      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.payment.amount ?? o.advanceAmount });
     }
     if (o.installation?.receiptNo) {
       receipts.push({ type: 'installation', receiptNo: o.installation.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.installation.completedAt, amount: o.totalAmount });
@@ -198,7 +266,7 @@ export async function getMyReceipt(req, res) {
     .lean();
   if (!order || (isPayment && order.payment?.status !== 'verified')) throw ApiError.notFound('Receipt not found');
 
-  const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
+  const advancePaid = order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0;
   const receipt = {
     type: isPayment ? 'payment' : 'installation',
     receiptNo,
@@ -320,25 +388,43 @@ function requireSubmittedProof(order) {
   }
 }
 
-// POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
-export async function approvePayment(req, res) {
-  const order = await findOrder(req.params.orderId);
+// Shared state transition for a manual approval or a unique Gmail/Meezan match.
+async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
   requireSubmittedProof(order);
-
   const now = new Date();
+  const automated = method === 'gmail_meezan';
   order.set({
     'payment.status': 'verified',
-    'payment.verifiedBy': req.user._id,
+    'payment.verifiedBy': verifiedBy,
     'payment.verifiedAt': now,
     'payment.rejectReason': undefined,
     'payment.receiptNo': `RC-${order.orderId.slice(3)}`,
+    'payment.verification.method': method,
     status: 'payment_verified',
   });
-  order.paymentHistory.push({ action: 'verified', reference: order.payment.reference, proofUrl: order.payment.proofUrl, by: req.user._id, at: now });
-  order.statusHistory.push({ status: 'payment_verified', note: `Advance verified (ref ${order.payment.reference})`, by: req.user._id, at: now });
+  order.paymentHistory.push({
+    action: 'verified',
+    reference: order.payment.reference,
+    amount: order.payment.amount,
+    proofUrl: order.payment.proofUrl,
+    note: automated ? 'Auto-verified from a unique recent Meezan credit email' : undefined,
+    by: verifiedBy,
+    at: now,
+  });
+  order.statusHistory.push({
+    status: 'payment_verified',
+    note: automated ? `Advance auto-verified from Meezan email (ref ${order.payment.reference})` : `Advance verified (ref ${order.payment.reference})`,
+    by: verifiedBy,
+    at: now,
+  });
   await order.save();
+  runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package) }), 'payment_verified email');
+}
 
-  runInBackground(notifyPaymentVerified({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_verified email');
+// POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
+export async function approvePayment(req, res) {
+  const order = await findOrder(req.params.orderId);
+  await verifySubmittedPayment(order, { method: 'admin', customer: order.customer, verifiedBy: req.user._id });
   res.json({ success: true, order });
 }
 
@@ -349,7 +435,7 @@ export async function rejectPayment(req, res) {
 
   const now = new Date();
   order.set({ 'payment.status': 'rejected', 'payment.rejectReason': req.body.reason, 'payment.rejectedAt': now });
-  order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
+  order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, amount: order.payment.amount, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
   await order.save();
 
   runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_rejected email');

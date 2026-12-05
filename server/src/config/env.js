@@ -36,6 +36,13 @@ export const config = {
     senderEmail: env.BREVO_SENDER_EMAIL,
     senderName: env.BREVO_SENDER_NAME || 'SolarCare',
   },
+  paymentEmail: {
+    user: env.GMAIL_IMAP_USER?.trim(),
+    appPassword: env.GMAIL_APP_PASSWORD,
+    meezanFrom: env.MEEZAN_EMAIL_FROM?.trim(),
+    meezanSubject: env.MEEZAN_EMAIL_SUBJECT?.trim(),
+    lookbackMinutes: Math.max(1, Math.min(Number(env.PAYMENT_EMAIL_LOOKBACK_MINUTES) || 30, 120)),
+  },
   gemini: {
     apiKey: env.GEMINI_API_KEY,
     chatModel: 'gemini-3.6-flash',

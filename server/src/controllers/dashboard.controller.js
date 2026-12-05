@@ -111,7 +111,7 @@ export async function adminDashboard(req, res) {
             _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: PK_TIMEZONE } },
             orders: { $sum: 1 },
             orderValue: { $sum: '$totalAmount' },
-            advancesReceived: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, '$advanceAmount', 0] } },
+            advancesReceived: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] } },
           },
         },
       ]),

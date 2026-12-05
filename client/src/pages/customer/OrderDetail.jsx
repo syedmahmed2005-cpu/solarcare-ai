@@ -37,7 +37,7 @@ export default function OrderDetail() {
 
           {location.state?.paymentSubmitted && (
             <Alert type="success" className="mb-6">
-              Payment proof submitted. We emailed you a confirmation and will notify you once it is verified.
+              {location.state?.verificationMessage || 'Payment proof submitted. We will notify you once it is verified.'}
             </Alert>
           )}
 
@@ -57,6 +57,7 @@ export default function OrderDetail() {
                 </div>
                 <dl className="mt-4 divide-y divide-white/8">
                   <InfoRow label={`Advance (${order.advancePercent}%)`}>{formatPKR(order.advanceAmount)}</InfoRow>
+                  {pay.amount != null && <InfoRow label="Amount submitted">{formatPKR(pay.amount)}</InfoRow>}
                   {pay.reference && <InfoRow label="Transaction reference">{pay.reference}</InfoRow>}
                   {pay.submittedAt && <InfoRow label="Submitted">{formatDate(pay.submittedAt, true)}</InfoRow>}
                   {pay.verifiedAt && <InfoRow label="Verified">{formatDate(pay.verifiedAt, true)}</InfoRow>}
@@ -74,7 +75,7 @@ export default function OrderDetail() {
                   </Alert>
                 )}
                 {pay.status === 'submitted' && (
-                  <Alert type="info" className="mt-4">Our team is verifying your payment. This usually takes a few working hours.</Alert>
+                  <Alert type="info" className="mt-4">No unique recent bank-email match was found, so this payment is waiting for admin verification.</Alert>
                 )}
                 {canPay && (
                   <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-primary mt-5 w-full">

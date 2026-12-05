@@ -145,7 +145,8 @@ const formatDateTime = (d) =>
 
 // Payment verified -> customer, with a digital receipt
 export async function notifyPaymentVerified({ order, customer, pkg }) {
-  const balance = order.totalAmount - order.advanceAmount;
+  const paidAmount = order.payment?.amount ?? order.advanceAmount;
+  const balance = order.totalAmount - paidAmount;
   return sendTemplated({
     to: customer.email,
     toName: customer.name,
@@ -154,7 +155,7 @@ export async function notifyPaymentVerified({ order, customer, pkg }) {
     subject: `Payment verified — receipt ${order.payment.receiptNo} for ${order.orderId}`,
     payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo },
     content: {
-      preheader: `Your advance of ${formatPKR(order.advanceAmount)} for ${order.orderId} is verified.`,
+      preheader: `Your advance of ${formatPKR(paidAmount)} for ${order.orderId} is verified.`,
       label: 'Payment receipt',
       title: 'Your advance payment is verified',
       paragraphs: [
@@ -164,7 +165,7 @@ export async function notifyPaymentVerified({ order, customer, pkg }) {
         ['Receipt no.', order.payment.receiptNo],
         ['Order ID', order.orderId],
         ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
-        ['Amount received', formatPKR(order.advanceAmount)],
+        ['Amount received', formatPKR(paidAmount)],
         ['Transaction reference', order.payment.reference],
         ['Verified on', formatDate(order.payment.verifiedAt)],
         ['Total price', formatPKR(order.totalAmount)],
@@ -267,7 +268,8 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
   const rows = [
     ['Order ID', order.orderId],
     ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
-    ['Advance amount', formatPKR(order.advanceAmount)],
+    ['Advance expected', formatPKR(order.advanceAmount)],
+    ['Amount submitted', formatPKR(order.payment.amount ?? order.advanceAmount)],
     ['Transaction reference', order.payment.reference],
     ['Submitted', formatDate(order.payment.submittedAt)],
   ];
@@ -295,7 +297,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
     to: adminNotificationEmail,
     toName: 'SolarCare Admin',
     type: 'payment_proof_admin',
-    subject: `Verify payment: ${order.orderId} — ${formatPKR(order.advanceAmount)}`,
+    subject: `Verify payment: ${order.orderId} — ${formatPKR(order.payment.amount ?? order.advanceAmount)}`,
     payload: { orderId: order.orderId },
     content: {
       preheader: `${customer.name} submitted a payment proof for ${order.orderId}.`,
@@ -316,7 +318,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
 // The rating request is sent later by n8n (CLAUDE.md 8a).
 export async function notifyInstallationCompleted({ order, customer, technician, warranty, photos = [], workNotes = '' }) {
   const system = order.system?.name || order.package?.name;
-  const advancePaid = order.payment?.status === 'verified' ? order.advanceAmount : 0;
+  const advancePaid = order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0;
   const balance = order.totalAmount - advancePaid;
   const warrantyLines = (warranty?.equipment || []).map(
     (e) => [`Warranty: ${e.item}`, `${e.warrantyYears} year${e.warrantyYears === 1 ? '' : 's'} (until ${formatDate(e.endDate)})`],

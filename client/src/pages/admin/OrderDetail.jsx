@@ -43,8 +43,14 @@ function PaymentReview({ order, onDone }) {
       )}
       <dl className="divide-y divide-white/8">
         <InfoRow label="Amount expected">{formatPKR(order.advanceAmount)} ({order.advancePercent}%)</InfoRow>
+        <InfoRow label="Amount submitted">{formatPKR(pay.amount ?? order.advanceAmount)}</InfoRow>
         <InfoRow label="Transaction reference"><span className="font-mono">{pay.reference}</span></InfoRow>
         <InfoRow label="Submitted">{formatDateTime(pay.submittedAt)}</InfoRow>
+        {pay.verification?.checkedAt && (
+          <InfoRow label="Email check">
+            {({ no_match: 'No matching transaction', ambiguous: 'Multiple possible matches', amount_mismatch: 'Submitted amount differs from advance', not_configured: 'Not configured', unavailable: 'Temporarily unavailable' })[pay.verification.outcome] || pay.verification.outcome}
+          </InfoRow>
+        )}
       </dl>
       {error && <Alert type="error">{error}</Alert>}
       {mode === 'reject' ? (
@@ -86,7 +92,7 @@ function activityLog(order) {
     ...(order.paymentHistory || []).map((p) => ({
       at: p.at,
       title: { submitted: 'Payment proof submitted', verified: 'Payment approved', rejected: 'Payment rejected' }[p.action],
-      note: [p.reference && `Ref ${p.reference}`, p.note].filter(Boolean).join(' · '),
+      note: [p.amount != null && formatPKR(p.amount), p.reference && `Ref ${p.reference}`, p.note].filter(Boolean).join(' · '),
       by: p.by?.name,
       proofUrl: p.action === 'submitted' ? p.proofUrl : undefined,
     })),

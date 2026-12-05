@@ -21,7 +21,10 @@ function ProofCard({ o }) {
           <PaymentStatusBadge status={o.payment?.status} />
         </div>
         <p className="text-sm text-mist-300">{o.customer?.name} · {systemName(o)}</p>
-        <p className="mt-1 text-sm text-white">{formatPKR(o.advanceAmount)} <span className="text-mist-500">({o.advancePercent}%)</span></p>
+        <p className="mt-1 text-sm text-white">
+          Submitted {formatPKR(o.payment?.amount ?? o.advanceAmount)}
+          <span className="text-mist-500"> · expected {formatPKR(o.advanceAmount)}</span>
+        </p>
         <p className="text-xs text-mist-500">Ref {o.payment?.reference || '—'} · {formatDateTime(o.payment?.submittedAt)}</p>
         {o.payment?.status === 'rejected' && <p className="mt-1 text-xs text-danger-fg">Rejected: {o.payment.rejectReason}</p>}
       </div>
@@ -37,7 +40,7 @@ export default function AdminPayments() {
   return (
     <div className="space-y-10">
       <div>
-        <PageHeader label="Payment verification" title="Payment proofs" subtitle="Open a proof to check the screenshot and reference, then approve or reject it." />
+        <PageHeader label="Payment verification" title="Payment proofs" subtitle="Payments without one unique recent Meezan email match stay here for manual approval." />
         {waiting.loading && <LoadingState />}
         {waiting.error && <ErrorState error={waiting.error} onRetry={waiting.reload} />}
         {waiting.data?.orders.length === 0 && <EmptyState icon={CreditCard} title="All caught up" text="No payment proofs are waiting for verification." />}
