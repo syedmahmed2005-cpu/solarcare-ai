@@ -215,9 +215,9 @@ function HeroSolarHome() {
 // Floating KPI badge used over the code-native hero scene. The copy avoids unverified customer-count claims.
 function HeroStat({ icon: Icon, title, text, className = '' }) {
   return (
-    <div className={`absolute z-20 hidden items-center gap-4 rounded-2xl border border-leaf-400/35 bg-[#071d17]/88 px-5 py-4 text-white shadow-[0_0_28px_rgba(34,197,94,0.18)] backdrop-blur-xl lg:flex ${className}`}>
+    <div className={`absolute z-20 hidden items-center gap-4 rounded-2xl border border-leaf-400/35 bg-[#071d17]/88 px-5 py-4 text-white shadow-[0_0_28px_rgba(34,197,94,0.18)] backdrop-blur-xl light:border-leaf-500/30 light:bg-white/92 light:shadow-[0_14px_36px_rgba(15,23,42,0.12),0_0_22px_rgba(34,197,94,0.1)] lg:flex ${className}`}>
       <Icon className="h-8 w-8 shrink-0 text-leaf-400" />
-      <div><p className="font-display text-xl font-semibold">{title}</p><p className="text-sm text-mist-300">{text}</p></div>
+      <div><p className="font-display text-xl font-semibold text-white">{title}</p><p className="text-sm text-mist-300">{text}</p></div>
     </div>
   );
 }
@@ -225,16 +225,16 @@ function HeroStat({ icon: Icon, title, text, className = '' }) {
 // Code-native dashboard overlay: illustrative output, not a live monitoring claim.
 function HeroEnergyPanel() {
   return (
-    <div className="absolute bottom-8 right-4 z-20 hidden w-[min(48rem,64vw)] rounded-3xl border border-leaf-400/40 bg-[#061d17]/90 p-5 text-white shadow-[0_18px_70px_rgba(0,0,0,0.5),0_0_35px_rgba(34,197,94,0.18)] backdrop-blur-xl xl:block">
-      <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+    <div className="absolute bottom-8 right-4 z-20 hidden w-[min(48rem,64vw)] rounded-3xl border border-leaf-400/40 bg-[#061d17]/90 p-5 text-white shadow-[0_18px_70px_rgba(0,0,0,0.5),0_0_35px_rgba(34,197,94,0.18)] backdrop-blur-xl light:border-leaf-500/25 light:bg-white/94 light:shadow-[0_20px_55px_rgba(15,23,42,0.16),0_0_30px_rgba(34,197,94,0.1)] xl:block">
+      <div className="flex items-center gap-3 border-b border-white/10 pb-3 light:border-navy-600">
         <LayoutGrid className="h-6 w-6 text-leaf-400" />
-        <p className="font-display font-semibold">Your home solar</p>
-        <span className="rounded-full border border-leaf-400/25 bg-leaf-400/10 px-2 py-0.5 text-xs text-leaf-400">Illustrative preview</span>
+        <p className="font-display font-semibold text-white">Your home solar</p>
+        <span className="rounded-full border border-leaf-400/25 bg-leaf-400/10 px-2 py-0.5 text-xs font-medium text-leaf-fg">Illustrative preview</span>
       </div>
       <div className="mt-4 grid grid-cols-[1.55fr_0.8fr] gap-4">
-        <div className="rounded-2xl border border-white/10 bg-black/15 p-4">
+        <div className="rounded-2xl border border-white/10 bg-black/15 p-4 light:border-navy-600 light:bg-navy-950/65">
           <p className="text-sm text-mist-300">Estimated daily generation</p>
-          <p className="mt-1 font-display text-3xl font-semibold"><span className="text-leaf-400">28.4</span> kWh</p>
+          <p className="mt-1 font-display text-3xl font-semibold text-white"><span className="text-leaf-fg">28.4</span> kWh</p>
           <svg viewBox="0 0 480 92" role="img" aria-label="Illustrative daytime solar generation curve" className="mt-2 h-24 w-full overflow-visible">
             <defs><linearGradient id="hero-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#22c55e" stopOpacity="0.58" /><stop offset="1" stopColor="#22c55e" stopOpacity="0" /></linearGradient></defs>
             <path d="M0 78 C55 72 80 57 132 55 S205 48 238 24 S300 6 340 36 S418 56 480 39 L480 92 L0 92 Z" fill="url(#hero-chart-fill)" />
@@ -243,9 +243,9 @@ function HeroEnergyPanel() {
           </svg>
           <div className="flex justify-between text-xs text-mist-400"><span>6 AM</span><span>9 AM</span><span>12 PM</span><span>3 PM</span><span>6 PM</span></div>
         </div>
-        <div className="flex items-center justify-center gap-4 rounded-2xl border border-white/10 bg-black/15 p-4">
-          <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[conic-gradient(#a3e635_0_18%,#22c55e_18%_70%,rgba(255,255,255,0.08)_70%)] p-3 shadow-[0_0_24px_rgba(34,197,94,0.22)]"><div className="grid h-full w-full place-items-center rounded-full bg-[#09251c] font-display text-xl font-semibold">70%</div></div>
-          <div><p className="font-semibold">Estimated bill savings</p><p className="mt-1 text-xs leading-5 text-mist-400">Example result from the solar estimator</p></div>
+        <div className="flex items-center justify-center gap-4 rounded-2xl border border-white/10 bg-black/15 p-4 light:border-navy-600 light:bg-navy-950/65">
+          <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[conic-gradient(#a3e635_0_18%,#22c55e_18%_70%,rgba(255,255,255,0.08)_70%)] p-3 shadow-[0_0_24px_rgba(34,197,94,0.22)] light:bg-[conic-gradient(#84cc16_0_18%,#16a34a_18%_70%,rgba(15,23,42,0.1)_70%)]"><div className="grid h-full w-full place-items-center rounded-full bg-[#09251c] font-display text-xl font-semibold text-white light:bg-white">70%</div></div>
+          <div><p className="font-semibold text-white">Estimated bill savings</p><p className="mt-1 text-xs leading-5 text-mist-400">Example result from the solar estimator</p></div>
         </div>
       </div>
     </div>
@@ -274,7 +274,7 @@ export default function Home() {
   return (
     <>
       {/* Premium hero: a fully code-native scene, with no large image request. */}
-      <section className="relative isolate min-h-[760px] overflow-hidden border-b border-white/8 bg-navy-900 text-white xl:min-h-[840px]">
+      <section className="relative isolate min-h-[760px] overflow-hidden border-b border-white/8 bg-navy-900 text-white light:bg-[radial-gradient(circle_at_72%_34%,rgba(34,197,94,0.09),transparent_32%),linear-gradient(135deg,#fffdf8_0%,#f7fbf6_100%)] xl:min-h-[840px]">
         <HeroSolarHome />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-navy-900)_0%,color-mix(in_srgb,var(--color-navy-900)_96%,transparent)_30%,color-mix(in_srgb,var(--color-navy-900)_62%,transparent)_49%,transparent_76%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-navy-900)_10%,transparent)_0%,transparent_58%,color-mix(in_srgb,var(--color-navy-900)_78%,transparent)_100%)]" />
@@ -282,19 +282,19 @@ export default function Home() {
 
         <div className="relative z-10 mx-auto flex min-h-[760px] max-w-[95rem] items-center px-5 py-20 sm:px-8 lg:px-12 xl:min-h-[840px]">
           <div className="max-w-2xl pt-4 lg:w-[47%]">
-            <p className="flex items-center gap-4 text-sm font-semibold uppercase tracking-[0.34em] text-solar-300"><span className="h-8 w-1 rounded-full bg-linear-to-b from-leaf-400 to-leaf-600 shadow-[0_0_16px_rgba(34,197,94,0.8)]" />Intelligent Solar Solutions</p>
+            <p className="flex items-center gap-4 text-sm font-semibold uppercase tracking-[0.34em] text-solar-fg"><span className="h-8 w-1 rounded-full bg-linear-to-b from-leaf-400 to-leaf-600 shadow-[0_0_16px_rgba(34,197,94,0.8)]" />Intelligent Solar Solutions</p>
             <h1 className="mt-8 text-5xl font-bold leading-[1.05] tracking-[-0.035em] sm:text-6xl lg:text-[4.4rem]">
               Clean power for<br />your home,
-              <span className="mt-2 block bg-linear-to-r from-solar-300 via-yellow-300 to-solar-500 bg-clip-text text-transparent">cared for end to end.</span>
+              <span className="mt-2 block bg-linear-to-r from-solar-300 via-yellow-300 to-solar-500 bg-clip-text text-transparent light:from-solar-600 light:via-solar-500 light:to-solar-600">cared for end to end.</span>
             </h1>
-            <p className="mt-7 max-w-xl text-lg leading-8 text-[#d2ded9]">
+            <p className="mt-7 max-w-xl text-lg leading-8 text-mist-300">
               A complete, worry-free solar experience — from personalized planning and professional installation to smart support and long-term care.
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
               <Link to="/estimate" className="btn-primary min-w-52 px-7 py-4 text-base"><Calculator className="h-5 w-5" />Get a free estimate</Link>
-              <Link to="/packages" className="btn-ghost min-w-44 border-white/30 bg-black/20 px-7 py-4 text-base text-white">View packages</Link>
+              <Link to="/packages" className="btn-ghost min-w-44 border-white/30 bg-black/20 px-7 py-4 text-base text-white light:border-navy-600 light:bg-white/80">View packages</Link>
             </div>
-            <p className="mt-6 flex items-center gap-3 text-sm text-[#cbd8d3]"><ShieldCheck className="h-5 w-5 text-leaf-400" />Clear estimates, connected service and safe support in one place.</p>
+            <p className="mt-6 flex items-center gap-3 text-sm text-mist-300"><ShieldCheck className="h-5 w-5 text-leaf-fg" />Clear estimates, connected service and safe support in one place.</p>
           </div>
         </div>
 
@@ -306,7 +306,7 @@ export default function Home() {
         <HeroStat icon={Zap} title="Savings insight" text="Before you place an order" className="right-[5%] top-[19%]" />
         <HeroStat icon={Headphones} title="24/7 assistance" text="Questions answered anytime" className="right-[3%] top-[42%]" />
         <HeroEnergyPanel />
-        <div className="absolute bottom-5 right-6 z-20 hidden items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs text-white/65 backdrop-blur lg:flex"><Sparkles className="h-3.5 w-3.5 text-solar-300" />Illustrative monitoring preview</div>
+        <div className="absolute bottom-5 right-6 z-20 hidden items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs text-white/65 backdrop-blur light:border-navy-600 light:bg-white/90 light:text-mist-400 lg:flex"><Sparkles className="h-3.5 w-3.5 text-solar-fg" />Illustrative monitoring preview</div>
       </section>
 
       {/* About */}

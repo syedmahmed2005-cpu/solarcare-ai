@@ -101,7 +101,7 @@ solarcare-ai/
 | `src/components/TicketMessages.jsx` | Ticket conversation (customer, support, technician, system) with a reply box |
 | `src/components/StarRating.jsx` | 1–5 stars, read-only or as a picker |
 | `src/components/PrintSheet.jsx` | Printable "paper" page with letterhead and a Print button (warranty, receipts); light in both themes |
-| `src/pages/public/` | `Home` (image-free, theme-aware inline SVG/HTML solar-home hero, code-native illustrative monitoring UI + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
+| `src/pages/public/` | `Home` (image-free, theme-aware inline SVG/HTML solar-home hero with dedicated high-contrast dark/light glass cards and monitoring UI + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
