@@ -22,9 +22,11 @@ services:
       WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
       WHATSAPP_DEFAULT_ENGINE: WEBJS
       WHATSAPP_FILES_FOLDER: /app/.media
-      # Incoming messages will later be sent to n8n (set when the WhatsApp session is connected):
-      # WHATSAPP_HOOK_URL: http://n8n:5678/webhook/waha
-      # WHATSAPP_HOOK_EVENTS: message
+      # Incoming messages go to the n8n "WhatsApp Inbound" workflow (only the "message" event, which
+      # excludes our own messages). n8n checks the X-Internal-Key header before running.
+      WHATSAPP_HOOK_URL: http://n8n:5678/webhook/waha-inbound
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_CUSTOM_HEADERS: X-Internal-Key:${INTERNAL_API_KEY}
     volumes:
       - waha_sessions:/app/.sessions
       - waha_media:/app/.media

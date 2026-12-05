@@ -76,6 +76,10 @@
             {
               "name": "mode",
               "value": "={{ $json.mode }}"
+            },
+            {
+              "name": "event",
+              "value": "={{ $json.event }}"
             }
           ]
         },

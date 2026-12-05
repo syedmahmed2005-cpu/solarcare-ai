@@ -1,0 +1,235 @@
+{
+  "name": "WhatsApp Inbound",
+  "nodes": [
+    {
+      "id": "3d4f92e4-4bd5-55f4-9f04-8b2500bf96e0",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ],
+      "parameters": {
+        "content": "## WhatsApp Inbound\nWAHA posts every incoming **message** event to `/webhook/waha-inbound` (`WHATSAPP_HOOK_URL` / `WHATSAPP_HOOK_EVENTS` / `WHATSAPP_HOOK_CUSTOM_HEADERS` in `automation/docker-compose.yml`). The webhook checks the `X-Internal-Key` header (credential **SolarCare internal key**; a wrong key gets 403).\n\n1. **Filter**: ignore our own messages, groups (`@g.us`), status broadcasts, channels and duplicate message ids (last 300 ids in the workflow's static data; the backend checks ids again).\n2. `POST /api/internal/whatsapp/inbound` with the text, location pin or media: the backend identifies the customer by phone, runs the same Gemini bot as the web assistant, handles STOP / START, location pins, visit confirmation and escalation, and returns the replies.\n3. Each reply goes out through **Send WhatsApp** (dry-run to the outbox while `WHATSAPP_DRY_RUN=true`).\n\nTest without a phone: admin **WhatsApp Simulator** page (posts a WAHA-shaped payload here).",
+        "width": 680,
+        "height": 420
+      }
+    },
+    {
+      "id": "3ef9976c-7b0d-59bc-af3a-9068540b451a",
+      "name": "WAHA message",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha-inbound",
+        "responseMode": "onReceived",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "webhookId": "f5e47c1c-87cd-5f22-af82-f1fc25d20398",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XC7n4Xx4OKgLtU19",
+          "name": "SolarCare internal key"
+        }
+      }
+    },
+    {
+      "id": "c50c8cb5-baaa-5d6a-bc67-d1b7c2ed0a34",
+      "name": "Filter and prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keeps only new messages from a person: not ours, not a group, status broadcast or channel, not a\n// message id seen before. Turns the WAHA payload into { messageId, from, type, text, location, media }.\nconst event = $input.first().json.body || {};\nif (event.event !== 'message') return [];\nconst p = event.payload || {};\nconst from = String(p.from || '');\nif (!p.id || p.fromMe || !from.endsWith('@c.us')) return []; // groups @g.us, status@broadcast, @newsletter, ...\n\n// Duplicates (WAHA retries a webhook it thinks failed): remember the last 300 ids.\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nif (store.seen.includes(p.id)) return [];\nstore.seen = [...store.seen, p.id].slice(-300);\n\nconst pin = p.location || (p._data && p._data.type === 'location' ? { latitude: p._data.lat, longitude: p._data.lng, description: p._data.loc } : null);\nlet type = 'text';\nif (pin && pin.latitude != null && pin.longitude != null) type = 'location';\nelse if (p.hasMedia) {\n  const mime = String((p.media && p.media.mimetype) || '');\n  type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document';\n}\nconst message = { messageId: String(p.id), from, type, text: type === 'location' ? '' : String(p.body || '').slice(0, 4096) };\nif (type === 'location') {\n  const [name, ...rest] = String(pin.description || '').split('\\n');\n  message.location = { latitude: Number(pin.latitude), longitude: Number(pin.longitude), name: name || '', address: rest.join(', ') };\n}\nif (p.hasMedia) message.media = { url: String((p.media && p.media.url) || ''), mimetype: String((p.media && p.media.mimetype) || '') };\nreturn [{ json: message }];\n"
+      }
+    },
+    {
+      "id": "0d09dfbf-a974-5792-b1fe-72febd2ee82a",
+      "name": "Ask the backend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/whatsapp/inbound",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "1a511e09-bb11-5cde-9af7-45af43105cb4",
+      "name": "One item per reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The backend returns the replies (customer, and the technician for a forwarded location pin).\nreturn ($input.first().json.replies || []).map((reply) => ({ json: reply }));\n"
+      }
+    },
+    {
+      "id": "a8dbb7ea-2ba3-5c88-a7ba-077f3e46a2ac",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WAHA message": {
+      "main": [
+        [
+          {
+            "node": "Filter and prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter and prepare": {
+      "main": [
+        [
+          {
+            "node": "Ask the backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the backend": {
+      "main": [
+        [
+          {
+            "node": "One item per reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi"
+  }
+}
