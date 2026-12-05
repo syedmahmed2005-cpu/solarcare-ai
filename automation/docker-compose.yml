@@ -1,0 +1,72 @@
+# SolarCare automation stack (local laptop): WAHA Core (WhatsApp HTTP API) + n8n on one network.
+# All WhatsApp goes through n8n; the backend never calls WAHA (CLAUDE.md section 3).
+# Secrets come from automation/.env (gitignored); see automation/.env.example for the names.
+# Start: docker compose -f automation/docker-compose.yml up -d   Stop: ... down
+name: solarcare-automation
+
+services:
+  waha:
+    image: devlikeapro/waha:latest # free WAHA Core (Plus features are part of Core since 2026.6.1)
+    container_name: solarcare-waha
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      TZ: Asia/Karachi
+      WAHA_API_KEY: ${WAHA_API_KEY} # clients send it as the X-Api-Key header
+      WAHA_DASHBOARD_ENABLED: "true"
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WHATSAPP_FILES_FOLDER: /app/.media
+      # Incoming messages will later be sent to n8n (set when the WhatsApp session is connected):
+      # WHATSAPP_HOOK_URL: http://n8n:5678/webhook/waha
+      # WHATSAPP_HOOK_EVENTS: message
+    volumes:
+      - waha_sessions:/app/.sessions
+      - waha_media:/app/.media
+    networks:
+      - solarcare
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: solarcare-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      TZ: Asia/Karachi
+      GENERIC_TIMEZONE: Asia/Karachi # timezone for Schedule triggers
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false" # plain http on localhost
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY} # encrypts saved credentials; keep it stable
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # lets workflows read the values below with $env
+      # Values the workflows use ($env.NAME)
+      WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
+      BACKEND_URL: http://host.docker.internal:5000 # the local SolarCare API (npm run dev in server/)
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_SESSION: default
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - waha
+    networks:
+      - solarcare
+
+volumes:
+  waha_sessions:
+  waha_media:
+  n8n_data:
+
+networks:
+  solarcare:
+    name: solarcare

@@ -29,7 +29,7 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 | Auth | JWT + bcrypt, role-based access |
 | File storage | Cloudinary (payment proofs, installation photos, manuals, avatars) |
 | Email | Brevo transactional email **HTTP API** (not SMTP — SMTP ports may be blocked on Render) |
-| WhatsApp | WAHA (self-hosted in Docker on the user's laptop) |
+| WhatsApp | WAHA Core (self-hosted in Docker on the user's laptop), reached **only through n8n** |
 | Automations | n8n (self-hosted in Docker on the user's laptop) |
 | Customer chat + human handoff | Chatwoot (self-hosted in Docker on the user's laptop, with WAHA and n8n) |
 | AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
@@ -40,7 +40,16 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 
 **Chatwoot is required.** It is self-hosted in Docker on the user's laptop together with WAHA and n8n (set up later). The website chat and the human handoff run through Chatwoot (its website widget and agent inbox); our Gemini bot is connected as a Chatwoot **Agent Bot** via webhook. **Do not build our own chat widget.** Keep the bot a channel-independent service (`services/ai`) with thin adapters: Chatwoot (web) and WhatsApp (via WAHA).
 
-**Postponed:** all WAHA and Chatwoot work (Docker setup, WhatsApp notifications, the bot adapters, handoff) waits until a WhatsApp number is arranged. Build everything else first.
+**Postponed:** Chatwoot work and connecting a real WhatsApp number wait until the number is arranged. WAHA + n8n run in Docker now (`automation/docker-compose.yml`) and every WhatsApp flow is built and tested in dry-run mode first.
+
+**WhatsApp architecture (decided):**
+- **All WhatsApp goes through n8n. The backend never calls WAHA directly.**
+- **Instant events:** the backend POSTs an event (e.g. ticket created, visit booked) to an n8n webhook under `N8N_WEBHOOK_BASE`; n8n builds and sends the WhatsApp message.
+- **Scheduled automations:** n8n Schedule triggers call the backend's `/api/internal/*` endpoints (`X-Internal-Key`) and send the messages.
+- **Incoming WhatsApp:** WAHA webhook → n8n → backend bot endpoint → n8n → WAHA (reply).
+- **Emails stay in the backend** via Brevo (`services/notify.js`).
+- **Dry-run until the very end:** every workflow sends through one shared n8n **"Send WhatsApp"** sub-workflow. While `WHATSAPP_DRY_RUN=true` (set on the n8n container) it does not call WAHA; it POSTs the message to a backend **outbox** endpoint instead (to be built), so messages can be checked without a phone. The real number is connected only after everything is tested.
+- **Going live:** the "Send WhatsApp" sub-workflow enforces an allowlist of recipient numbers, a delay between messages and a daily cap, to protect the number from being banned.
 
 ## 4. Repository layout
 ```
@@ -66,7 +75,8 @@ solarcare-ai/
       seed/        seed.js
     scripts/       check-services.js
   automation/
-    docker-compose.yml   WAHA + n8n + Chatwoot
+    docker-compose.yml   WAHA (Core) + n8n on one Docker network (Chatwoot later)
+    .env.example         names of the automation secrets (real values in automation/.env, gitignored)
     n8n-workflows/       exported workflow JSON files
   docs/PROJECT_OVERVIEW.md   architecture, folder map, walkthrough, modules, viva Q&A
   CLAUDE.md
@@ -131,7 +141,7 @@ Setting (key/value).
 - **Reviews:** keep the customer's real star rating; Gemini only classifies sentiment and extracts themes.
 
 ## 8. Notifications & automations
-- `services/notify.js` is the only place that sends email (Brevo) or WhatsApp (WAHA).
+- `services/notify.js` is the only place that sends email (Brevo). The backend sends **no** WhatsApp itself: WhatsApp messages are sent by n8n (see "WhatsApp architecture" in section 3).
 - **Instant events (backend):** registration, order placed, payment verified/rejected, scheduled, completed + receipt, ticket created, escalation alert.
 - **n8n workflows (scheduled/multi-step):** technician morning schedule (WhatsApp), admin daily sales/ops summary (WhatsApp), appointment reminders, ETA message before visit + ask customer to share location and forward to technician, overdue visits/tickets alerts, warranty-expiry and preventive-maintenance reminders, feedback request after completion, follow-ups on pending tickets.
 - n8n talks to the backend through `/api/internal/*` endpoints protected by an `X-Internal-Key` header. Export every workflow to `automation/n8n-workflows/` so it is versioned in git.
@@ -140,6 +150,7 @@ Setting (key/value).
 **Rule:** every automation and AI feature in the proposal is built **with automation/AI**, never replaced by manual admin steps or hard-coded backend cron jobs.
 - **Instant transactional emails** (order placed, payment, receipts, ticket events) stay in the backend (`services/notify.js`, Brevo) for reliability.
 - **All scheduled and follow-up automations run in n8n.** The backend only exposes `/api/internal/*` endpoints (header `X-Internal-Key`) and emits events for n8n. No `setInterval`/cron in the backend.
+- **All WhatsApp runs in n8n** through the shared "Send WhatsApp" sub-workflow (dry-run to the backend outbox while `WHATSAPP_DRY_RUN=true`; allowlist, delay and daily cap when live). The backend never calls WAHA.
 - **AI features use Gemini** (`services/ai.js`). A rule-based fallback is allowed only when the Gemini call fails.
 
 Keep this list updated as we build (status: done / partial / pending).
@@ -199,9 +210,12 @@ Two themes; **every page must work in both.** Default follows the system setting
 ## 10. Environment variables (names only)
 server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, BREVO_TEST_RECIPIENT (optional, only for `npm run check`), ADMIN_EMAIL, GMAIL_IMAP_USER, GMAIL_APP_PASSWORD, MEEZAN_EMAIL_FROM, PAYMENT_EMAIL_LOOKBACK_MINUTES, GEMINI_API_KEY, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
 client/.env: `VITE_API_URL`
+automation/.env (Docker, gitignored; names in `automation/.env.example`): `WAHA_API_KEY` (same value as in server/.env), `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD`, `N8N_ENCRYPTION_KEY`, `INTERNAL_API_KEY` (same value as in server/.env). `WHATSAPP_DRY_RUN=true`, `BACKEND_URL`, `WAHA_URL` and `WAHA_SESSION` are set for n8n in `docker-compose.yml`.
+The backend's `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION` are not used by backend code, because only n8n talks to WAHA.
 
 ## 10a. Setup notes (verified)
 - `npm run check` in `server/` tests MongoDB, Cloudinary, Brevo and Gemini, printing one PASS/FAIL line each without secrets.
+- **WAHA + n8n:** `docker compose -f automation/docker-compose.yml up -d` (stop with `... down`; data stays in named volumes). WAHA dashboard `http://localhost:3000/dashboard`, n8n `http://localhost:5678`. Inside Docker, n8n reaches WAHA at `http://waha:3000` and the local API at `http://host.docker.internal:5000`.
 - **DNS fallback:** on the user's laptop Node's DNS resolver only sees `127.0.0.1`, so Atlas `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED`. `connectDB()` in `src/config/db.js` calls `applyDnsFallback()` (same file) before `mongoose.connect()`. It switches to public DNS only when Node has nothing but loopback servers, so it is a no-op on Render.
 - **Gemini models:** `gemini-3.6-flash` (chat, sentiment) and `gemini-embedding-001` (RAG, 3072-dimension vectors; the Atlas Vector Search index must use `numDimensions: 3072`).
 - **Brevo:** emails are sent from `noreply@solarcares.tech`; the domain `solarcares.tech` is authenticated in Brevo, so mail is no longer sent from a Gmail address. Still check the spam folder while testing. `noreply@` has no inbox, so `npm run check` sends its test email to `BREVO_TEST_RECIPIENT` (a `syedmahmed2005+` alias) when it is set.
