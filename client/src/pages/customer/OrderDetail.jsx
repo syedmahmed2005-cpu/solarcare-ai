@@ -75,7 +75,11 @@ export default function OrderDetail() {
                   </Alert>
                 )}
                 {pay.status === 'submitted' && (
-                  <Alert type="info" className="mt-4">No unique recent bank-email match was found, so this payment is waiting for admin verification.</Alert>
+                  <Alert type="info" className="mt-4">
+                    {pay.verification?.outcome === 'checking'
+                      ? 'We are checking recent Meezan credit emails. Up to three attempts will be made before this payment is sent for admin approval.'
+                      : `No unique recent bank-email match was found${pay.verification?.attempts ? ` after ${pay.verification.attempts} attempts` : ''}, so this payment is waiting for admin verification.`}
+                  </Alert>
                 )}
                 {canPay && (
                   <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-primary mt-5 w-full">

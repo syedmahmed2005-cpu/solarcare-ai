@@ -13,6 +13,7 @@ import InventoryItem from '../models/InventoryItem.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
+import { config } from '../config/env.js';
 import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
 import { designSystem, loadPricing } from '../services/estimator.js';
 import { matchMeezanPaymentEmail } from '../services/paymentEmailVerification.js';
@@ -23,6 +24,21 @@ import {
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
+const PAYMENT_EMAIL_ATTEMPTS = 3;
+
+// Waits briefly between bank-email checks so a newly generated alert has time to arrive.
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+// Tries a recent Meezan credit match up to three times before returning the admin fallback.
+async function checkPaymentEmailWithRetries({ amount, reference }) {
+  let result;
+  for (let attempt = 1; attempt <= PAYMENT_EMAIL_ATTEMPTS; attempt += 1) {
+    result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts: attempt };
+    if (!['no_match', 'unavailable'].includes(result.outcome) || attempt === PAYMENT_EMAIL_ATTEMPTS) break;
+    await wait(config.paymentEmail.retrySeconds * 1000);
+  }
+  return result;
+}
 
 // Parts needed for an order: the designed system's parts list, or the package's.
 function orderComponents(order) {
@@ -160,15 +176,17 @@ export async function submitPayment(req, res) {
     'payment.status': 'submitted',
     'payment.submittedAt': new Date(),
     'payment.rejectReason': undefined,
+    'payment.verification.outcome': 'checking',
+    'payment.verification.attempts': 0,
   });
   order.paymentHistory.push({ action: 'submitted', reference, amount, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
 
   let emailCheck;
   if (Math.round(amount * 100) !== Math.round(order.advanceAmount * 100)) {
-    emailCheck = { outcome: 'amount_mismatch', checkedAt: new Date() };
+    emailCheck = { outcome: 'amount_mismatch', checkedAt: new Date(), attempts: 0 };
   } else {
-    emailCheck = await matchMeezanPaymentEmail({ amount, reference });
+    emailCheck = await checkPaymentEmailWithRetries({ amount, reference });
   }
 
   // One bank alert can verify only one order. A duplicate or race remains pending for admin review.
@@ -177,11 +195,12 @@ export async function submitPayment(req, res) {
       _id: { $ne: order._id },
       'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
     });
-    if (alreadyUsed) emailCheck = { outcome: 'ambiguous', checkedAt: emailCheck.checkedAt };
+    if (alreadyUsed) emailCheck = { outcome: 'ambiguous', checkedAt: emailCheck.checkedAt, attempts: emailCheck.attempts };
   }
 
   order.set({
     'payment.verification.outcome': emailCheck.outcome,
+    'payment.verification.attempts': emailCheck.attempts,
     'payment.verification.checkedAt': emailCheck.checkedAt,
     'payment.verification.matchedEmailAt': emailCheck.matchedEmailAt,
     'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
@@ -204,6 +223,7 @@ export async function submitPayment(req, res) {
         {
           $set: {
             'payment.verification.outcome': 'ambiguous',
+            'payment.verification.attempts': emailCheck.attempts,
             'payment.verification.checkedAt': emailCheck.checkedAt,
           },
           $unset: {
@@ -217,7 +237,7 @@ export async function submitPayment(req, res) {
       return res.json({
         success: true,
         autoVerified: false,
-        message: 'Payment proof submitted for admin verification.',
+        message: `Payment could not be auto-verified after ${emailCheck.attempts} email checks and was sent for admin approval.`,
         order: pendingOrder,
       });
     }
@@ -228,7 +248,9 @@ export async function submitPayment(req, res) {
   return res.json({
     success: true,
     autoVerified: false,
-    message: 'Payment proof submitted for admin verification.',
+    message: emailCheck.attempts
+      ? `Payment could not be auto-verified after ${emailCheck.attempts} email checks and was sent for admin approval.`
+      : 'Payment proof was sent for admin approval.',
     order,
   });
 }
@@ -343,7 +365,10 @@ export async function listOrders(req, res) {
   const { status, payment, q } = req.query;
   const filter = {};
   if (status && ORDER_STATUSES.includes(status)) filter.status = status;
-  if (payment && PAYMENT_STATUSES.includes(payment)) filter['payment.status'] = payment;
+  if (payment && PAYMENT_STATUSES.includes(payment)) {
+    filter['payment.status'] = payment;
+    if (payment === 'submitted') filter['payment.verification.outcome'] = { $ne: 'checking' };
+  }
 
   if (q && String(q).trim()) {
     const search = new RegExp(escapeRegex(String(q).trim()), 'i');

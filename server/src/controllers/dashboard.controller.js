@@ -11,6 +11,7 @@ import KnowledgeDoc from '../models/KnowledgeDoc.js';
 import { pkDateString } from '../utils/helpers.js';
 
 const PK_TIMEZONE = '+05:00';
+const PAYMENT_ADMIN_FILTER = { 'payment.status': 'submitted', 'payment.verification.outcome': { $ne: 'checking' } };
 
 // GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
 export async function adminNavigationCounts(req, res) {
@@ -20,7 +21,7 @@ export async function adminNavigationCounts(req, res) {
 
   const [quotations, payments, scheduling, inventory, tickets, warranties, knowledgeBase] = await Promise.all([
     Quote.countDocuments({ status: 'saved' }),
-    Order.countDocuments({ 'payment.status': 'submitted' }),
+    Order.countDocuments(PAYMENT_ADMIN_FILTER),
     Order.countDocuments({ status: 'payment_verified' }),
     InventoryItem.countDocuments({
       $expr: {
@@ -91,12 +92,12 @@ export async function adminDashboard(req, res) {
   ] =
     await Promise.all([
       Order.countDocuments({ createdAt: { $gte: startOfToday } }),
-      Order.countDocuments({ 'payment.status': 'submitted' }),
+      Order.countDocuments(PAYMENT_ADMIN_FILTER),
       Order.countDocuments({ status: 'payment_verified' }),
       Order.countDocuments({ status: 'scheduled' }),
       Ticket.countDocuments({ status: { $in: OPEN_TICKET_STATUSES } }),
       InventoryItem.find().lean(),
-      Order.find({ 'payment.status': 'submitted' }).sort({ 'payment.submittedAt': 1 }).limit(5).populate('customer', 'name').populate('package', 'name').lean(),
+      Order.find(PAYMENT_ADMIN_FILTER).sort({ 'payment.submittedAt': 1 }).limit(5).populate('customer', 'name').populate('package', 'name').lean(),
       Appointment.find({ status: { $in: ['scheduled', 'en_route'] }, scheduledAt: { $gte: new Date() } })
         .sort({ scheduledAt: 1 })
         .limit(5)

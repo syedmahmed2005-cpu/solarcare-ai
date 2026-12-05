@@ -48,7 +48,8 @@ function PaymentReview({ order, onDone }) {
         <InfoRow label="Submitted">{formatDateTime(pay.submittedAt)}</InfoRow>
         {pay.verification?.checkedAt && (
           <InfoRow label="Email check">
-            {({ no_match: 'No matching transaction', ambiguous: 'Multiple possible matches', amount_mismatch: 'Submitted amount differs from advance', not_configured: 'Not configured', unavailable: 'Temporarily unavailable' })[pay.verification.outcome] || pay.verification.outcome}
+            {({ checking: 'Automatic checks in progress', no_match: 'No matching transaction', ambiguous: 'Multiple possible matches', amount_mismatch: 'Submitted amount differs from advance', not_configured: 'Not configured', unavailable: 'Temporarily unavailable' })[pay.verification.outcome] || pay.verification.outcome}
+            {pay.verification.attempts ? ` · ${pay.verification.attempts} attempt${pay.verification.attempts === 1 ? '' : 's'}` : ''}
           </InfoRow>
         )}
       </dl>
@@ -145,11 +146,15 @@ export default function AdminOrderDetail() {
 
           <div className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr]">
             <div className="space-y-6">
-              {order.payment?.status === 'submitted' && (
+              {order.payment?.status === 'submitted' && order.payment?.verification?.outcome !== 'checking' && (
                 <section className="card ring-1 ring-solar-500/40">
                   <h2 className="mb-4 text-lg font-semibold">Verify advance payment</h2>
                   <PaymentReview order={order} onDone={done} />
                 </section>
+              )}
+
+              {order.payment?.status === 'submitted' && order.payment?.verification?.outcome === 'checking' && (
+                <Alert type="info">Automatic payment verification is still running. Admin approval becomes available after the third unsuccessful check.</Alert>
               )}
 
               {order.status === 'payment_verified' && (

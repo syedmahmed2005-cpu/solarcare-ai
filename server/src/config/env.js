@@ -41,6 +41,7 @@ export const config = {
     appPassword: env.GMAIL_APP_PASSWORD,
     meezanFrom: env.MEEZAN_EMAIL_FROM?.trim(),
     lookbackMinutes: Math.max(1, Math.min(Number(env.PAYMENT_EMAIL_LOOKBACK_MINUTES) || 30, 120)),
+    retrySeconds: Math.max(1, Math.min(Number(env.PAYMENT_EMAIL_RETRY_SECONDS) || 3, 15)),
   },
   gemini: {
     apiKey: env.GEMINI_API_KEY,

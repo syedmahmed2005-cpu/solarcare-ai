@@ -59,7 +59,8 @@ const orderSchema = new mongoose.Schema(
       receiptNo: String, // issued when the advance is verified
       verification: {
         method: { type: String, enum: ['admin', 'gmail_meezan'] },
-        outcome: { type: String, enum: ['matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },
+        outcome: { type: String, enum: ['checking', 'matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },
+        attempts: { type: Number, min: 0, max: 3 },
         checkedAt: Date,
         matchedEmailAt: Date,
         emailFingerprint: { type: String, index: { unique: true, sparse: true } },
