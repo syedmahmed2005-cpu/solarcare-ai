@@ -3,9 +3,9 @@
 // address or writes email content), and unmarks a follow-up whose send failed so it is retried.
 import Appointment from '../models/Appointment.js';
 import { ApiError } from '../utils/ApiError.js';
-import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert } from '../services/notify.js';
+import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge } from '../services/notify.js';
 import { CATEGORY_LABELS } from '../services/tickets.js';
-import { overdueTicketsByIds } from './tickets.controller.js';
+import { overdueTicketsByIds, ticketFollowUpsByIds } from './tickets.controller.js';
 import { overdueJobsByIds } from './technicians.controller.js';
 
 
@@ -72,6 +72,20 @@ export const INTERNAL_EMAIL_TYPES = {
     const [tickets, visits] = await Promise.all([overdueTicketsByIds(ticketIds), overdueJobsByIds(appointmentIds)]);
     if (!tickets.length && !visits.length) throw ApiError.badRequest('None of these tickets or visits is overdue');
     return notifyOverdueAlert({ tickets, visits });
+  },
+  // Customer: pending ticket follow-up (only while that follow-up is still what the ticket waits for)
+  ticket_followup: async ({ ticketId, followUpKind }) => {
+    const [followUp] = await ticketFollowUpsByIds(ticketId ? [ticketId] : []);
+    if (!followUp || followUp.kind !== followUpKind || followUp.kind === 'admin_stale') {
+      throw ApiError.conflict('This ticket is not waiting for that follow-up any more');
+    }
+    return notifyTicketFollowUp({ followUp });
+  },
+  // Admin: tickets with no update for 24 hours
+  ticket_nudge: async ({ ticketIds = [] }) => {
+    const tickets = (await ticketFollowUpsByIds(ticketIds)).filter((t) => t.kind === 'admin_stale');
+    if (!tickets.length) throw ApiError.badRequest('None of these tickets is waiting for an update');
+    return notifyStaleTicketsNudge({ tickets });
   },
 };
 

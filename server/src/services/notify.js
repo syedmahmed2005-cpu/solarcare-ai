@@ -747,3 +747,70 @@ export async function notifyOverdueAlert({ tickets = [], visits = [] }) {
     },
   });
 }
+
+// Pending ticket follow-up -> customer: confirm the visit time, or is the resolved problem still fixed?
+export async function notifyTicketFollowUp({ followUp }) {
+  const f = followUp;
+  const first = f.customer.name.split(' ')[0];
+  const confirmVisit = f.kind === 'confirm_visit';
+  return sendTemplated({
+    to: f.customer.email,
+    toName: f.customer.name,
+    type: 'ticket_followup',
+    subject: confirmVisit ? `Please confirm your technician visit — ${f.ticketId}` : `Is everything working well? — ${f.ticketId}`,
+    payload: { ticketId: f.ticketId, kind: f.kind, followUpNumber: f.followUpNumber },
+    content: confirmVisit
+      ? {
+          preheader: `Your visit on ${f.visit?.dateText} at ${f.visit?.time} is waiting for your confirmation.`,
+          label: 'Friendly reminder',
+          title: 'Please confirm your visit time',
+          paragraphs: [`Hi ${first}, a technician visit is booked for your complaint, but we have not heard back from you yet. Please confirm the time, or ask for another time that suits you better.`],
+          rows: [
+            ['Ticket', f.ticketId],
+            ['Problem', f.category],
+            ['Date & time', `${f.visit?.dateText} at ${f.visit?.time}`],
+            ['Technician', f.visit?.technician || '—'],
+          ],
+          cta: { text: 'Confirm or change the time', url: f.customerLink },
+        }
+      : {
+          preheader: `We resolved ${f.ticketId}. Is the problem still fixed?`,
+          label: 'Checking in',
+          title: 'Is everything working well?',
+          paragraphs: [
+            `Hi ${first}, we resolved your complaint on ${f.resolvedText}. We hope your solar system is working well again.`,
+            'If the problem is back, just reply on your ticket and we will look at it again. If all is well, no action is needed.',
+          ],
+          rows: [
+            ['Ticket', f.ticketId],
+            ['Problem', f.category],
+            ['Resolved on', f.resolvedText],
+          ],
+          cta: { text: 'Open your ticket', url: f.customerLink },
+        },
+  });
+}
+
+// Stale tickets (no update for 24 hours) -> admin nudge, one row per ticket with a link.
+export async function notifyStaleTicketsNudge({ tickets = [] }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'ticket_nudge',
+    subject: `${tickets.length} ticket${tickets.length > 1 ? 's have' : ' has'} had no update for 24 hours`,
+    payload: { tickets: tickets.map((t) => t.ticketId) },
+    content: {
+      preheader: 'Customers are waiting for an update.',
+      label: 'Ticket nudge',
+      title: 'Tickets waiting for an update',
+      paragraphs: ['These tickets are open or in review and nobody has updated them for at least 24 hours. A short reply to the customer helps.'],
+      rows: tickets.map((t) => [
+        `${t.ticketId}${t.safetyRelated ? ' · SAFETY' : ''}`,
+        `${t.customer?.name || '—'} · ${t.category} · ${t.status.replace('_', ' ')} · no update for ${t.hoursSinceUpdate} h`,
+        t.adminLink,
+      ]),
+      cta: { text: 'Open tickets', url: `${clientUrl()}/admin/tickets` },
+    },
+  });
+}

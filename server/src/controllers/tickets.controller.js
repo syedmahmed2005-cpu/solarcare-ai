@@ -363,3 +363,130 @@ export async function overdueTicketsByIds(ids = []) {
   const { tickets } = await findOverdueTickets(new Date(), { _id: { $in: ids } });
   return tickets;
 }
+
+// =====================================================================
+// Internal (n8n): pending ticket follow-ups
+// =====================================================================
+
+// Follow-ups: the customer must confirm a visit time, or check that a resolved problem stays
+// fixed; the admin is nudged about open / in-review tickets with no update for 24 hours.
+export const TICKET_FOLLOW_UP_KINDS = ['confirm_visit', 'confirm_resolved', 'admin_stale'];
+const FOLLOW_UP_REPEAT_HOURS = 24;
+const MAX_FOLLOW_UPS = 3;
+// How long a ticket waits before its first follow-up of each kind.
+const FIRST_FOLLOW_UP_AFTER_HOURS = { confirm_visit: 6, confirm_resolved: 24, admin_stale: 24 };
+
+// Time of the ticket's last real activity: creation, a status change or a message.
+function lastActivityAt(ticket) {
+  const times = [ticket.createdAt, ...(ticket.history || []).map((h) => h.at), ...(ticket.messages || []).map((m) => m.at)];
+  return new Date(Math.max(...times.filter(Boolean).map((d) => new Date(d).getTime())));
+}
+
+// The follow-up a ticket is waiting for (kind + since when), or null.
+function pendingFollowUp(ticket, now) {
+  const visit = ticket.appointment;
+  if (ticket.status === 'visit_scheduled' && ticket.visitConfirmation?.status === 'pending' && visit?.status === 'scheduled' && new Date(visit.scheduledAt) > now) {
+    const booked = [...(ticket.history || [])].reverse().find((h) => h.status === 'visit_scheduled');
+    return { kind: 'confirm_visit', since: new Date(booked?.at || lastActivityAt(ticket)) };
+  }
+  if (ticket.status === 'resolved' && ticket.resolvedAt) return { kind: 'confirm_resolved', since: new Date(ticket.resolvedAt) };
+  if (AWAITING_ACTION_STATUSES.includes(ticket.status)) return { kind: 'admin_stale', since: lastActivityAt(ticket) };
+  return null;
+}
+
+// The saved follow-up record for this kind and waiting period (a new period starts from zero).
+const followUpEntry = (ticket, pending) =>
+  (ticket.followUps || []).find((f) => f.kind === pending.kind && new Date(f.since).getTime() === pending.since.getTime());
+
+// True when the follow-up may go now: waited long enough, fewer than 3 sent, none in the last 24 h.
+function isFollowUpDue(ticket, pending, now) {
+  if (!pending || now - pending.since < FIRST_FOLLOW_UP_AFTER_HOURS[pending.kind] * 3600000) return false;
+  const entry = followUpEntry(ticket, pending);
+  return !entry || (entry.count < MAX_FOLLOW_UPS && now - new Date(entry.lastAt) >= FOLLOW_UP_REPEAT_HOURS * 3600000);
+}
+
+// Tickets that may need a follow-up, with what the messages need.
+function followUpCandidates(filter = {}) {
+  return Ticket.find({ status: { $in: ['open', 'in_review', 'visit_scheduled', 'resolved'] }, ...filter })
+    .sort({ priority: 1, createdAt: 1 })
+    .populate('customer', 'name phone email')
+    .populate('order', 'orderId')
+    .populate({ path: 'appointment', select: 'scheduledAt status technician', populate: { path: 'technician', select: 'name phone' } })
+    .lean();
+}
+
+// One ticket follow-up as n8n and the emails see it.
+function followUpView(ticket, pending, now) {
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const visit = ticket.appointment;
+  const pk = (d, opts) => new Date(d).toLocaleString('en-GB', { ...opts, timeZone: 'Asia/Karachi' });
+  return {
+    id: ticket._id,
+    ticketId: ticket.ticketId,
+    kind: pending.kind,
+    followUpNumber: (followUpEntry(ticket, pending)?.count || 0) + 1,
+    status: ticket.status,
+    category: CATEGORY_LABELS[ticket.category],
+    safetyRelated: ticket.safetyRelated,
+    orderId: ticket.order?.orderId,
+    customer: ticket.customer && { name: ticket.customer.name, phone: ticket.customer.phone || null, email: ticket.customer.email },
+    visit: visit && {
+      dateText: pk(visit.scheduledAt, { weekday: 'short', day: 'numeric', month: 'short' }),
+      time: pk(visit.scheduledAt, { hour: '2-digit', minute: '2-digit' }),
+      technician: visit.technician?.name || '',
+    },
+    resolvedText: ticket.resolvedAt ? pk(ticket.resolvedAt, { day: 'numeric', month: 'short' }) : null,
+    hoursSinceUpdate: Math.floor((now - lastActivityAt(ticket)) / 3600000),
+    customerLink: `${base}/customer/tickets/${ticket.ticketId}`,
+    adminLink: `${base}/admin/tickets/${ticket.ticketId}`,
+  };
+}
+
+// Due follow-ups split into customer messages and the admin nudge list.
+async function dueTicketFollowUps(now, filter = {}) {
+  const tickets = await followUpCandidates(filter);
+  const due = tickets
+    .map((t) => ({ t, pending: pendingFollowUp(t, now) }))
+    .filter(({ t, pending }) => t.customer && isFollowUpDue(t, pending, now))
+    .map(({ t, pending }) => followUpView(t, pending, now));
+  return { customer: due.filter((f) => f.kind !== 'admin_stale'), stale: due.filter((f) => f.kind === 'admin_stale') };
+}
+
+// GET /api/internal/tickets/follow-ups-due?now=ISO — customer follow-ups (confirm the visit time,
+// is the resolved problem still fixed?) and stale tickets for the admin nudge.
+export async function listTicketFollowUpsDue(req, res) {
+  const now = requestNow(req);
+  const { customer, stale } = await dueTicketFollowUps(now);
+  const { admin } = await staffNumbers();
+  res.json({ success: true, now, maxFollowUps: MAX_FOLLOW_UPS, repeatHours: FOLLOW_UP_REPEAT_HOURS, admin, count: customer.length + stale.length, customer, stale });
+}
+
+// POST /api/internal/tickets/follow-ups/sent { items: [{ id, kind }] } — n8n marks follow-ups as
+// sent before sending. Each is checked again, so it is counted (and returned) only when still due.
+export async function markTicketFollowUpsSent(req, res) {
+  const now = new Date();
+  const wanted = new Map(req.body.items.map((i) => [String(i.id), i.kind]));
+  const tickets = await followUpCandidates({ _id: { $in: [...wanted.keys()] } });
+  const marked = [];
+  for (const ticket of tickets) {
+    const pending = pendingFollowUp(ticket, now);
+    if (!pending || pending.kind !== wanted.get(String(ticket._id)) || !isFollowUpDue(ticket, pending, now)) continue;
+    const entry = followUpEntry(ticket, pending);
+    const others = (ticket.followUps || []).filter((f) => f.kind !== pending.kind);
+    const followUps = [...others, { kind: pending.kind, since: pending.since, count: (entry?.count || 0) + 1, lastAt: now }];
+    await Ticket.updateOne({ _id: ticket._id }, { $set: { followUps } });
+    marked.push({ id: ticket._id, kind: pending.kind, count: (entry?.count || 0) + 1 });
+  }
+  res.json({ success: true, count: marked.length, marked });
+}
+
+// Current follow-up views by ticket id (for the emails); only tickets whose follow-up is still pending.
+export async function ticketFollowUpsByIds(ids = []) {
+  if (!ids.length) return [];
+  const now = new Date();
+  const tickets = await followUpCandidates({ _id: { $in: ids } });
+  return tickets
+    .map((t) => ({ t, pending: pendingFollowUp(t, now) }))
+    .filter(({ t, pending }) => pending && t.customer)
+    .map(({ t, pending }) => ({ ...followUpView(t, pending, now), followUpNumber: followUpEntry(t, pending)?.count || 1 }));
+}

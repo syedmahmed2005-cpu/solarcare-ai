@@ -1,0 +1,538 @@
+{
+  "id": "doGR50wMOypYP9YU",
+  "name": "Pending Ticket Follow-ups",
+  "active": true,
+  "nodes": [
+    {
+      "id": "740de155-ce34-50a4-aec3-5602675e298f",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ],
+      "parameters": {
+        "content": "## Pending Ticket Follow-ups\n**Every 6 hours** (`GET /api/internal/tickets/follow-ups-due`):\n- **Customer** (WhatsApp + email `ticket_followup`): a booked visit time is not confirmed yet (`confirm_visit`, from 6 h after booking), or a ticket is resolved but not closed (`confirm_resolved`, from 24 h).\n- **Admin** (one WhatsApp + email `ticket_nudge`): open / in-review tickets with no update for 24 hours.\n\nEach follow-up goes **at most once per 24 hours and at most 3 times** per waiting period. The workflow marks first (`POST /api/internal/tickets/follow-ups/sent`) and only sends what was marked.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-ticket-follow-ups`, then disable it again.",
+        "width": 640,
+        "height": 360
+      }
+    },
+    {
+      "id": "46f1af84-452b-53f7-bdac-f5c0f124c60d",
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 */6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e9e2ce96-7470-5ca3-94e3-9dafe0ae254d",
+      "name": "Test webhook",
+      "webhookId": "94cc1480-1519-56ef-9b50-753f42c422b3",
+      "disabled": true,
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-ticket-follow-ups",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "ef14b55f-f7f7-547e-8919-e4776f3eef9a",
+      "name": "Pick the time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) treats every send as failed, to test the retry.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now, simulateFailure: body.simulateFailure === true } }];\n"
+      }
+    },
+    {
+      "id": "b5dedc21-1758-56ca-9cc2-c073e518ea0e",
+      "name": "Follow-ups due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/tickets/follow-ups-due",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "now",
+              "value": "={{ $json.now }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9423bf0f-8a79-5d8a-a6e6-5269b11e65c5",
+      "name": "Anything due?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Stop when nothing is due; otherwise the list of follow-ups to mark.\nconst due = $input.first().json;\nconst items = [...(due.customer || []), ...(due.stale || [])].map((f) => ({ id: f.id, kind: f.kind }));\nreturn items.length ? [{ json: { items } }] : [];\n"
+      }
+    },
+    {
+      "id": "912caf96-7656-5806-ad16-bca6a9a8a43d",
+      "name": "Mark follow-ups sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/tickets/follow-ups/sent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ items: $json.items }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d15bc48d-562f-5dc1-9628-f189ea4255a8",
+      "name": "Customer follow-ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One item per customer follow-up this run marked.\nconst marked = new Set(($input.first().json.marked || []).map((m) => `${m.id}:${m.kind}`));\nreturn ($('Follow-ups due').first().json.customer || [])\n  .filter((f) => marked.has(`${f.id}:${f.kind}`))\n  .map((f) => ({ json: f }));\n"
+      }
+    },
+    {
+      "id": "31d4abb1-991b-5191-8981-6b0281edc726",
+      "name": "Customer WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Friendly WhatsApp follow-up for each ticket.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().map(({ json: f }) => {\n  const text = f.kind === 'confirm_visit'\n    ? [\n        `Hi ${first(f.customer.name)}, a friendly reminder about your SolarCare ticket ${f.ticketId} (${f.category}).`,\n        '',\n        `A technician visit is booked for *${f.visit.dateText} at ${f.visit.time}*${f.visit.technician ? ` with ${f.visit.technician}` : ''}. Please confirm this time, or ask for another one, here:`,\n        f.customerLink,\n      ]\n    : [\n        `Hi ${first(f.customer.name)}, we resolved your SolarCare complaint ${f.ticketId} (${f.category}) on ${f.resolvedText}.`,\n        '',\n        'Is everything working well now? If the problem is back, just reply on your ticket:',\n        f.customerLink,\n        '',\n        'If all is well, no action is needed. Thank you!',\n      ];\n  return { json: { to: f.customer.phone || '', text: text.join('\\n'), mediaUrl: '', event: 'ticket_followup', sourceWorkflow: 'Pending Ticket Follow-ups' } };\n});\n"
+      }
+    },
+    {
+      "id": "fe226e5f-1765-5fd2-a313-3a65b542ba63",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "1432be47-faa9-5636-a4d5-432c0098de0e",
+      "name": "Email the customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/email/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: \"ticket_followup\", ticketId: $json.id, followUpKind: $json.kind }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "417af457-6a26-5bb6-bc6e-43075c32ea5a",
+      "name": "Admin nudge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One WhatsApp for the admin with the stale tickets this run marked.\nconst marked = new Set(($('Mark follow-ups sent').first().json.marked || []).filter((m) => m.kind === 'admin_stale').map((m) => String(m.id)));\nconst due = $('Follow-ups due').first().json;\nconst tickets = (due.stale || []).filter((t) => marked.has(String(t.id)));\nif (!tickets.length) return [];\nconst lines = [`*SolarCare ticket nudge*: ${tickets.length} ticket${tickets.length > 1 ? 's have' : ' has'} had no update for 24 hours.`, ''];\ntickets.forEach((t, i) => lines.push(\n  `${i + 1}. ${t.ticketId}${t.safetyRelated ? ' *SAFETY*' : ''} · ${t.status.replace('_', ' ')} · ${t.category} · no update for ${t.hoursSinceUpdate} h`,\n  `   Customer: ${t.customer?.name || '-'}${t.customer?.phone ? ` (+${t.customer.phone})` : ''}`,\n  `   ${t.adminLink}`,\n));\nreturn [{ json: { to: due.admin?.phone || '', text: lines.join('\\n'), mediaUrl: '', event: 'ticket_nudge', sourceWorkflow: 'Pending Ticket Follow-ups', ticketIds: tickets.map((t) => t.id) } }];\n"
+      }
+    },
+    {
+      "id": "1ec26ba7-001e-5272-8cfc-907d379ef831",
+      "name": "Send WhatsApp (admin)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        380
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "a58e4dcb-79dd-5ad1-b240-1f49dbc39875",
+      "name": "Email the admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1320,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/email/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: \"ticket_nudge\", ticketIds: $json.ticketIds }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "Pick the time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test webhook": {
+      "main": [
+        [
+          {
+            "node": "Pick the time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the time": {
+      "main": [
+        [
+          {
+            "node": "Follow-ups due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-ups due": {
+      "main": [
+        [
+          {
+            "node": "Anything due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything due?": {
+      "main": [
+        [
+          {
+            "node": "Mark follow-ups sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark follow-ups sent": {
+      "main": [
+        [
+          {
+            "node": "Customer follow-ups",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Admin nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Customer WhatsApp",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Admin nudge": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp (admin)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email the admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
+  }
+}

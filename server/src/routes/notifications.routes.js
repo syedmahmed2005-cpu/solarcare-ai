@@ -15,6 +15,8 @@ const sendEmailSchema = z.object({
   appointmentId: objectId('appointmentId').optional(), // customer emails about one job
   ticketIds: z.array(objectId('ticketIds')).max(200).optional(), // admin alerts
   appointmentIds: z.array(objectId('appointmentIds')).max(200).optional(),
+  ticketId: objectId('ticketId').optional(), // customer ticket follow-up
+  followUpKind: z.enum(['confirm_visit', 'confirm_resolved']).optional(),
 });
 
 // n8n: which follow-up of which job failed to send.

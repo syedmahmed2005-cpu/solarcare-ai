@@ -78,6 +78,17 @@ const ticketSchema = new mongoose.Schema(
     resolvedAt: Date,
     closedAt: Date,
     overdueAlertedAt: Date, // last n8n overdue alert to the admin (repeated at most every 12 hours)
+    // n8n "Pending Ticket Follow-ups": per kind (confirm_visit, confirm_resolved, admin_stale) and per
+    // waiting period (since), how many were sent (max 3) and when the last one went (once per 24 h).
+    followUps: [
+      {
+        _id: false,
+        kind: String,
+        since: Date,
+        count: { type: Number, default: 0 },
+        lastAt: Date,
+      },
+    ],
     history: [
       {
         _id: false,

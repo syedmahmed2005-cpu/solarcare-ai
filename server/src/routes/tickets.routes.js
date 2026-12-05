@@ -1,14 +1,15 @@
 // Tickets module routes. Customer: /api/customer/tickets (create with photos, list, view, reply,
 // confirm the visit or ask for another time).
 // Admin: /api/admin/tickets (list with filters, view, reply, change status, book or move a service
-// visit). n8n: /api/internal/tickets/overdue (+ /alerted) (X-Internal-Key).
+// visit). n8n: /api/internal/tickets/overdue (+ /alerted) and /api/internal/tickets/follow-ups-due
+// (+ /follow-ups/sent) (X-Internal-Key).
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
   createMyTicket, listMyTickets, getMyTicket, replyToMyTicket, respondToVisit,
   listTickets, getTicket, replyToTicket, updateTicketStatus, getVisitSuggestions, scheduleVisit,
-  listOverdueTickets, markOverdueTicketsAlerted,
+  listOverdueTickets, markOverdueTicketsAlerted, listTicketFollowUpsDue, markTicketFollowUpsSent, TICKET_FOLLOW_UP_KINDS,
 } from '../controllers/tickets.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -62,6 +63,14 @@ const idListSchema = z.object({
   ids: z.array(z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Invalid id' })).max(200).default([]),
 });
 
+// n8n: the ticket follow-ups it is about to send.
+const followUpsSentSchema = z.object({
+  items: z
+    .array(z.object({ id: z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Invalid id' }), kind: z.enum(TICKET_FOLLOW_UP_KINDS) }))
+    .max(200)
+    .default([]),
+});
+
 const router = Router();
 
 // Customer interface
@@ -82,5 +91,8 @@ router.post('/admin/tickets/:ticketId/visit', allow('admin'), validate(visitSche
 // n8n (internal): tickets waiting longer than the ticketOverdueHours setting
 router.get('/internal/tickets/overdue', internalOnly, listOverdueTickets);
 router.post('/internal/tickets/overdue/alerted', internalOnly, validate(idListSchema), markOverdueTicketsAlerted);
+// n8n (internal): pending ticket follow-ups (customer) and stale-ticket nudges (admin)
+router.get('/internal/tickets/follow-ups-due', internalOnly, listTicketFollowUpsDue);
+router.post('/internal/tickets/follow-ups/sent', internalOnly, validate(followUpsSentSchema), markTicketFollowUpsSent);
 
 export default router;
