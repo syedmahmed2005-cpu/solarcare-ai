@@ -24,6 +24,7 @@ const userSchema = new mongoose.Schema(
     address: addressSchema,
     avatarUrl: String,
     isActive: { type: Boolean, default: true },
+    whatsappOptOut: { type: Boolean, default: false }, // true after the customer replies STOP (handled later)
     lastLoginAt: Date,
   },
   { timestamps: true },

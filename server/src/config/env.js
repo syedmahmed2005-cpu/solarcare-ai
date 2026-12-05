@@ -61,6 +61,11 @@ export const config = {
     session: env.WAHA_SESSION || 'default',
   },
   n8nWebhookBase: env.N8N_WEBHOOK_BASE,
+  // WhatsApp safety limits checked by /api/internal/whatsapp/can-send (n8n sends, not the backend)
+  whatsapp: {
+    allowlist: (env.WHATSAPP_ALLOWLIST || '').split(',').map((n) => n.trim()).filter(Boolean),
+    dailyCap: Math.max(1, Number(env.WHATSAPP_DAILY_CAP) || 50),
+  },
   internalApiKey: env.INTERNAL_API_KEY,
   supportWhatsapp: env.SUPPORT_WHATSAPP,
   adminWhatsapp: env.ADMIN_WHATSAPP,

@@ -106,7 +106,7 @@ solarcare-ai/
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
-| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews` |
+| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters) |
 | `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
 
@@ -140,11 +140,22 @@ solarcare-ai/
 | `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
 | `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
 | `src/assets/logo-mark.svg` | Logo used in emails |
+| `src/routes/whatsapp.routes.js`, `src/controllers/whatsapp.controller.js` | WhatsApp module: n8n logs messages (`/api/internal/whatsapp/outbox`) and asks `/api/internal/whatsapp/can-send`; admin outbox list. The backend never calls WAHA |
 | `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo (test email to `BREVO_TEST_RECIPIENT`) and Gemini |
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
 `auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
 Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`.
+
+### automation/ — WAHA + n8n (+ Chatwoot) in Docker
+
+| Path | What it does |
+|---|---|
+| `docker-compose.yml` | WAHA Core (port 3000), n8n (port 5678) and Chatwoot on one Docker network with saved volumes; n8n runs with `WHATSAPP_DRY_RUN=true` |
+| `.env.example` | Names of the automation secrets (real values in the gitignored `automation/.env`) |
+| `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export`: manages workflows through the n8n public API (`N8N_API_KEY`) |
+| `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
+| `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---
@@ -201,6 +212,7 @@ The customer fills in the order form and clicks **Place order**.
 | *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
 | **Customer assistant + RAG + Chatwoot** | Channel-independent RAG assistant (`services/assistant.js`) powering both `/customer/assistant` and the **Chatwoot** website widget + Agent Bot (`POST /api/webhooks/chatwoot`). Uses hybrid knowledge retrieval (follow-up-aware), Gemini `systemInstruction` + `outOfScope` guardrails, tailored account context (or safe public catalog context for guests), HMAC customer identity (`GET /customer/assistant/chatwoot-identity`), automatic Chatwoot `open` handoff with private agent triage notes, and urgent safety ticket creation (`createTicketFromBot`). WhatsApp (WAHA) adapter remains pending | `assistant.routes.js`, `assistant.controller.js`, `services/assistant.js`, `ChatSession.js`, `services/ai.js`, `services/knowledge.js`, `services/tickets.js`, `automation/docker-compose.yml` | customer `Assistant.jsx`; `ChatWidget.jsx` (Chatwoot SDK + fallback drawer) | Public, Customer, Support Agent (Chatwoot) |
 | **Visit Us** | Customer office page with a compact Google Maps embed at the end, directions, working hours, visit preparation and the configured support WhatsApp contact. The project/demo Johar Town address must be replaced with a verified office address before deployment | public settings endpoint | customer `VisitUs.jsx` | Customer |
+| **WhatsApp (via n8n)** | All WhatsApp is sent by n8n through the shared "Send WhatsApp" sub-workflow; the backend checks each recipient (`can-send`: format, placeholder, opt-out, live allowlist, daily cap) and logs every message (`outbox`) in `Notification`. Dry-run until the number is connected | `whatsapp.routes.js`, `whatsapp.controller.js`, `Notification.js`, `User.whatsappOptOut`; `automation/n8n-workflows/` | admin `WhatsAppOutbox` | Admin (n8n) |
 | **Reviews** | Customer rates each completed installation / visit (real stars + text); Gemini sentiment + themes (keyword fallback); technician average; admin filters and Gemini summary of recurring issues per technician; internal endpoints for n8n rating requests | `reviews.routes.js`, `reviews.controller.js`, `Review.js`, `services/ai.js` | customer `Reviews`; technician `Ratings`; admin `Reviews`; `StarRating.jsx` | Customer, technician, admin |
 | **Knowledge base** | Admin creates text documents or uploads PDF/TXT/Markdown, syncs 20 project-owned SolarCare manuals/guides/FAQs, tracks indexing and tests hybrid semantic+lexical retrieval; Gemini creates 3072-dimension embeddings and MongoDB stores the chunks | `knowledge.routes.js`, `knowledge.controller.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js`, `services/knowledge.js`, `services/ai.js` | admin `KnowledgeBase.jsx` | Admin |
 | **Analytics charts** | Live MongoDB aggregates for sales/order value, verified advances, daily orders, ticket status and resolution time, active technician jobs and review distribution | `dashboard.controller.js` | admin `Dashboard` | Admin |

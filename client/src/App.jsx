@@ -39,6 +39,7 @@ import AdminCustomers from './pages/admin/Customers.jsx';
 import AdminCustomerDetail from './pages/admin/CustomerDetail.jsx';
 import AdminQuotations from './pages/admin/Quotations.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
+import AdminWhatsAppOutbox from './pages/admin/WhatsAppOutbox.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminTicketDetail from './pages/admin/TicketDetail.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
@@ -92,6 +93,7 @@ const BUILT_PAGES = {
     customers: AdminCustomers,
     quotations: AdminQuotations,
     settings: AdminSettings,
+    'whatsapp-outbox': AdminWhatsAppOutbox,
     tickets: AdminTickets,
     reviews: AdminReviews,
     warranties: AdminWarranties,

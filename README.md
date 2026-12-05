@@ -26,4 +26,12 @@ docker compose -f automation/docker-compose.yml logs -f n8n
 - WAHA dashboard: http://localhost:3000/dashboard (login and API key from `automation/.env`)
 - n8n: http://localhost:5678
 - Chatwoot: http://localhost:3001 (set `CHATWOOT_*` in `server/.env` and `VITE_CHATWOOT_*` in `client/.env` after creating the website inbox and Agent Bot)
-- WhatsApp stays in dry-run mode (`WHATSAPP_DRY_RUN=true`) until every workflow is tested.
+- WhatsApp stays in dry-run mode (`WHATSAPP_DRY_RUN=true`) until every workflow is tested; dry-run messages appear on the admin **WhatsApp Outbox** page.
+
+n8n workflows (needs `N8N_API_KEY` in `automation/.env`):
+
+```powershell
+node automation/n8n-api.mjs list
+node automation/n8n-api.mjs push automation/n8n-workflows/send-whatsapp.json
+node automation/n8n-api.mjs export
+```

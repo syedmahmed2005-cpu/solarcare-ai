@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
   LifeBuoy, MessageCircle, Star, CalendarDays, CalendarClock, Briefcase, Users,
   FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
-  MapPinned,
+  MapPinned, MessageSquare,
 } from 'lucide-react';
 
 // Public navbar links. `to` = a separate page (active by route);
@@ -70,6 +70,7 @@ export const AREAS = {
       { path: 'warranties', label: 'Warranties', icon: ShieldCheck, alertKey: 'warranties', summary: 'Active and expiring warranties.', day: 2 },
       { path: 'reviews', label: 'Reviews', icon: Star, summary: 'Customer reviews with an AI sentiment summary per technician.', day: 3 },
       { path: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen, alertKey: 'knowledgeBase', summary: 'Upload manuals, FAQs and policies for the AI assistant.', day: 3 },
+      { path: 'whatsapp-outbox', label: 'WhatsApp Outbox', icon: MessageSquare, summary: 'Every WhatsApp message n8n sent or dry-ran, with status and filters.', day: 3 },
       { path: 'settings', label: 'Settings', icon: Settings, summary: 'Advance-payment %, package prices and WhatsApp numbers.', day: 2 },
     ],
   },

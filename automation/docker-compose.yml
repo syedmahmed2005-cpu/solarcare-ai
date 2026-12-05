@@ -48,6 +48,7 @@ services:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # lets workflows read the values below with $env
       # Values the workflows use ($env.NAME)
       WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
+      WHATSAPP_DELAY_SECONDS: "8" # live mode: pause before each WhatsApp send (protects the number)
       BACKEND_URL: http://host.docker.internal:5000 # the local SolarCare API (npm run dev in server/)
       INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*
       WAHA_URL: http://waha:3000
