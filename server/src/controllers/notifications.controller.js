@@ -4,13 +4,14 @@
 import Appointment from '../models/Appointment.js';
 import { ApiError } from '../utils/ApiError.js';
 import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge,
-  notifyWarrantyExpiry, notifyMaintenanceReminder, notifyLowStockAlert,
+  notifyWarrantyExpiry, notifyMaintenanceReminder, notifyLowStockAlert, notifyDailySummary,
 } from '../services/notify.js';
 import { CATEGORY_LABELS } from '../services/tickets.js';
 import { overdueTicketsByIds, ticketFollowUpsByIds } from './tickets.controller.js';
 import { overdueJobsByIds } from './technicians.controller.js';
 import { warrantyReminderForEmail } from './warranties.controller.js';
 import { lowStockItemsByIds } from './inventory.controller.js';
+import { buildDailySummary } from './dashboard.controller.js';
 
 
 // Short name of what the job is about: the complaint for a visit, the system for an installation.
@@ -107,6 +108,11 @@ export const INTERNAL_EMAIL_TYPES = {
     const items = await lowStockItemsByIds(itemIds);
     if (!items.length) throw ApiError.badRequest('None of these items is low on stock');
     return notifyLowStockAlert({ items, totalLow: Number(totalLow) || items.length });
+  },
+  // Admin: the daily summary for one Pakistan day
+  daily_summary: async ({ date }) => {
+    if (!date) throw ApiError.badRequest('date is required', [{ field: 'date', message: 'date is required' }]);
+    return notifyDailySummary({ summary: await buildDailySummary(date) });
   },
 };
 

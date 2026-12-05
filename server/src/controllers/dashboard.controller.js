@@ -1,5 +1,5 @@
 // Dashboard module controller: operational numbers and analytics for the admin,
-// plus the customer's order and quote overview.
+// plus the customer's order and quote overview. Internal (n8n): the admin daily summary.
 import Order from '../models/Order.js';
 import Quote from '../models/Quote.js';
 import Ticket, { AWAITING_ACTION_STATUSES, OPEN_TICKET_STATUSES } from '../models/Ticket.js';
@@ -8,7 +8,14 @@ import Appointment from '../models/Appointment.js';
 import Review from '../models/Review.js';
 import Warranty from '../models/Warranty.js';
 import KnowledgeDoc from '../models/KnowledgeDoc.js';
+import Setting from '../models/Setting.js';
 import { pkDateString } from '../utils/helpers.js';
+import { config } from '../config/env.js';
+import { staffNumbers } from '../services/events.js';
+import { CATEGORY_LABELS } from '../services/tickets.js';
+import { findOverdueTickets } from './tickets.controller.js';
+import { findOverdueJobs } from './technicians.controller.js';
+import { findLowStockItems } from './inventory.controller.js';
 
 const PK_TIMEZONE = '+05:00';
 const PAYMENT_ADMIN_FILTER = {
@@ -220,4 +227,86 @@ export async function customerOverview(req, res) {
     },
     latestOrder: orders[0] || null,
   });
+}
+
+// =====================================================================
+// Internal (n8n): admin daily summary
+// =====================================================================
+
+// Setting key that remembers the last day whose summary was sent (internal, not on the Settings page).
+const SUMMARY_SENT_KEY = 'lastDailySummaryDate';
+
+// The day's numbers for the admin: orders and revenue, payments, jobs done, tickets, overdue
+// items, low stock and today's average rating. `date` is a Pakistan day "YYYY-MM-DD".
+export async function buildDailySummary(date) {
+  const start = new Date(`${date}T00:00:00${PK_TIMEZONE}`);
+  const end = new Date(start.getTime() + 86400000);
+  const inDay = { $gte: start, $lt: end };
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  // "Now" for overdue counts: the end of a past day, or the current time for today.
+  const now = new Date(Math.min(Date.now(), end.getTime()));
+
+  const [ordersRaw, verifiedRaw, pendingPayments, pendingReview, jobsRaw, newTickets, openTickets, safetyOpen, overdueTickets, overdueJobs, lowStock, ratingRaw] =
+    await Promise.all([
+      Order.aggregate([{ $match: { createdAt: inDay, status: { $ne: 'cancelled' } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$totalAmount' } } }]),
+      Order.aggregate([
+        { $match: { 'payment.status': 'verified', 'payment.verifiedAt': inDay } },
+        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $ifNull: ['$payment.amount', '$advanceAmount'] } } } },
+      ]),
+      Order.countDocuments({ 'payment.status': 'submitted' }),
+      Order.countDocuments(PAYMENT_ADMIN_FILTER),
+      Appointment.aggregate([{ $match: { status: 'completed', completedAt: inDay } }, { $group: { _id: '$type', count: { $sum: 1 } } }]),
+      Ticket.countDocuments({ createdAt: inDay }),
+      Ticket.countDocuments({ status: { $in: OPEN_TICKET_STATUSES } }),
+      Ticket.find({ status: { $in: OPEN_TICKET_STATUSES }, safetyRelated: true }, 'ticketId category status').sort({ createdAt: 1 }).lean(),
+      findOverdueTickets(now).then((r) => r.tickets.length),
+      findOverdueJobs(now).then((jobs) => jobs.length),
+      findLowStockItems().then((items) => items.length),
+      Review.aggregate([{ $match: { createdAt: inDay } }, { $group: { _id: null, average: { $avg: '$stars' }, count: { $sum: 1 } } }]),
+    ]);
+  const jobs = Object.fromEntries(jobsRaw.map((j) => [j._id, j.count]));
+
+  return {
+    date,
+    dateText: new Date(`${date}T12:00:00${PK_TIMEZONE}`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }),
+    orders: { count: ordersRaw[0]?.count || 0, value: ordersRaw[0]?.value || 0 },
+    revenue: { paymentsVerified: verifiedRaw[0]?.count || 0, amount: verifiedRaw[0]?.amount || 0 },
+    payments: { pending: pendingPayments, needReview: pendingReview },
+    jobs: { installationsCompleted: jobs.installation || 0, visitsDone: jobs.service || 0 },
+    tickets: {
+      new: newTickets,
+      open: openTickets,
+      safetyOpen: safetyOpen.map((t) => ({ ticketId: t.ticketId, category: CATEGORY_LABELS[t.category], status: t.status, link: `${base}/admin/tickets/${t.ticketId}` })),
+    },
+    overdue: { tickets: overdueTickets, visits: overdueJobs },
+    lowStockItems: lowStock,
+    rating: { average: ratingRaw[0] ? Math.round(ratingRaw[0].average * 10) / 10 : null, count: ratingRaw[0]?.count || 0 },
+    dashboardLink: `${base}/admin`,
+  };
+}
+
+// GET /api/internal/reports/daily-summary?date=YYYY-MM-DD — the day's summary (default today, Pakistan
+// time), whether it was already sent, and the admin WhatsApp recipient.
+export async function getDailySummary(req, res) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : pkDateString();
+  const [summary, sent, { admin }] = await Promise.all([buildDailySummary(date), Setting.findOne({ key: SUMMARY_SENT_KEY }).lean(), staffNumbers()]);
+  res.json({ success: true, alreadySent: sent?.value === date, admin, summary });
+}
+
+// POST /api/internal/reports/daily-summary/sent { date } — n8n marks the day's summary as sent
+// before sending; alreadySent is true when another run sent it, so it goes only once per day.
+export async function markDailySummarySent(req, res) {
+  const { date } = req.body;
+  try {
+    const updated = await Setting.findOneAndUpdate(
+      { key: SUMMARY_SENT_KEY, value: { $ne: date } },
+      { $set: { value: date, description: 'Internal: last day whose admin daily summary n8n sent' } },
+      { upsert: true, returnDocument: 'after' },
+    );
+    res.json({ success: true, date, alreadySent: !updated });
+  } catch (err) {
+    // The upsert hits the unique key when the stored value already equals this date.
+    if (err.code === 11000) return res.json({ success: true, date, alreadySent: true });
+    throw err;
+  }
 }

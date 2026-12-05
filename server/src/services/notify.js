@@ -894,3 +894,35 @@ export async function notifyLowStockAlert({ items = [], totalLow }) {
     },
   });
 }
+
+// Admin daily summary (sent by n8n at 21:00 PKT).
+export async function notifyDailySummary({ summary: s }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'daily_summary',
+    subject: `SolarCare daily summary — ${s.dateText}`,
+    payload: { date: s.date },
+    content: {
+      preheader: `${s.orders.count} orders, ${formatPKR(s.revenue.amount)} verified, ${s.tickets.new} new tickets.`,
+      label: 'Daily summary',
+      title: `Your day at SolarCare — ${s.dateText}`,
+      paragraphs: ['Here is what happened today and what still needs attention.'],
+      rows: [
+        ['Orders today', `${s.orders.count} · ${formatPKR(s.orders.value)} total value`],
+        ['Revenue (advances verified)', `${formatPKR(s.revenue.amount)} from ${s.revenue.paymentsVerified} payment${s.revenue.paymentsVerified === 1 ? '' : 's'}`],
+        ['Payments pending', `${s.payments.pending} submitted · ${s.payments.needReview} need your review`],
+        ['Installations completed', String(s.jobs.installationsCompleted)],
+        ['Service visits done', String(s.jobs.visitsDone)],
+        ['Tickets', `${s.tickets.new} new today · ${s.tickets.open} open`],
+        ['Open safety tickets', s.tickets.safetyOpen.length ? s.tickets.safetyOpen.map((t) => t.ticketId).join(', ') : 'None'],
+        ['Overdue', `${s.overdue.tickets} ticket${s.overdue.tickets === 1 ? '' : 's'} · ${s.overdue.visits} visit${s.overdue.visits === 1 ? '' : 's'}`],
+        ['Low-stock items', String(s.lowStockItems)],
+        ['Average rating today', s.rating.count ? `${s.rating.average} / 5 from ${s.rating.count} review${s.rating.count === 1 ? '' : 's'}` : 'No reviews today'],
+      ],
+      highlight: s.tickets.safetyOpen.length ? `Safety first: ${s.tickets.safetyOpen.length} safety-related ticket${s.tickets.safetyOpen.length > 1 ? 's are' : ' is'} still open.` : undefined,
+      cta: { text: 'Open the dashboard', url: s.dashboardLink },
+    },
+  });
+}

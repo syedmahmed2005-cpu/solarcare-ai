@@ -87,7 +87,7 @@ export async function deleteItem(req, res) {
 const LOW_STOCK_REPEAT_DAYS = 3;
 
 // Items whose available stock (on hand minus reserved) is at or below their alert level.
-async function findLowStockItems(filter = {}) {
+export async function findLowStockItems(filter = {}) {
   const base = config.clientUrls[0] || 'http://localhost:5173';
   const items = await InventoryItem.find(filter).sort({ category: 1, name: 1 }).lean();
   return items

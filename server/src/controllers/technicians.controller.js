@@ -561,7 +561,7 @@ function overdueJobView(job, now) {
 }
 
 // Overdue open jobs (installations and service visits), most overdue first.
-async function findOverdueJobs(now, extraFilter = {}) {
+export async function findOverdueJobs(now, extraFilter = {}) {
   const jobs = await followUpJobsQuery({
     status: { $in: ACTIVE_JOB_STATUSES },
     scheduledAt: { $lt: new Date(now.getTime() - OVERDUE_START_GRACE_HOURS * 3600000) },

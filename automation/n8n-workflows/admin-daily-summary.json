@@ -1,0 +1,364 @@
+{
+  "id": "9rB8GaOdXiKUf5Fp",
+  "name": "Admin Daily Summary",
+  "active": true,
+  "nodes": [
+    {
+      "id": "96d78c1e-8586-56f1-bf7d-2490df6ddbf6",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ],
+      "parameters": {
+        "content": "## Admin Daily Summary\n**Every day at 21:00 PKT** the admin gets **one WhatsApp + email** with the day's numbers (`GET /api/internal/reports/daily-summary`): orders and order value, advances verified (revenue), payments pending, installations completed, visits done, new and open tickets (**safety highlighted**), overdue tickets and visits, low-stock count and today's average rating.\n\nSent **once per day**: the workflow marks the day first (`POST /api/internal/reports/daily-summary/sent`) and stops when another run already sent it. Email: `POST /api/internal/email/send` type `daily_summary`.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"date\":\"YYYY-MM-DD\"}` (optional) to `/webhook/test-daily-summary`, then disable it again.",
+        "width": 640,
+        "height": 360
+      }
+    },
+    {
+      "id": "1f06a5f6-20bb-59df-9f58-a38baaae5a19",
+      "name": "Every day 21:00 (PKT)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cd9712aa-2940-5ad8-96ce-eabe02d957e3",
+      "name": "Test webhook",
+      "webhookId": "942b5ca3-ca28-5835-80fc-9326765390bf",
+      "disabled": true,
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-daily-summary",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "2b01956a-8c5b-55a7-881a-8dcc33eca92f",
+      "name": "Pick the day",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Day to summarise: the test webhook may pass {\"date\":\"YYYY-MM-DD\"}; the schedule uses today.\nconst body = $input.first().json.body || {};\nreturn [{ json: { date: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(body.date || '')) ? body.date : '' } }];\n"
+      }
+    },
+    {
+      "id": "a12d14f9-58ad-5c2a-a735-d5befed504cf",
+      "name": "Daily summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/reports/daily-summary",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "date",
+              "value": "={{ $json.date }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "52c4e54a-21c2-5a7d-9bd9-efabedea0197",
+      "name": "Not sent yet?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Stop when today's summary was already sent.\nconst day = $input.first().json;\nreturn day.alreadySent ? [] : [{ json: { date: day.summary.date } }];\n"
+      }
+    },
+    {
+      "id": "88a00ee3-c376-528a-a947-8110fee71a9a",
+      "name": "Mark summary sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/reports/daily-summary/sent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ date: $json.date }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "83036ace-9907-576b-aee5-50791980e0de",
+      "name": "Summary message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One WhatsApp for the admin (only when this run marked the day).\nif ($input.first().json.alreadySent !== false) return [];\nconst { summary: s, admin } = $('Daily summary').first().json;\nconst rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;\nconst plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;\nconst lines = [\n  `*SolarCare daily summary* — ${s.dateText}`,\n  '',\n  `Orders: *${s.orders.count}* (${rs(s.orders.value)} total value)`,\n  `Revenue: *${rs(s.revenue.amount)}* from ${plural(s.revenue.paymentsVerified, 'verified payment')}`,\n  `Payments pending: ${s.payments.pending} (${s.payments.needReview} need your review)`,\n  `Installations completed: ${s.jobs.installationsCompleted}`,\n  `Service visits done: ${s.jobs.visitsDone}`,\n  `Tickets: ${s.tickets.new} new today, ${s.tickets.open} open`,\n];\nif (s.tickets.safetyOpen.length) {\n  lines.push(`*SAFETY: ${plural(s.tickets.safetyOpen.length, 'open safety ticket')}*`);\n  s.tickets.safetyOpen.forEach((t) => lines.push(`   - ${t.ticketId} · ${t.category} · ${t.status.replace('_', ' ')}`));\n}\nlines.push(\n  `Overdue: ${plural(s.overdue.tickets, 'ticket')}, ${plural(s.overdue.visits, 'visit')}`,\n  `Low-stock items: ${s.lowStockItems}`,\n  `Average rating today: ${s.rating.count ? `${s.rating.average} / 5 (${plural(s.rating.count, 'review')})` : 'no reviews today'}`,\n  '',\n  `Dashboard: ${s.dashboardLink}`,\n);\nreturn [{ json: { to: admin?.phone || '', text: lines.join('\\n'), mediaUrl: '', event: 'daily_summary', sourceWorkflow: 'Admin Daily Summary', date: s.date } }];\n"
+      }
+    },
+    {
+      "id": "0b8f652a-f41c-5996-89aa-fc6dc7fac739",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "3071c6ed-84c5-5505-9da0-1ccddfd41400",
+      "name": "Email the admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/email/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: \"daily_summary\", date: $json.date }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every day 21:00 (PKT)": {
+      "main": [
+        [
+          {
+            "node": "Pick the day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test webhook": {
+      "main": [
+        [
+          {
+            "node": "Pick the day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the day": {
+      "main": [
+        [
+          {
+            "node": "Daily summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily summary": {
+      "main": [
+        [
+          {
+            "node": "Not sent yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not sent yet?": {
+      "main": [
+        [
+          {
+            "node": "Mark summary sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark summary sent": {
+      "main": [
+        [
+          {
+            "node": "Summary message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary message": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email the admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
+  }
+}

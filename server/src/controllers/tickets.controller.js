@@ -322,7 +322,7 @@ function overdueTicketView(t, now = new Date()) {
 }
 
 // Overdue tickets (open / in review longer than ticketOverdueHours), safety first, then oldest.
-async function findOverdueTickets(now, extraFilter = {}) {
+export async function findOverdueTickets(now, extraFilter = {}) {
   const hours = await overdueHours();
   const tickets = await Ticket.find({ status: { $in: AWAITING_ACTION_STATUSES }, createdAt: { $lt: new Date(now.getTime() - hours * 3600000) }, ...extraFilter })
     .sort({ priority: 1, createdAt: 1 })

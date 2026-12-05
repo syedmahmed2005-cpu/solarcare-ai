@@ -21,6 +21,7 @@ const sendEmailSchema = z.object({
   reminderKeys: z.array(z.string().max(60)).max(10).optional(),
   itemIds: z.array(objectId('itemIds')).max(500).optional(), // admin low-stock alert
   totalLow: z.coerce.number().int().min(0).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date must be YYYY-MM-DD' }).optional(), // admin daily summary
 });
 
 // n8n: which follow-up of which job failed to send.
