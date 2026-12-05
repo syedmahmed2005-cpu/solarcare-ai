@@ -1,6 +1,6 @@
 // Service connection check (npm run check in server/): tests MongoDB, Cloudinary, Brevo
 // and Gemini one by one and prints PASS/FAIL. Secret values are never printed.
-// Note: it sends one real test email to BREVO_SENDER_EMAIL.
+// Note: it sends one real test email to BREVO_TEST_RECIPIENT (or BREVO_SENDER_EMAIL when unset).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -108,6 +108,8 @@ async function checkCloudinary() {
 // ---------- Brevo ----------
 async function checkBrevo() {
   requireVars(['BREVO_API_KEY', 'BREVO_SENDER_EMAIL']);
+  // A no-reply sender has no inbox, so the test email can go to a separate test address.
+  const testRecipient = env.BREVO_TEST_RECIPIENT || env.BREVO_SENDER_EMAIL;
   const data = await fetchJson('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
@@ -117,12 +119,12 @@ async function checkBrevo() {
     },
     body: JSON.stringify({
       sender: { name: env.BREVO_SENDER_NAME || 'SolarCare', email: env.BREVO_SENDER_EMAIL },
-      to: [{ email: env.BREVO_SENDER_EMAIL }],
+      to: [{ email: testRecipient }],
       subject: 'SolarCare test email',
       htmlContent: '<p>This is a connection test from the SolarCare AI service check.</p>',
     }),
   });
-  return `test email accepted, sent to ${env.BREVO_SENDER_EMAIL} (messageId ${data.messageId})`;
+  return `test email accepted from ${env.BREVO_SENDER_EMAIL}, sent to ${testRecipient} (messageId ${data.messageId})`;
 }
 
 // ---------- Gemini ----------
