@@ -3,6 +3,8 @@
 // every message in Notification (channel "whatsapp"), shown on the admin WhatsApp Outbox page.
 // Incoming WhatsApp (n8n "WhatsApp Inbound"): the same Gemini bot as the web assistant, plus
 // STOP / START, location pins for the technician, visit confirmation and escalation to a ticket.
+// Admin: the WhatsApp Simulator sends WAHA-shaped messages through the same n8n path.
+import crypto from 'node:crypto';
 import Notification from '../models/Notification.js';
 import Appointment from '../models/Appointment.js';
 import User from '../models/User.js';
@@ -10,6 +12,7 @@ import Ticket, { OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import ChatSession from '../models/ChatSession.js';
 import Setting from '../models/Setting.js';
 import { config } from '../config/env.js';
+import { ApiError } from '../utils/ApiError.js';
 import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex } from '../utils/helpers.js';
 import { generateAssistantReply, MAX_CHAT_MESSAGES } from '../services/assistant.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
@@ -377,7 +380,11 @@ async function handleVisitAnswer({ user, phone, text, lang, replies }) {
 // Escalation from WhatsApp: a ticket through createTicketFromBot (channel whatsapp), which sends the
 // bot_escalation support alert and books a visit for safety cases. Returns the lines for the customer.
 async function escalateFromWhatsapp({ user, session, answer, text, orders, knownOrder, wantsHuman, lang, support }) {
-  const order = knownOrder || orders[0];
+  // The order the bot named, else the newest installed system (a fault needs one), else the newest order.
+  const order = knownOrder
+    || orders.find((o) => o.status === 'completed')
+    || orders.find((o) => ['in_progress', 'scheduled'].includes(o.status))
+    || orders[0];
   if (!order) return { lines: [REPLIES.noOrderForTicket[lang](support)] };
 
   // A non-safety request while a ticket from this chat is still open does not open (or alert) again.
@@ -443,6 +450,8 @@ export async function handleInbound(req, res) {
     replies.filter((r) => r.to === phone).forEach((r) => session.messages.push({ role: 'bot', text: r.text }));
     replies.filter((r) => r.role === 'technician').forEach((r) => session.messages.push({ role: 'system', text: 'Location pin forwarded to the technician.' }));
     session.lastMessageAt = new Date();
+    const received = session.recentInbound.find((m) => m.id === messageId);
+    if (received) received.handled = handled; // shown by the admin WhatsApp Simulator
     if (session.messages.length > MAX_CHAT_MESSAGES) session.messages = session.messages.slice(-MAX_CHAT_MESSAGES);
     await session.save();
     res.json({
@@ -521,5 +530,119 @@ export async function handleInbound(req, res) {
   return finish(user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
     ...extra,
     bot: { safetyRelated: Boolean(answer.safetyRelated), escalationNeeded: Boolean(answer.escalationNeeded), outOfScope: Boolean(answer.outOfScope), category: answer.category, wantsHuman },
+  });
+}
+
+// =====================================================================
+// Admin interface: WhatsApp Simulator (tests the real inbound path without a phone)
+// =====================================================================
+
+// Simulated WAHA message ids look like real ones: false_923XXXXXXXXX@c.us_SIM<hex>.
+const SIMULATED_ID_PATTERN = /^false_(92\d{10})@c\.us_SIM[0-9A-F]{16}$/;
+
+// Masks an email address for lists ("syed...@gmail.com" -> "sye***@gmail.com").
+const maskEmail = (email = '') => email.replace(/^(.{3}).*(@.*)$/, '$1***$2');
+
+// GET /api/admin/whatsapp/simulator — customers with a WhatsApp number to pick as the sender.
+export async function simulatorOptions(req, res) {
+  const customers = await User.find({ role: 'customer', isActive: true, phone: { $exists: true, $ne: '' } }, 'name phone whatsappOptOut')
+    .sort({ name: 1 })
+    .lean();
+  res.json({
+    success: true,
+    n8nConfigured: Boolean(config.n8nWebhookBase),
+    customers: customers.map((c) => ({ id: c._id, name: c.name, phone: maskNumber(c.phone), optedOut: Boolean(c.whatsappOptOut) })),
+  });
+}
+
+// POST /api/admin/whatsapp/simulate { customerId | phone, type: text|location, text, latitude, longitude, name, address }
+// Posts a WAHA-shaped "message" event to the n8n "WhatsApp Inbound" webhook, so the whole real
+// path runs: n8n filters -> backend bot -> Send WhatsApp (dry-run outbox).
+export async function simulateInbound(req, res) {
+  const { customerId, type, text, latitude, longitude, name, address } = req.body;
+  let phone = normalizePkPhone(String(req.body.phone || ''));
+  if (customerId) {
+    const customer = await User.findOne({ _id: customerId, role: 'customer' }, 'phone').lean();
+    if (!customer?.phone) throw ApiError.badRequest('This customer has no WhatsApp number', [{ field: 'customerId', message: 'No WhatsApp number' }]);
+    phone = customer.phone;
+  }
+  if (!isValidPkMobile(phone)) throw ApiError.badRequest('Enter a Pakistani mobile number (03XXXXXXXXX)', [{ field: 'phone', message: 'Not a valid mobile number' }]);
+  if (!config.n8nWebhookBase) throw new ApiError(503, 'N8N_WEBHOOK_BASE is not set, so the simulator cannot reach n8n');
+
+  const messageId = `false_${phone}@c.us_SIM${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
+  const event = {
+    id: `evt_sim_${crypto.randomBytes(6).toString('hex')}`,
+    timestamp: Date.now(),
+    event: 'message',
+    session: 'default',
+    engine: 'WEBJS',
+    payload: {
+      id: messageId,
+      timestamp: Math.floor(Date.now() / 1000),
+      from: `${phone}@c.us`,
+      fromMe: false,
+      to: 'solarcare@c.us',
+      body: type === 'location' ? '' : text,
+      hasMedia: false,
+      ...(type === 'location' ? { location: { latitude, longitude, description: [name, address].filter(Boolean).join('\n') } } : {}),
+    },
+  };
+  const sentAt = new Date();
+  let response;
+  try {
+    response = await fetch(`${config.n8nWebhookBase.replace(/\/$/, '')}/waha-inbound`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Internal-Key': config.internalApiKey || '' },
+      body: JSON.stringify(event),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new ApiError(502, 'n8n is not reachable. Start it with docker compose (automation/docker-compose.yml).');
+  }
+  if (!response.ok) {
+    throw new ApiError(502, response.status === 404
+      ? 'The n8n "WhatsApp Inbound" workflow is not active (webhook /webhook/waha-inbound not found).'
+      : `n8n answered HTTP ${response.status}`);
+  }
+  res.status(201).json({ success: true, messageId, sentAt, to: maskNumber(phone), payload: event });
+}
+
+// GET /api/admin/whatsapp/simulate/:messageId?since=ISO — what happened to a simulated message: did
+// the backend receive it (and how it was handled), the conversation since then, and every WhatsApp
+// outbox entry and email logged since it was sent (bot replies, technician forward, support alerts).
+export async function simulateResult(req, res) {
+  const match = SIMULATED_ID_PATTERN.exec(String(req.params.messageId));
+  if (!match) throw ApiError.notFound('Simulated message not found');
+  const phone = match[1];
+  const since = new Date(String(req.query.since || ''));
+  const from = Number.isNaN(since.getTime()) ? new Date(Date.now() - 120000) : since;
+
+  const [session, outbox, emails] = await Promise.all([
+    ChatSession.findOne({ channel: 'whatsapp', phone }, 'recentInbound messages ticket').populate('ticket', 'ticketId').lean(),
+    Notification.find({ channel: 'whatsapp', createdAt: { $gte: from } }).sort({ createdAt: 1 }).populate('user', 'name role').lean(),
+    Notification.find({ channel: 'email', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
+  ]);
+  const inbound = session?.recentInbound?.find((m) => m.id === req.params.messageId);
+  res.json({
+    success: true,
+    received: Boolean(inbound),
+    handled: inbound?.handled || null,
+    ticketId: session?.ticket?.ticketId || null,
+    conversation: (session?.messages || []).filter((m) => m.at >= from).map((m) => ({ role: m.role, text: m.text, at: m.at })),
+    outbox: outbox.map((m) => ({
+      _id: m._id,
+      createdAt: m.createdAt,
+      event: m.type,
+      to: maskNumber(m.to),
+      toSender: m.to === phone,
+      recipientName: m.user?.name || null,
+      recipientRole: m.user?.role || null,
+      text: m.text || '',
+      mode: m.mode,
+      status: m.status,
+      error: m.error || null,
+      sourceWorkflow: m.sourceWorkflow || null,
+    })),
+    emails: emails.map((m) => ({ _id: m._id, createdAt: m.createdAt, type: m.type, to: maskEmail(m.to || ''), status: m.status })),
   });
 }

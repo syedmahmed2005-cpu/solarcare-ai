@@ -2,10 +2,14 @@
 // live message), /api/internal/whatsapp/can-send (may this number get a message?) and
 // /api/internal/whatsapp/awaiting-location (which visit a customer's location pin is for) and
 // /api/internal/whatsapp/inbound (an incoming message from the "WhatsApp Inbound" workflow -> replies).
-// Admin: /api/admin/whatsapp/outbox (the WhatsApp Outbox page). The backend never calls WAHA.
+// Admin: /api/admin/whatsapp/outbox (the WhatsApp Outbox page) and /api/admin/whatsapp/simulate* (the
+// WhatsApp Simulator, which posts to the n8n inbound webhook). The backend never calls WAHA.
 import { Router } from 'express';
 import { z } from 'zod';
-import { logOutboxMessage, canSend, awaitingLocation, listOutbox, handleInbound } from '../controllers/whatsapp.controller.js';
+import mongoose from 'mongoose';
+import {
+  logOutboxMessage, canSend, awaitingLocation, listOutbox, handleInbound, simulatorOptions, simulateInbound, simulateResult,
+} from '../controllers/whatsapp.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -35,6 +39,23 @@ const inboundSchema = z.object({
   media: z.object({ url: z.string().max(2000).optional(), mimetype: z.string().max(120).optional() }).optional(),
 });
 
+// Admin: one simulated incoming WhatsApp message (a customer or any number; text or a location pin).
+const simulateSchema = z
+  .object({
+    customerId: z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Choose a customer' }).optional(),
+    phone: z.string().trim().max(20).optional(),
+    type: z.enum(['text', 'location']).default('text'),
+    text: z.string().trim().max(1000).optional().default(''),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    name: z.string().trim().max(120).optional(),
+    address: z.string().trim().max(300).optional(),
+  })
+  .refine((b) => b.customerId || b.phone, { error: 'Choose a customer or enter a number', path: ['phone'] })
+  .refine((b) => (b.type === 'location' ? b.latitude !== undefined && b.longitude !== undefined : b.text.length > 0), {
+    error: 'Write a message (or send a location pin)', path: ['text'],
+  });
+
 const router = Router();
 
 router.post('/internal/whatsapp/outbox', internalOnly, validate(outboxSchema), logOutboxMessage);
@@ -43,5 +64,8 @@ router.get('/internal/whatsapp/awaiting-location', internalOnly, awaitingLocatio
 router.post('/internal/whatsapp/inbound', internalOnly, validate(inboundSchema), handleInbound);
 
 router.get('/admin/whatsapp/outbox', allow('admin'), listOutbox);
+router.get('/admin/whatsapp/simulator', allow('admin'), simulatorOptions);
+router.post('/admin/whatsapp/simulate', allow('admin'), validate(simulateSchema), simulateInbound);
+router.get('/admin/whatsapp/simulate/:messageId', allow('admin'), simulateResult);
 
 export default router;
