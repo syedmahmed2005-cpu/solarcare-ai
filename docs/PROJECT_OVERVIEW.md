@@ -35,7 +35,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
   - **Chatwoot** (hosted live on **Chatwoot Cloud**, `https://app.chatwoot.com` — no Docker/self-hosting) provides the live website chat widget and human agent inbox. Its **Agent Bot** webhook (`POST /api/webhooks/chatwoot`) reuses the channel-independent assistant service (`services/assistant.js`) and hands unresolved or escalated chats to human agents in Chatwoot; the `/customer/assistant` portal page continues to serve signed-in customers with saved history and confirmed ticket handoff.
   - **WAHA** *(via n8n in Docker)* sends WhatsApp messages and connects to n8n as the WhatsApp channel (the backend never calls WAHA directly).
   - **n8n** *(in Docker)* runs scheduled jobs and instant WhatsApp workflows by calling protected `/api/internal/*` endpoints and WAHA.
-- The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA *(pending)*.
+- The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA (`POST /api/internal/whatsapp/inbound`, dry-run until the number is connected).
 - **Hosting plan:** the React app on **Vercel**, the API on **Render**, **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and n8n + WAHA in Docker on the laptop, reached through a tunnel.
 
 ```mermaid
@@ -106,7 +106,7 @@ solarcare-ai/
 | `src/pages/auth/AuthPages.jsx` | Login and Register pages |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
-| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters) |
+| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters), `WhatsAppSimulator` (send test WhatsApp messages through n8n and see the replies) |
 | `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
 
@@ -141,8 +141,8 @@ solarcare-ai/
 | `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
 | `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
 | `src/assets/logo-mark.svg` | Logo used in emails |
-| `src/routes/whatsapp.routes.js`, `src/controllers/whatsapp.controller.js` | WhatsApp module: n8n logs messages (`/api/internal/whatsapp/outbox`), asks `/api/internal/whatsapp/can-send` and `/api/internal/whatsapp/awaiting-location` (which visit a customer's location pin is for); admin outbox list. The backend never calls WAHA |
-| `src/routes/notifications.routes.js`, `src/controllers/notifications.controller.js` | Notifications module (internal): `POST /api/internal/email/send { type, ...ids }` lets n8n send a branded email through `services/notify.js` (customer: `appointment_reminder`, `rating_request`, `ticket_followup`, `warranty_expiry`, `maintenance_reminder`; admin: `overdue_alert`, `ticket_nudge`, `low_stock_alert`, `daily_summary`); `POST /api/internal/followups/failed` unmarks a failed reminder / ETA / rating request for a retry (max 3 attempts) |
+| `src/routes/whatsapp.routes.js`, `src/controllers/whatsapp.controller.js` | WhatsApp module: n8n logs messages (`/api/internal/whatsapp/outbox`), asks `/api/internal/whatsapp/can-send` and `/api/internal/whatsapp/awaiting-location`; `POST /api/internal/whatsapp/inbound` answers an incoming message (customer by phone or guest, STOP / START, location pin → technician, visit confirm / change, escalation to a ticket, 20 per hour) and returns the replies for n8n; admin outbox list and WhatsApp Simulator (`/api/admin/whatsapp/simulate*`). The backend never calls WAHA |
+| `src/routes/notifications.routes.js`, `src/controllers/notifications.controller.js` | Notifications module (internal): `POST /api/internal/email/send { type, ...ids }` lets n8n send a branded email through `services/notify.js` (customer: `appointment_reminder`, `rating_request`, `ticket_followup`, `warranty_expiry`, `maintenance_reminder`; admin: `overdue_alert`, `ticket_nudge`, `low_stock_alert`, `daily_summary`); `POST /api/internal/followups/result` records each reminder / ETA / rating message's result; a failed one unmarks the job so only that message is resent (max 3 attempts each) |
 | `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo (test email to `BREVO_TEST_RECIPIENT`) and Gemini |
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
@@ -153,11 +153,12 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 
 | Path | What it does |
 |---|---|
-| `docker-compose.yml` | WAHA Core (port 3000), n8n (port 5678) and Chatwoot on one Docker network with saved volumes; n8n runs with `WHATSAPP_DRY_RUN=true` |
+| `docker-compose.yml` | WAHA Core (port 3000) and n8n (port 5678) on one Docker network with saved volumes; n8n runs with `WHATSAPP_DRY_RUN=true`; WAHA posts incoming `message` events to the n8n webhook `/webhook/waha-inbound` with the `X-Internal-Key` header |
 | `.env.example` | Names of the automation secrets (real values in the gitignored `automation/.env`) |
 | `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export`: manages workflows through the n8n public API (`N8N_API_KEY`) |
 | `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
 | `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |
+| `n8n-workflows/whatsapp-inbound.json` | "WhatsApp Inbound": WAHA webhook `/webhook/waha-inbound` (Header Auth) → drop own / group / broadcast / duplicate messages → `POST /api/internal/whatsapp/inbound` → each reply through "Send WhatsApp" |
 | `n8n-workflows/events-instant-whatsapp.json` | "Events - Instant WhatsApp": webhook `/webhook/solarcare-events` (n8n Header Auth on `X-Internal-Key`, 403 otherwise) → Switch by event → one message per recipient → "Send WhatsApp" |
 | `n8n-workflows/technician-morning-schedule.json` | "Technician Morning Schedule": every day 07:30 PKT → `GET /api/internal/technicians/today-jobs` → one message per technician listing the day's jobs in order (time, type, customer, address, map, job link) → "Send WhatsApp". Its test webhook is disabled |
 | `n8n-workflows/appointment-reminders.json` | "Appointment Reminders": hourly → `reminders-due` (jobs starting in about 24 h) → mark sent → customer WhatsApp + `appointment_reminder` email, technician WhatsApp |
@@ -168,7 +169,7 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 | `n8n-workflows/warranty-maintenance-reminders.json` | "Warranty & Maintenance Reminders": daily 10:00 PKT → warranty ending in 30 / 7 days and 6-monthly maintenance reminders (WhatsApp + email), each once |
 | `n8n-workflows/low-stock-alerts.json` | "Low Stock Alerts": daily 09:00 PKT → one admin WhatsApp + email; an item again only when its level changes or after 3 days |
 | `n8n-workflows/admin-daily-summary.json` | "Admin Daily Summary": daily 21:00 PKT → one admin WhatsApp + email with the day's numbers; once per day |
-| *(reminder, ETA and rating workflows)* | A failed WhatsApp / email calls `POST /api/internal/followups/failed`, which unmarks the job so the next run retries (max 3 attempts) |
+| *(reminder, ETA and rating workflows)* | Every WhatsApp / email result goes to `POST /api/internal/followups/result`; a failed message unmarks the job and the next run resends only the failed messages (max 3 attempts each) |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---
@@ -323,11 +324,16 @@ The customer fills in the order form and clicks **Place order**.
     - Gemini only labels the **sentiment** and extracts **themes** (keyword rule if Gemini fails), and writes the admin's per-technician summary of recurring issues.
     - Rating requests are a follow-up automation, so they are sent by **n8n** ("Rating Requests", every 2 hours) using `/api/internal/reviews/requests-due`, not by a button in backend emails.
     - Every scheduled workflow (reminders, ETA, rating requests, overdue alerts, ticket follow-ups, warranty / maintenance reminders, low stock, daily summary) marks items **before** sending and sends only what it marked, so a second run sends nothing again. Each has its own repeat rule (once, every 12 h, once per 24 h up to 3 times, on level change or after 3 days, once per day).
-    - A failed reminder / ETA / rating send is unmarked by `POST /api/internal/followups/failed` and retried on the next run, at most 3 attempts in total.
+    - Reminder / ETA / rating messages are tracked **per message** (`Appointment.followUpMessages`): if only the email failed, the next run resends only the email, so the customer never gets the same WhatsApp twice (max 3 attempts per message).
 20. **How do WhatsApp notifications work without the backend calling WhatsApp?**
     - Next to each email the backend emits an event (`services/events.js`) to an n8n webhook, with the recipients and the details. It is fire and forget: if n8n is down the request still succeeds and only a log line is written.
     - n8n ("Events - Instant WhatsApp") checks the internal key, picks the event, writes a short message per recipient and calls the shared "Send WhatsApp" sub-workflow.
     - "Send WhatsApp" asks the backend `can-send` (valid number, not a placeholder, not opted out, on the allowlist when live, under the daily cap). In dry-run it only logs to the outbox; live it waits a few seconds, sends through WAHA and logs the result.
-21. **How is the project organised, and how would you add a module?**
+21. **How does the WhatsApp bot answer incoming messages?**
+    - WAHA posts each incoming message to the n8n "WhatsApp Inbound" webhook (with the internal key). n8n drops our own messages, groups, status broadcasts and repeated message ids, then calls `POST /api/internal/whatsapp/inbound`.
+    - The backend finds the customer by phone (`User.phone`); an unknown number is a guest who gets only knowledge-base answers and an invitation to register. It runs the **same Gemini RAG bot** as the web assistant and replies in the customer's language.
+    - Before the bot it handles STOP / START (opt-out), a location pin (forwarded to the visit's technician), and "1" / "2" answers to a booked visit. A safety report or a request for a person creates a ticket with `createTicketFromBot`, which alerts support and books a visit.
+    - Each number gets at most 20 answers per hour, so two bots cannot loop. The admin **WhatsApp Simulator** sends WAHA-shaped messages through the same n8n path, so everything is tested in dry-run without a phone.
+22. **How is the project organised, and how would you add a module?**
     - Each module has one routes file, one controller file and one model, named after the module.
     - Adding a module means: create those three files, mount the router in `app.js`, add the page(s) to `App.jsx` and `navigation.js`, and update this document.
