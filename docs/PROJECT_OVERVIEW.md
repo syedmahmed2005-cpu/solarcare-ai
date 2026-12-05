@@ -142,12 +142,12 @@ solarcare-ai/
 | `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
 | `src/assets/logo-mark.svg` | Logo used in emails |
 | `src/routes/whatsapp.routes.js`, `src/controllers/whatsapp.controller.js` | WhatsApp module: n8n logs messages (`/api/internal/whatsapp/outbox`), asks `/api/internal/whatsapp/can-send` and `/api/internal/whatsapp/awaiting-location` (which visit a customer's location pin is for); admin outbox list. The backend never calls WAHA |
-| `src/routes/notifications.routes.js`, `src/controllers/notifications.controller.js` | Notifications module (internal): `POST /api/internal/email/send { type, appointmentId }` lets n8n send a branded email (`appointment_reminder`, `rating_request`) to the job's customer through `services/notify.js` |
+| `src/routes/notifications.routes.js`, `src/controllers/notifications.controller.js` | Notifications module (internal): `POST /api/internal/email/send { type, ...ids }` lets n8n send a branded email through `services/notify.js` (customer: `appointment_reminder`, `rating_request`, `ticket_followup`, `warranty_expiry`, `maintenance_reminder`; admin: `overdue_alert`, `ticket_nudge`, `low_stock_alert`, `daily_summary`); `POST /api/internal/followups/failed` unmarks a failed reminder / ETA / rating request for a retry (max 3 attempts) |
 | `scripts/check-services.js` | `npm run check`: tests MongoDB, Cloudinary, Brevo (test email to `BREVO_TEST_RECIPIENT`) and Gemini |
 
 **Modules on the server** (each has `<module>.routes.js` + `<module>.controller.js` + its model):
 `auth` (User) · `packages` (Package) · `settings` (Setting) · `quotes` (Quote) · `orders` (Order) · `inventory` (InventoryItem, StockMovement) · `technicians` (TechnicianProfile, Appointment) · `tickets` (Ticket) · `warranties` (Warranty) · `reviews` (Review) · `customers` (User) · `dashboard` (reads several models).
-Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`, `GET /api/internal/technicians/today-jobs` (morning schedule), `GET /api/internal/appointments/reminders-due` / `eta-due` with `POST .../:id/reminder-sent` / `eta-sent`, and `GET /api/internal/reviews/requests-due` with `POST .../requests/:id/sent`. Mark-sent endpoints change a job only once and answer `alreadySent`.
+Internal endpoints for n8n live in the module they belong to and start with `/api/internal/` (header `X-Internal-Key`, `internalOnly` in `middleware/auth.js`), e.g. `GET /api/internal/tickets/overdue`, `GET /api/internal/technicians/today-jobs` (morning schedule), `GET /api/internal/appointments/reminders-due` / `eta-due` with `POST .../:id/reminder-sent` / `eta-sent`, `GET /api/internal/reviews/requests-due` with `POST .../requests/:id/sent`, `GET /api/internal/appointments/overdue` and `GET /api/internal/tickets/overdue` (`?alertable=1`) with `POST .../overdue/alerted`, `GET /api/internal/tickets/follow-ups-due` with `POST .../follow-ups/sent`, `GET /api/internal/warranties/reminders-due` with `POST .../reminders/sent`, `GET /api/internal/inventory/low-stock` with `POST .../low-stock/alerted`, and `GET /api/internal/reports/daily-summary` with `POST .../daily-summary/sent`. Mark endpoints re-check each item and return only what they marked, so nothing is sent twice.
 
 ### automation/ — WAHA + n8n (+ Chatwoot) in Docker
 
@@ -163,6 +163,12 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 | `n8n-workflows/appointment-reminders.json` | "Appointment Reminders": hourly → `reminders-due` (jobs starting in about 24 h) → mark sent → customer WhatsApp + `appointment_reminder` email, technician WhatsApp |
 | `n8n-workflows/visit-eta-location-request.json` | "Visit ETA + Location Request": every 15 min → `eta-due` (starting within ~60 min, or the technician tapped "On the way") → mark sent (stores `User.awaitingLocationFor`) → customer WhatsApp with the technician's name, phone and arrival time, asking for a location pin |
 | `n8n-workflows/rating-requests.json` | "Rating Requests": every 2 h → `requests-due` → mark sent → customer WhatsApp + `rating_request` email with the rating link |
+| `n8n-workflows/overdue-alerts.json` | "Overdue Alerts": hourly → overdue tickets + overdue visits → mark alerted (12 h repeat) → one admin WhatsApp + `overdue_alert` email |
+| `n8n-workflows/pending-ticket-follow-ups.json` | "Pending Ticket Follow-ups": every 6 h → customer follow-ups (confirm the visit time / is the resolved problem still fixed?) + one admin nudge for tickets with no update for 24 h; once per 24 h, max 3 |
+| `n8n-workflows/warranty-maintenance-reminders.json` | "Warranty & Maintenance Reminders": daily 10:00 PKT → warranty ending in 30 / 7 days and 6-monthly maintenance reminders (WhatsApp + email), each once |
+| `n8n-workflows/low-stock-alerts.json` | "Low Stock Alerts": daily 09:00 PKT → one admin WhatsApp + email; an item again only when its level changes or after 3 days |
+| `n8n-workflows/admin-daily-summary.json` | "Admin Daily Summary": daily 21:00 PKT → one admin WhatsApp + email with the day's numbers; once per day |
+| *(reminder, ETA and rating workflows)* | A failed WhatsApp / email calls `POST /api/internal/followups/failed`, which unmarks the job so the next run retries (max 3 attempts) |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---
@@ -316,7 +322,8 @@ The customer fills in the order form and clicks **Place order**.
     - The customer's **stars are stored exactly as given**; the average rating is computed from them.
     - Gemini only labels the **sentiment** and extracts **themes** (keyword rule if Gemini fails), and writes the admin's per-technician summary of recurring issues.
     - Rating requests are a follow-up automation, so they are sent by **n8n** ("Rating Requests", every 2 hours) using `/api/internal/reviews/requests-due`, not by a button in backend emails.
-    - Follow-up workflows (reminders, ETA, rating requests) mark a job as sent **before** sending; the mark-sent endpoint only changes a job once, so a second run sends nothing again.
+    - Every scheduled workflow (reminders, ETA, rating requests, overdue alerts, ticket follow-ups, warranty / maintenance reminders, low stock, daily summary) marks items **before** sending and sends only what it marked, so a second run sends nothing again. Each has its own repeat rule (once, every 12 h, once per 24 h up to 3 times, on level change or after 3 days, once per day).
+    - A failed reminder / ETA / rating send is unmarked by `POST /api/internal/followups/failed` and retried on the next run, at most 3 attempts in total.
 20. **How do WhatsApp notifications work without the backend calling WhatsApp?**
     - Next to each email the backend emits an event (`services/events.js`) to an n8n webhook, with the recipients and the details. It is fire and forget: if n8n is down the request still succeeds and only a log line is written.
     - n8n ("Events - Instant WhatsApp") checks the internal key, picks the event, writes a short message per recipient and calls the shared "Send WhatsApp" sub-workflow.
