@@ -1,5 +1,5 @@
-// Notification service: the ONLY place that sends email (Brevo HTTP API) — and WhatsApp
-// (WAHA) later. Used by the orders module. Sending never throws; every attempt is logged in
+// Notification service: the ONLY place that sends email (Brevo HTTP API); WhatsApp is sent by
+// n8n. Used by every module and by n8n through POST /api/internal/email/send. Sending never throws; every attempt is logged in
 // Notification, and demo *.test addresses are skipped.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -633,6 +633,80 @@ export async function notifyTicketResolved({ ticket, customer, resolution, categ
       photos,
       photosTitle: 'Photos from the technician\'s visit',
       cta: { text: 'View your ticket', url: `${clientUrl()}/customer/tickets/${ticket.ticketId}` },
+    },
+  });
+}
+
+// ---------- Follow-ups sent by n8n (POST /api/internal/email/send) ----------
+
+// Where the customer follows a job: the ticket for a visit, the order for an installation.
+const customerJobUrl = (job) =>
+  job.ticket?.ticketId ? `${clientUrl()}/customer/tickets/${job.ticket.ticketId}` : `${clientUrl()}/customer/orders/${job.order?.orderId || ''}`;
+
+// Appointment reminder (about 24 hours before) -> customer. `job` is a populated Appointment.
+export async function notifyAppointmentReminder({ job, jobName }) {
+  const { customer, technician } = job;
+  const isVisit = job.type === 'service';
+  const when = formatDateTime(job.scheduledAt);
+  const reference = job.ticket?.ticketId || job.order?.orderId || '—';
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'appointment_reminder',
+    subject: `Reminder: your ${isVisit ? 'technician visit' : 'installation'} on ${when} — ${reference}`,
+    payload: { appointmentId: job._id, reference },
+    content: {
+      preheader: `${technician.name} will come on ${when}.`,
+      label: 'Appointment reminder',
+      title: isVisit ? 'Your technician visit is coming up' : 'Your installation is coming up',
+      paragraphs: [
+        `Hi ${customer.name.split(' ')[0]}, this is a friendly reminder of your ${isVisit ? 'technician visit' : 'solar installation'}. The technician will message you shortly before arriving.`,
+      ],
+      rows: [
+        [isVisit ? 'Ticket' : 'Order ID', reference],
+        [isVisit ? 'Problem' : 'System', jobName],
+        ['Date & time', when],
+        ['Expected duration', `About ${job.durationHours} hours`],
+        ['Technician', `${technician.name}${technician.phone ? ` · +${technician.phone}` : ''}`],
+        ['Address', job.location?.address || '—'],
+      ],
+      highlight: isVisit
+        ? job.ticket?.safetyRelated
+          ? 'Until the visit, keep the solar system switched off and do not touch it.'
+          : 'Please make sure someone is home to show the technician the problem.'
+        : 'Please make sure someone is home and the roof is accessible on the day.',
+      cta: { text: isVisit ? 'View your ticket' : 'View your order', url: customerJobUrl(job) },
+    },
+  });
+}
+
+// Rating request after a completed installation or visit -> customer. `job` is a populated Appointment.
+export async function notifyRatingRequest({ job, jobName }) {
+  const { customer, technician } = job;
+  const isVisit = job.type === 'service';
+  return sendTemplated({
+    to: customer.email,
+    toName: customer.name,
+    userId: customer._id,
+    type: 'rating_request',
+    subject: `How did ${technician.name.split(' ')[0]} do? Rate your ${isVisit ? 'service visit' : 'installation'}`,
+    payload: { appointmentId: job._id },
+    content: {
+      preheader: 'It takes less than a minute and helps our technicians improve.',
+      label: 'Rate our service',
+      title: 'How did we do?',
+      paragraphs: [
+        `Hi ${customer.name.split(' ')[0]}, thank you for choosing SolarCare. Please rate ${technician.name}'s work with 1 to 5 stars and a few words.`,
+        'Your stars are published exactly as you give them.',
+      ],
+      rows: [
+        ['Job', `${isVisit ? 'Service visit' : 'Installation'} · ${job.ticket?.ticketId || job.order?.orderId || '—'}`],
+        [isVisit ? 'Problem' : 'System', jobName],
+        ['Technician', technician.name],
+        ['Completed on', formatDate(job.completedAt)],
+      ],
+      cta: { text: 'Rate the service', url: `${clientUrl()}/customer/reviews?job=${job._id}` },
     },
   });
 }

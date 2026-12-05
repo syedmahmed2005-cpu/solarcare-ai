@@ -23,6 +23,7 @@ import dashboardRoutes from './routes/dashboard.routes.js';
 import knowledgeRoutes from './routes/knowledge.routes.js';
 import assistantRoutes from './routes/assistant.routes.js';
 import whatsappRoutes from './routes/whatsapp.routes.js';
+import notificationsRoutes from './routes/notifications.routes.js';
 
 const app = express();
 
@@ -62,6 +63,7 @@ app.use('/api', dashboardRoutes);
 app.use('/api', knowledgeRoutes);
 app.use('/api', assistantRoutes);
 app.use('/api', whatsappRoutes);
+app.use('/api', notificationsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
