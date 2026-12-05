@@ -15,7 +15,7 @@ import Warranty from '../models/Warranty.js';
 import Setting from '../models/Setting.js';
 import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
-import { pkDateString, pkDateFromString, runInBackground } from '../utils/helpers.js';
+import { pkDateString, pkDateFromString, runInBackground, requestNow } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { config } from '../config/env.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
@@ -430,12 +430,6 @@ function followUpJobView(job) {
   };
 }
 
-// "Now" for the due lists: the ?now= ISO time when n8n's test webhook passes one, else the real time.
-function followUpNow(req) {
-  const now = req.query.now ? new Date(req.query.now) : new Date();
-  return Number.isNaN(now.getTime()) ? new Date() : now;
-}
-
 // Only active technician accounts get follow-up messages.
 const hasActiveTechnician = (job) => job.technician && job.technician.role === 'technician' && job.technician.isActive && job.customer;
 
@@ -476,7 +470,7 @@ const REMINDER_TO_HOURS = 25;
 // GET /api/internal/appointments/reminders-due?now=ISO — scheduled jobs starting in about 24 hours
 // whose reminder has not been sent yet.
 export async function listRemindersDue(req, res) {
-  const now = followUpNow(req);
+  const now = requestNow(req);
   const jobs = await followUpJobsQuery({
     status: 'scheduled',
     reminderSent: { $ne: true },
@@ -491,7 +485,7 @@ export async function markReminderSent(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound('Job not found');
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.id, reminderSent: { $ne: true } },
-    { $set: { reminderSent: true, reminderSentAt: new Date() } },
+    { $set: { reminderSent: true, reminderSentAt: new Date() }, $inc: { 'followUpAttempts.reminder': 1 } },
     { returnDocument: 'after' },
   );
   if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, reminderSentAt: job.reminderSentAt });
@@ -507,7 +501,7 @@ const ETA_LATE_MINUTES = 30;
 // GET /api/internal/appointments/eta-due?now=ISO — jobs whose ETA message is due: the technician
 // tapped "On the way", or a scheduled job starts within the next 60 minutes.
 export async function listEtaDue(req, res) {
-  const now = followUpNow(req);
+  const now = requestNow(req);
   const jobs = await followUpJobsQuery({
     etaSent: { $ne: true },
     $or: [
@@ -533,7 +527,7 @@ export async function markEtaSent(req, res) {
   const sentAt = new Date();
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.id, etaSent: { $ne: true } },
-    { $set: { etaSent: true, etaSentAt: sentAt } },
+    { $set: { etaSent: true, etaSentAt: sentAt }, $inc: { 'followUpAttempts.eta': 1 } },
     { returnDocument: 'after' },
   );
   if (!job) {

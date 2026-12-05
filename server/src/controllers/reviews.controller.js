@@ -280,7 +280,7 @@ export async function markRatingRequestSent(req, res) {
   if (!mongoose.isValidObjectId(req.params.appointmentId)) throw ApiError.notFound('Job not found');
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.appointmentId, status: 'completed', ratingRequestSentAt: { $exists: false } },
-    { $set: { ratingRequestSentAt: new Date() } },
+    { $set: { ratingRequestSentAt: new Date() }, $inc: { 'followUpAttempts.rating': 1 } },
     { returnDocument: 'after' },
   );
   if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, ratingRequestSentAt: job.ratingRequestSentAt });

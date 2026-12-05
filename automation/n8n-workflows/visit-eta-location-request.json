@@ -13,7 +13,7 @@
         -360
       ],
       "parameters": {
-        "content": "## Visit ETA + Location Request\n**Every 15 minutes** this finds jobs whose ETA message is due: the technician tapped **On the way**, or a scheduled installation / visit starts within about **60 minutes**.\n\n1. `GET /api/internal/appointments/eta-due`\n2. `POST /api/internal/appointments/:id/eta-sent` first: marks it once and stores on the customer which visit we are waiting on (`awaitingLocationFor`).\n3. The customer gets a WhatsApp with the technician's name, phone and arrival time, asking them to **share their location pin** here. The incoming WhatsApp workflow (later) looks it up with `GET /api/internal/whatsapp/awaiting-location?phone=` and forwards the pin to the technician.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-visit-eta`, then disable it again.",
+        "content": "## Visit ETA + Location Request\n**Every 15 minutes** this finds jobs whose ETA message is due: the technician tapped **On the way**, or a scheduled installation / visit starts within about **60 minutes**.\n\n1. `GET /api/internal/appointments/eta-due`\n2. `POST /api/internal/appointments/:id/eta-sent` first: marks it once and stores on the customer which visit we are waiting on (`awaitingLocationFor`).\n3. The customer gets a WhatsApp with the technician's name, phone and arrival time, asking them to **share their location pin** here. The incoming WhatsApp workflow (later) looks it up with `GET /api/internal/whatsapp/awaiting-location?phone=` and forwards the pin to the technician.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-visit-eta`, then disable it again.\n\n**Retry:** a WhatsApp that comes back *failed* unmarks the job (`POST /api/internal/followups/failed`), so the next run tries again; after 3 attempts it stays marked. `{\"simulateFailure\":true}` on the test webhook tests this.",
         "width": 640,
         "height": 330
       }
@@ -67,7 +67,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now } }];\n"
+        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) treats every send as failed, to test the retry.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now, simulateFailure: body.simulateFailure === true } }];\n"
       }
     },
     {
@@ -166,7 +166,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// One WhatsApp per job to the customer: who is coming, when, and please share your location pin.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().map(({ json: j }) => {\n  const what = j.type === 'Service visit' ? 'technician visit' : 'solar installation';\n  const arrival = j.reason === 'on_the_way'\n    ? `is *on the way* for your ${what} ${j.reference} (planned for ${j.time}).`\n    : `will arrive at about *${j.time}* for your ${what} ${j.reference}.`;\n  const text = [\n    `Hi ${first(j.customer.name)}, your SolarCare technician *${j.technician.name}* ${arrival}`,\n    '',\n    `Technician's phone: ${j.technician.phone ? `+${j.technician.phone}` : 'shared by our office'}`,\n    `Address we have: ${j.address}`,\n    '',\n    'To help the technician find you, please *share your location pin* in this chat: tap the attach (clip) icon, choose Location and send your current location. We will forward it to the technician.',\n  ].join('\\n');\n  return { json: { to: j.customer.phone || '', text, mediaUrl: '', event: 'visit_eta', sourceWorkflow: 'Visit ETA + Location Request' } };\n});\n"
+        "jsCode": "// One WhatsApp per job to the customer: who is coming, when, and please share your location pin.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().map(({ json: j }) => {\n  const what = j.type === 'Service visit' ? 'technician visit' : 'solar installation';\n  const arrival = j.reason === 'on_the_way'\n    ? `is *on the way* for your ${what} ${j.reference} (planned for ${j.time}).`\n    : `will arrive at about *${j.time}* for your ${what} ${j.reference}.`;\n  const text = [\n    `Hi ${first(j.customer.name)}, your SolarCare technician *${j.technician.name}* ${arrival}`,\n    '',\n    `Technician's phone: ${j.technician.phone ? `+${j.technician.phone}` : 'shared by our office'}`,\n    `Address we have: ${j.address}`,\n    '',\n    'To help the technician find you, please *share your location pin* in this chat: tap the attach (clip) icon, choose Location and send your current location. We will forward it to the technician.',\n  ].join('\\n');\n  return { json: { to: j.customer.phone || '', text, mediaUrl: '', event: 'visit_eta', sourceWorkflow: 'Visit ETA + Location Request', appointmentId: j.appointmentId } };\n});\n"
       }
     },
     {
@@ -254,6 +254,47 @@
           "waitForSubWorkflow": true
         }
       }
+    },
+    {
+      "id": "7b09aeae-57aa-570a-907f-5850856d172e",
+      "name": "Failed WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Failed WhatsApp sends: unmark the job so the next run retries it (max 3 attempts).\n// \"skipped\" (placeholder, opt-out, cap) is not a failure: retrying cannot help.\nconst simulate = $('Pick the time').first().json.simulateFailure === true;\nconst messages = $('ETA message').all();\nreturn $input.all().flatMap((item, i) => {\n  const failed = simulate || item.json.status === 'failed' || Boolean(item.json.error);\n  if (!failed) return [];\n  const error = simulate ? 'Simulated failure (test webhook)' : String(item.json.error?.message || item.json.error || 'WhatsApp send failed');\n  return [{ json: { kind: 'eta', appointmentId: messages[i].json.appointmentId, error } }];\n});\n"
+      }
+    },
+    {
+      "id": "dbf7f1d6-afee-5b44-a471-fbb228a290e5",
+      "name": "Unmark for retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/followups/failed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: $json.kind, appointmentId: $json.appointmentId, error: $json.error }) }}",
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -339,6 +380,28 @@
         [
           {
             "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Failed WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Unmark for retry",
             "type": "main",
             "index": 0
           }

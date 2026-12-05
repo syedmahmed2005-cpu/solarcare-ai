@@ -13,7 +13,7 @@
         -360
       ],
       "parameters": {
-        "content": "## Appointment Reminders\n**Every hour** this finds installations and service visits starting in about **24 hours** (2 to 25 hours from now) whose reminder was not sent yet.\n\n1. `GET /api/internal/appointments/reminders-due`\n2. `POST /api/internal/appointments/:id/reminder-sent` first, so each reminder goes **only once** (jobs another run already marked are dropped).\n3. Customer: WhatsApp + branded email (`POST /api/internal/email/send`, type `appointment_reminder`). Technician: WhatsApp. WhatsApp goes through **Send WhatsApp** (dry-run while `WHATSAPP_DRY_RUN=true`).\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-appointment-reminders`, then disable it again.",
+        "content": "## Appointment Reminders\n**Every hour** this finds installations and service visits starting in about **24 hours** (2 to 25 hours from now) whose reminder was not sent yet.\n\n1. `GET /api/internal/appointments/reminders-due`\n2. `POST /api/internal/appointments/:id/reminder-sent` first, so each reminder goes **only once** (jobs another run already marked are dropped).\n3. Customer: WhatsApp + branded email (`POST /api/internal/email/send`, type `appointment_reminder`). Technician: WhatsApp. WhatsApp goes through **Send WhatsApp** (dry-run while `WHATSAPP_DRY_RUN=true`).\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-appointment-reminders`, then disable it again.\n\n**Retry:** a WhatsApp or email that comes back *failed* unmarks the job (`POST /api/internal/followups/failed`), so the next run tries again; after 3 attempts it stays marked. `{\"simulateFailure\":true}` on the test webhook tests this.",
         "width": 640,
         "height": 330
       }
@@ -67,7 +67,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now } }];\n"
+        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) treats every send as failed, to test the retry.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now, simulateFailure: body.simulateFailure === true } }];\n"
       }
     },
     {
@@ -166,7 +166,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Two WhatsApp messages per job: the customer and the technician.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst plus = (p) => (p ? ` (+${p})` : '');\nconst messages = [];\nfor (const { json: j } of $input.all()) {\n  const visit = j.type === 'Service visit';\n  const kind = visit ? 'technician visit' : 'solar installation';\n  messages.push({\n    to: j.customer.phone || '',\n    text: [\n      `Hi ${first(j.customer.name)}, a reminder from SolarCare: your ${kind} ${j.reference} is on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Technician: ${j.technician.name}${plus(j.technician.phone)}`,\n      `Address: ${j.address}`,\n      '',\n      visit\n        ? (j.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : 'Please make sure someone is home to show the technician the problem.')\n        : 'Please make sure someone is home and the roof is accessible.',\n      `Details: ${j.customerLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders',\n  });\n  messages.push({\n    to: j.technician.phone || '',\n    text: [\n      `Reminder, ${first(j.technician.name)}: ${j.type} ${j.reference} (${j.details}) on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Customer: ${j.customer.name}${plus(j.customer.phone)}`,\n      `Address: ${j.address}`,\n      `Map: ${j.mapUrl}`,\n      `Job: ${j.jobLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders',\n  });\n}\nreturn messages.map((m) => ({ json: m }));\n"
+        "jsCode": "// Two WhatsApp messages per job: the customer and the technician.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst plus = (p) => (p ? ` (+${p})` : '');\nconst messages = [];\nfor (const { json: j } of $input.all()) {\n  const visit = j.type === 'Service visit';\n  const kind = visit ? 'technician visit' : 'solar installation';\n  messages.push({\n    to: j.customer.phone || '',\n    text: [\n      `Hi ${first(j.customer.name)}, a reminder from SolarCare: your ${kind} ${j.reference} is on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Technician: ${j.technician.name}${plus(j.technician.phone)}`,\n      `Address: ${j.address}`,\n      '',\n      visit\n        ? (j.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : 'Please make sure someone is home to show the technician the problem.')\n        : 'Please make sure someone is home and the roof is accessible.',\n      `Details: ${j.customerLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders', appointmentId: j.appointmentId,\n  });\n  messages.push({\n    to: j.technician.phone || '',\n    text: [\n      `Reminder, ${first(j.technician.name)}: ${j.type} ${j.reference} (${j.details}) on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Customer: ${j.customer.name}${plus(j.customer.phone)}`,\n      `Address: ${j.address}`,\n      `Map: ${j.mapUrl}`,\n      `Job: ${j.jobLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders', appointmentId: j.appointmentId,\n  });\n}\nreturn messages.map((m) => ({ json: m }));\n"
       }
     },
     {
@@ -282,6 +282,61 @@
         "jsonBody": "={{ JSON.stringify({ type: \"appointment_reminder\", appointmentId: $json.appointmentId }) }}",
         "options": {}
       }
+    },
+    {
+      "id": "397e1a55-0312-58ed-92e5-a0bdd88b82db",
+      "name": "Failed WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Failed WhatsApp sends: unmark the job so the next run retries it (max 3 attempts).\n// \"skipped\" (placeholder, opt-out, cap) is not a failure: retrying cannot help.\nconst simulate = $('Pick the time').first().json.simulateFailure === true;\nconst messages = $('WhatsApp messages').all();\nreturn $input.all().flatMap((item, i) => {\n  const failed = simulate || item.json.status === 'failed' || Boolean(item.json.error);\n  if (!failed) return [];\n  const error = simulate ? 'Simulated failure (test webhook)' : String(item.json.error?.message || item.json.error || 'WhatsApp send failed');\n  return [{ json: { kind: 'reminder', appointmentId: messages[i].json.appointmentId, error } }];\n});\n"
+      }
+    },
+    {
+      "id": "4924f484-5c58-5378-8376-20c25a45abac",
+      "name": "Failed email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Failed emails: unmark the job so the next run retries it (max 3 attempts).\nconst simulate = $('Pick the time').first().json.simulateFailure === true;\nconst jobs = $('Not sent before').all();\nreturn $input.all().flatMap((item, i) => {\n  const failed = simulate || item.json.status === 'failed' || Boolean(item.json.error);\n  if (!failed) return [];\n  const error = simulate ? 'Simulated failure (test webhook)' : String(item.json.error?.message || item.json.error || 'Email send failed');\n  return [{ json: { kind: 'reminder', appointmentId: jobs[i].json.appointmentId, error } }];\n});\n"
+      }
+    },
+    {
+      "id": "ee9e8a1c-3faf-5308-86d8-df9f5583151a",
+      "name": "Unmark for retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        210
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/followups/failed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: $json.kind, appointmentId: $json.appointmentId, error: $json.error }) }}",
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -372,6 +427,50 @@
         [
           {
             "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Failed WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the customer": {
+      "main": [
+        [
+          {
+            "node": "Failed email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Unmark for retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed email": {
+      "main": [
+        [
+          {
+            "node": "Unmark for retry",
             "type": "main",
             "index": 0
           }

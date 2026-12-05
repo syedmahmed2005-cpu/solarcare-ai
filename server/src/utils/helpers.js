@@ -52,6 +52,12 @@ export function pkDateFromString(value) {
   return new Date(`${value}T12:00:00+05:00`);
 }
 
+// "Now" for n8n due lists: the ?now= ISO time when a test webhook passes one, else the real time.
+export function requestNow(req) {
+  const now = req.query?.now ? new Date(req.query.now) : new Date();
+  return Number.isNaN(now.getTime()) ? new Date() : now;
+}
+
 // ---------- Misc ----------
 
 // Escapes user text so it can be used safely inside a RegExp search.

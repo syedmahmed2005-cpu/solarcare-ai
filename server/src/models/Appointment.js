@@ -22,6 +22,14 @@ const appointmentSchema = new mongoose.Schema(
     etaSent: { type: Boolean, default: false },
     etaSentAt: Date, // set through /api/internal/appointments/:id/eta-sent (also the location request time)
     ratingRequestSentAt: Date, // set by n8n through /api/internal/reviews/requests/:id/sent
+    // How many times each follow-up was marked as sent. A failed send is unmarked (retried on the
+    // next run) through /api/internal/followups/failed until 3 attempts are used.
+    followUpAttempts: {
+      reminder: { type: Number, default: 0 },
+      eta: { type: Number, default: 0 },
+      rating: { type: Number, default: 0 },
+    },
+    followUpLastError: { reminder: String, eta: String, rating: String }, // last failed send, if any
     location: {
       address: String,
       lat: Number,
