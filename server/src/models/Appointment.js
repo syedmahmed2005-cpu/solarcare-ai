@@ -22,14 +22,20 @@ const appointmentSchema = new mongoose.Schema(
     etaSent: { type: Boolean, default: false },
     etaSentAt: Date, // set through /api/internal/appointments/:id/eta-sent (also the location request time)
     ratingRequestSentAt: Date, // set by n8n through /api/internal/reviews/requests/:id/sent
-    // How many times each follow-up was marked as sent. A failed send is unmarked (retried on the
-    // next run) through /api/internal/followups/failed until 3 attempts are used.
-    followUpAttempts: {
-      reminder: { type: Number, default: 0 },
-      eta: { type: Number, default: 0 },
-      rating: { type: Number, default: 0 },
-    },
-    followUpLastError: { reminder: String, eta: String, rating: String }, // last failed send, if any
+    // Result of each follow-up message (kind reminder|eta|rating + message such as customer_whatsapp),
+    // reported by n8n through /api/internal/followups/result. A retry resends only the messages that
+    // failed (max 3 attempts each), so nobody gets the same message twice.
+    followUpMessages: [
+      {
+        _id: false,
+        kind: { type: String, enum: ['reminder', 'eta', 'rating'] },
+        message: { type: String, enum: ['customer_whatsapp', 'technician_whatsapp', 'customer_email'] },
+        status: { type: String, enum: ['sent', 'skipped', 'failed', 'gave_up'] },
+        attempts: { type: Number, default: 0 },
+        lastError: String,
+        at: Date,
+      },
+    ],
     overdueAlertedAt: Date, // last n8n overdue alert to the admin (repeated at most every 12 hours)
     location: {
       address: String,

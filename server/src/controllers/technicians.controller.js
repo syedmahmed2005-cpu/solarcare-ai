@@ -22,6 +22,7 @@ import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../ser
 import { emitInstallationCompleted, staffNumbers } from '../services/events.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
 import { resolveTicket } from './tickets.controller.js';
+import { followUpMessagesToSend } from './notifications.controller.js';
 
 const ACTIVE_JOB_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 const MAX_PHOTOS_PER_JOB = 20;
@@ -485,10 +486,11 @@ export async function markReminderSent(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound('Job not found');
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.id, reminderSent: { $ne: true } },
-    { $set: { reminderSent: true, reminderSentAt: new Date() }, $inc: { 'followUpAttempts.reminder': 1 } },
+    { $set: { reminderSent: true, reminderSentAt: new Date() } },
     { returnDocument: 'after' },
   );
-  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, reminderSentAt: job.reminderSentAt });
+  // `send`: the messages still to go out (all on the first run, only the failed ones on a retry).
+  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, reminderSentAt: job.reminderSentAt, send: followUpMessagesToSend(job, 'reminder') });
   const existing = await Appointment.findById(req.params.id, 'reminderSentAt').lean();
   if (!existing) throw ApiError.notFound('Job not found');
   res.json({ success: true, appointmentId: existing._id, alreadySent: true, reminderSentAt: existing.reminderSentAt });
@@ -527,7 +529,7 @@ export async function markEtaSent(req, res) {
   const sentAt = new Date();
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.id, etaSent: { $ne: true } },
-    { $set: { etaSent: true, etaSentAt: sentAt }, $inc: { 'followUpAttempts.eta': 1 } },
+    { $set: { etaSent: true, etaSentAt: sentAt } },
     { returnDocument: 'after' },
   );
   if (!job) {
@@ -536,7 +538,7 @@ export async function markEtaSent(req, res) {
     return res.json({ success: true, appointmentId: existing._id, alreadySent: true, etaSentAt: existing.etaSentAt });
   }
   await User.updateOne({ _id: job.customer }, { $set: { awaitingLocationFor: { appointment: job._id, requestedAt: sentAt } } });
-  res.json({ success: true, appointmentId: job._id, alreadySent: false, etaSentAt: job.etaSentAt, awaitingLocation: true });
+  res.json({ success: true, appointmentId: job._id, alreadySent: false, etaSentAt: job.etaSentAt, awaitingLocation: true, send: followUpMessagesToSend(job, 'eta') });
 }
 
 // =====================================================================

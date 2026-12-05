@@ -1,7 +1,5 @@
 {
-  "id": "SaCKPNCIDTKq4jtz",
   "name": "Visit ETA + Location Request",
-  "active": true,
   "nodes": [
     {
       "id": "34d1e936-a194-5bc1-86be-d409f7015f32",
@@ -13,9 +11,9 @@
         -360
       ],
       "parameters": {
-        "content": "## Visit ETA + Location Request\n**Every 15 minutes** this finds jobs whose ETA message is due: the technician tapped **On the way**, or a scheduled installation / visit starts within about **60 minutes**.\n\n1. `GET /api/internal/appointments/eta-due`\n2. `POST /api/internal/appointments/:id/eta-sent` first: marks it once and stores on the customer which visit we are waiting on (`awaitingLocationFor`).\n3. The customer gets a WhatsApp with the technician's name, phone and arrival time, asking them to **share their location pin** here. The incoming WhatsApp workflow (later) looks it up with `GET /api/internal/whatsapp/awaiting-location?phone=` and forwards the pin to the technician.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-visit-eta`, then disable it again.\n\n**Retry:** a WhatsApp that comes back *failed* unmarks the job (`POST /api/internal/followups/failed`), so the next run tries again; after 3 attempts it stays marked. `{\"simulateFailure\":true}` on the test webhook tests this.",
+        "content": "## Visit ETA + Location Request\n**Every 15 minutes** this finds jobs whose ETA message is due: the technician tapped **On the way**, or a scheduled installation / visit starts within about **60 minutes**.\n\n1. `GET /api/internal/appointments/eta-due`\n2. `POST /api/internal/appointments/:id/eta-sent` first: marks it once and stores on the customer which visit we are waiting on (`awaitingLocationFor`).\n3. The customer gets a WhatsApp with the technician's name, phone and arrival time, asking them to **share their location pin** here. The incoming WhatsApp workflow (later) looks it up with `GET /api/internal/whatsapp/awaiting-location?phone=` and forwards the pin to the technician.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-visit-eta`, then disable it again.\n\n**Retry per message:** every WhatsApp / email result is recorded per message (`POST /api/internal/followups/result`, `Appointment.followUpMessages`). A failed message unmarks the job, and the next run sends **only the messages that failed** (the mark call returns them as `send`), max 3 attempts each, so nobody gets a message twice. Test: `{\"simulateFailure\":true}` fails every message, `{\"simulateFailure\":\"customer_email\"}` only that one.",
         "width": 640,
-        "height": 330
+        "height": 440
       }
     },
     {
@@ -41,8 +39,6 @@
     {
       "id": "3328dcb5-6493-577d-92c1-97b279275b4a",
       "name": "Test webhook",
-      "webhookId": "900ace63-ec02-55ad-a33b-38e865966e2a",
-      "disabled": true,
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -54,7 +50,9 @@
         "path": "test-visit-eta",
         "responseMode": "onReceived",
         "options": {}
-      }
+      },
+      "webhookId": "900ace63-ec02-55ad-a33b-38e865966e2a",
+      "disabled": true
     },
     {
       "id": "52b3e26e-97cc-5ade-afe2-ba9788a9f5b3",
@@ -67,7 +65,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) treats every send as failed, to test the retry.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now, simulateFailure: body.simulateFailure === true } }];\n"
+        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) fails every message; a message name such as\n// \"customer_email\" (or a list of names) fails only that one, to test that a retry resends only it.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nconst sim = body.simulateFailure;\nreturn [{ json: { now, simulateFailure: sim === true || typeof sim === 'string' || Array.isArray(sim) ? sim : false } }];\n"
       }
     },
     {
@@ -152,7 +150,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Keep the jobs this run marked as sent (another run may have sent the rest already).\nreturn $input.all().flatMap((item, i) => (item.json.alreadySent === false ? [{ json: $('One item per job').itemMatching(i).json }] : []));\n"
+        "jsCode": "// Keep the jobs this run marked as sent (another run may have sent the rest already), with `send`:\n// the messages still to go out (all on the first run, only the failed ones on a retry).\nreturn $input.all().flatMap((item, i) => (item.json.alreadySent === false\n  ? [{ json: { ...$('One item per job').itemMatching(i).json, send: item.json.send || [] } }]\n  : []));\n"
       }
     },
     {
@@ -166,7 +164,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// One WhatsApp per job to the customer: who is coming, when, and please share your location pin.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().map(({ json: j }) => {\n  const what = j.type === 'Service visit' ? 'technician visit' : 'solar installation';\n  const arrival = j.reason === 'on_the_way'\n    ? `is *on the way* for your ${what} ${j.reference} (planned for ${j.time}).`\n    : `will arrive at about *${j.time}* for your ${what} ${j.reference}.`;\n  const text = [\n    `Hi ${first(j.customer.name)}, your SolarCare technician *${j.technician.name}* ${arrival}`,\n    '',\n    `Technician's phone: ${j.technician.phone ? `+${j.technician.phone}` : 'shared by our office'}`,\n    `Address we have: ${j.address}`,\n    '',\n    'To help the technician find you, please *share your location pin* in this chat: tap the attach (clip) icon, choose Location and send your current location. We will forward it to the technician.',\n  ].join('\\n');\n  return { json: { to: j.customer.phone || '', text, mediaUrl: '', event: 'visit_eta', sourceWorkflow: 'Visit ETA + Location Request', appointmentId: j.appointmentId } };\n});\n"
+        "jsCode": "// One WhatsApp per job to the customer: who is coming, when, and please share your location pin.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().filter(({ json: j }) => (j.send || []).includes('customer_whatsapp')).map(({ json: j }) => {\n  const what = j.type === 'Service visit' ? 'technician visit' : 'solar installation';\n  const arrival = j.reason === 'on_the_way'\n    ? `is *on the way* for your ${what} ${j.reference} (planned for ${j.time}).`\n    : `will arrive at about *${j.time}* for your ${what} ${j.reference}.`;\n  const text = [\n    `Hi ${first(j.customer.name)}, your SolarCare technician *${j.technician.name}* ${arrival}`,\n    '',\n    `Technician's phone: ${j.technician.phone ? `+${j.technician.phone}` : 'shared by our office'}`,\n    `Address we have: ${j.address}`,\n    '',\n    'To help the technician find you, please *share your location pin* in this chat: tap the attach (clip) icon, choose Location and send your current location. We will forward it to the technician.',\n  ].join('\\n');\n  return { json: { to: j.customer.phone || '', text, mediaUrl: '', event: 'visit_eta', sourceWorkflow: 'Visit ETA + Location Request', appointmentId: j.appointmentId, message: 'customer_whatsapp' } };\n});\n"
       }
     },
     {
@@ -256,8 +254,8 @@
       }
     },
     {
-      "id": "7b09aeae-57aa-570a-907f-5850856d172e",
-      "name": "Failed WhatsApp",
+      "id": "9689b7d5-8084-52b7-80a4-d43ae1e5167d",
+      "name": "WhatsApp results",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -266,12 +264,12 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Failed WhatsApp sends: unmark the job so the next run retries it (max 3 attempts).\n// \"skipped\" (placeholder, opt-out, cap) is not a failure: retrying cannot help.\nconst simulate = $('Pick the time').first().json.simulateFailure === true;\nconst messages = $('ETA message').all();\nreturn $input.all().flatMap((item, i) => {\n  const failed = simulate || item.json.status === 'failed' || Boolean(item.json.error);\n  if (!failed) return [];\n  const error = simulate ? 'Simulated failure (test webhook)' : String(item.json.error?.message || item.json.error || 'WhatsApp send failed');\n  return [{ json: { kind: 'eta', appointmentId: messages[i].json.appointmentId, error } }];\n});\n"
+        "jsCode": "// Result of each WhatsApp message, recorded per message so a retry resends only the failed ones.\n// \"skipped\" (placeholder number, opt-out, daily cap) is final: retrying cannot help.\nconst sim = $('Pick the time').first().json.simulateFailure;\nconst simulated = (message) => sim === true || sim === message || (Array.isArray(sim) && sim.includes(message));\nconst messages = $('ETA message').all();\nreturn $input.all().map((item, i) => {\n  const m = messages[i].json;\n  const error = item.json.error ? String(item.json.error.message || item.json.error) : '';\n  let status = item.json.status === 'skipped' ? 'skipped' : item.json.status === 'failed' || error ? 'failed' : 'sent';\n  if (status === 'sent' && simulated(m.message)) status = 'failed';\n  const reason = status !== 'failed' ? '' : simulated(m.message) ? 'Simulated failure (test webhook)' : error || 'WhatsApp send failed';\n  return { json: { kind: 'eta', appointmentId: m.appointmentId, message: m.message, status, error: reason } };\n});\n"
       }
     },
     {
-      "id": "dbf7f1d6-afee-5b44-a471-fbb228a290e5",
-      "name": "Unmark for retry",
+      "id": "cf76fb01-28cc-581a-9e40-302d4f7df3ec",
+      "name": "Record result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -280,7 +278,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.BACKEND_URL }}/api/internal/followups/failed",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/followups/result",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -292,7 +290,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ kind: $json.kind, appointmentId: $json.appointmentId, error: $json.error }) }}",
+        "jsonBody": "={{ JSON.stringify({ kind: $json.kind, appointmentId: $json.appointmentId, message: $json.message, status: $json.status, error: $json.error }) }}",
         "options": {}
       }
     }
@@ -390,18 +388,18 @@
       "main": [
         [
           {
-            "node": "Failed WhatsApp",
+            "node": "WhatsApp results",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Failed WhatsApp": {
+    "WhatsApp results": {
       "main": [
         [
           {
-            "node": "Unmark for retry",
+            "node": "Record result",
             "type": "main",
             "index": 0
           }
@@ -410,7 +408,7 @@
     }
   },
   "settings": {
-    "timezone": "Asia/Karachi",
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi"
   }
 }

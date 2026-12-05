@@ -1,10 +1,10 @@
 // Notifications module routes (internal, n8n, X-Internal-Key): POST /api/internal/email/send sends
-// one of our branded Brevo emails by type; POST /api/internal/followups/failed unmarks a follow-up
-// whose send failed so the next run retries it (max 3 attempts).
+// one of our branded Brevo emails by type; POST /api/internal/followups/result records each
+// follow-up message's result (a failed one is resent on the next run, max 3 attempts per message).
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
-import { sendInternalEmail, markFollowUpFailed, INTERNAL_EMAIL_TYPES, FOLLOW_UP_KINDS } from '../controllers/notifications.controller.js';
+import { sendInternalEmail, recordFollowUpResult, INTERNAL_EMAIL_TYPES, FOLLOW_UP_KINDS, FOLLOW_UP_MESSAGES } from '../controllers/notifications.controller.js';
 import { internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -24,16 +24,18 @@ const sendEmailSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date must be YYYY-MM-DD' }).optional(), // admin daily summary
 });
 
-// n8n: which follow-up of which job failed to send.
-const followUpFailedSchema = z.object({
+// n8n: the result of one follow-up message of one job.
+const followUpResultSchema = z.object({
   kind: z.enum(Object.keys(FOLLOW_UP_KINDS), { error: `kind must be one of: ${Object.keys(FOLLOW_UP_KINDS).join(', ')}` }),
   appointmentId: z.string({ error: 'appointmentId is required' }).refine((v) => mongoose.isValidObjectId(v), { error: 'appointmentId is not valid' }),
+  message: z.enum(FOLLOW_UP_MESSAGES, { error: `message must be one of: ${FOLLOW_UP_MESSAGES.join(', ')}` }),
+  status: z.enum(['sent', 'skipped', 'failed'], { error: 'status must be sent, skipped or failed' }),
   error: z.string().max(1000).optional(),
 });
 
 const router = Router();
 
 router.post('/internal/email/send', internalOnly, validate(sendEmailSchema), sendInternalEmail);
-router.post('/internal/followups/failed', internalOnly, validate(followUpFailedSchema), markFollowUpFailed);
+router.post('/internal/followups/result', internalOnly, validate(followUpResultSchema), recordFollowUpResult);
 
 export default router;

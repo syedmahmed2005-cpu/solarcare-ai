@@ -12,6 +12,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
 import { analyzeReview, summarizeTechnicianReviews } from '../services/ai.js';
 import { CATEGORY_LABELS } from '../services/tickets.js';
+import { followUpMessagesToSend } from './notifications.controller.js';
 
 // ---- Keyword fallback (used only when Gemini fails) ----
 const POSITIVE_WORDS = /\b(great|excellent|good|professional|clean|quick|fast|on time|punctual|polite|helpful|recommend|satisfied|happy|neat|friendly|thank\w*)\b/gi;
@@ -280,10 +281,11 @@ export async function markRatingRequestSent(req, res) {
   if (!mongoose.isValidObjectId(req.params.appointmentId)) throw ApiError.notFound('Job not found');
   const job = await Appointment.findOneAndUpdate(
     { _id: req.params.appointmentId, status: 'completed', ratingRequestSentAt: { $exists: false } },
-    { $set: { ratingRequestSentAt: new Date() }, $inc: { 'followUpAttempts.rating': 1 } },
+    { $set: { ratingRequestSentAt: new Date() } },
     { returnDocument: 'after' },
   );
-  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, ratingRequestSentAt: job.ratingRequestSentAt });
+  // `send`: the messages still to go out (all on the first run, only the failed ones on a retry).
+  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, ratingRequestSentAt: job.ratingRequestSentAt, send: followUpMessagesToSend(job, 'rating') });
   const existing = await Appointment.findOne({ _id: req.params.appointmentId, status: 'completed' }, 'ratingRequestSentAt').lean();
   if (!existing) throw ApiError.notFound('Completed job not found');
   res.json({ success: true, appointmentId: existing._id, alreadySent: true, ratingRequestSentAt: existing.ratingRequestSentAt });

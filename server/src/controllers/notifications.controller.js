@@ -1,6 +1,7 @@
 // Notifications module controller (internal, n8n): lets n8n send one of our branded Brevo
 // emails by type (the backend loads the job and the recipient itself, so n8n never chooses an
-// address or writes email content), and unmarks a follow-up whose send failed so it is retried.
+// address or writes email content), and records each follow-up message's result: a failed message
+// unmarks its job so the next run resends only that message.
 import Appointment from '../models/Appointment.js';
 import { ApiError } from '../utils/ApiError.js';
 import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge,
@@ -20,35 +21,72 @@ export function jobName(job) {
   return job.order?.system?.name || job.order?.package?.name || 'Solar system';
 }
 
-// Follow-ups that can be retried: the "sent" fields each one sets on the Appointment.
+// Follow-ups with per-message retries: the messages each one sends and how to unmark the job.
 export const FOLLOW_UP_KINDS = {
-  reminder: { set: { reminderSent: false }, unset: { reminderSentAt: 1 }, sentField: 'reminderSentAt' },
-  eta: { set: { etaSent: false }, unset: { etaSentAt: 1 }, sentField: 'etaSentAt' },
-  rating: { set: {}, unset: { ratingRequestSentAt: 1 }, sentField: 'ratingRequestSentAt' },
+  reminder: { messages: ['customer_whatsapp', 'technician_whatsapp', 'customer_email'], set: { reminderSent: false }, unset: { reminderSentAt: 1 } },
+  eta: { messages: ['customer_whatsapp'], set: { etaSent: false }, unset: { etaSentAt: 1 } },
+  rating: { messages: ['customer_whatsapp', 'customer_email'], set: {}, unset: { ratingRequestSentAt: 1 } },
 };
+export const FOLLOW_UP_MESSAGES = ['customer_whatsapp', 'technician_whatsapp', 'customer_email'];
 const MAX_FOLLOW_UP_ATTEMPTS = 3;
 
-// POST /api/internal/followups/failed { kind, appointmentId, error } — a WhatsApp or email of a
-// follow-up failed: unmark it so the next run sends it again, until 3 attempts are used.
-export async function markFollowUpFailed(req, res) {
-  const { kind, appointmentId, error } = req.body;
-  const { set, unset, sentField } = FOLLOW_UP_KINDS[kind];
-  const job = await Appointment.findById(appointmentId, `${sentField} followUpAttempts`).lean();
-  if (!job) throw ApiError.notFound('Job not found');
-  const attempts = job.followUpAttempts?.[kind] || 0;
-  const errorText = String(error || 'Send failed').slice(0, 300);
+// Messages of one follow-up that still have to go out: never tried, or failed with attempts left.
+// The mark-sent endpoints return this list as `send`, and n8n sends only those messages.
+export function followUpMessagesToSend(job, kind) {
+  const records = (job.followUpMessages || []).filter((m) => m.kind === kind);
+  return FOLLOW_UP_KINDS[kind].messages.filter((message) => {
+    const record = records.find((m) => m.message === message);
+    return !record || (record.status === 'failed' && record.attempts < MAX_FOLLOW_UP_ATTEMPTS);
+  });
+}
 
-  // Both channels of one job may report a failure: only the first one unmarks it.
-  if (!job[sentField]) return res.json({ success: true, kind, appointmentId, retry: true, attempts, alreadyUnmarked: true });
-  if (attempts >= MAX_FOLLOW_UP_ATTEMPTS) {
-    await Appointment.updateOne({ _id: appointmentId }, { $set: { [`followUpLastError.${kind}`]: errorText } });
-    return res.json({ success: true, kind, appointmentId, retry: false, attempts, gaveUp: true });
+// Adds one attempt to a message's record (creating it on the first attempt) and returns the record.
+async function countMessageAttempt(appointmentId, kind, message, fields) {
+  const match = { kind, message };
+  const set = Object.fromEntries(Object.entries(fields).map(([k, v]) => [`followUpMessages.$.${k}`, v]));
+  for (let i = 0; i < 2; i += 1) {
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointmentId, followUpMessages: { $elemMatch: match } },
+      { $set: set, $inc: { 'followUpMessages.$.attempts': 1 } },
+      { returnDocument: 'after', projection: 'followUpMessages' },
+    ).lean();
+    if (updated) return updated.followUpMessages.find((m) => m.kind === kind && m.message === message);
+    // First result for this message: push a new record (only if a parallel call did not add it).
+    const pushed = await Appointment.findOneAndUpdate(
+      { _id: appointmentId, followUpMessages: { $not: { $elemMatch: match } } },
+      { $push: { followUpMessages: { ...match, ...fields, attempts: 1 } } },
+      { returnDocument: 'after', projection: 'followUpMessages' },
+    ).lean();
+    if (pushed) return pushed.followUpMessages.find((m) => m.kind === kind && m.message === message);
   }
-  await Appointment.updateOne(
-    { _id: appointmentId },
-    { $set: { ...set, [`followUpLastError.${kind}`]: errorText }, $unset: unset },
-  );
-  res.json({ success: true, kind, appointmentId, retry: true, attempts, attemptsLeft: MAX_FOLLOW_UP_ATTEMPTS - attempts });
+  return null;
+}
+
+// POST /api/internal/followups/result { kind, appointmentId, message, status, error } — n8n reports
+// what happened to one follow-up message. A failed message with attempts left unmarks the job, so
+// the next run resends only the messages that failed; after 3 attempts it is given up.
+export async function recordFollowUpResult(req, res) {
+  const { kind, appointmentId, message, status, error } = req.body;
+  if (!FOLLOW_UP_KINDS[kind].messages.includes(message)) {
+    throw ApiError.badRequest(`The ${kind} follow-up has no ${message} message`, [{ field: 'message', message: 'Not part of this follow-up' }]);
+  }
+  if (!(await Appointment.exists({ _id: appointmentId }))) throw ApiError.notFound('Job not found');
+  const fields = { status, at: new Date(), lastError: status === 'failed' ? String(error || 'Send failed').slice(0, 300) : undefined };
+  const record = await countMessageAttempt(appointmentId, kind, message, fields);
+  if (!record) throw ApiError.conflict('Could not record the result, please try again');
+
+  if (status !== 'failed') return res.json({ success: true, kind, appointmentId, message, status, attempts: record.attempts });
+  if (record.attempts >= MAX_FOLLOW_UP_ATTEMPTS) {
+    await Appointment.updateOne(
+      { _id: appointmentId, followUpMessages: { $elemMatch: { kind, message } } },
+      { $set: { 'followUpMessages.$.status': 'gave_up' } },
+    );
+    return res.json({ success: true, kind, appointmentId, message, status: 'gave_up', attempts: record.attempts, retry: false });
+  }
+  // Unmark the job (a no-op when another failed message of the same job already did it).
+  const { set, unset } = FOLLOW_UP_KINDS[kind];
+  await Appointment.updateOne({ _id: appointmentId }, { $set: set, $unset: unset });
+  res.json({ success: true, kind, appointmentId, message, status, attempts: record.attempts, retry: true, attemptsLeft: MAX_FOLLOW_UP_ATTEMPTS - record.attempts });
 }
 
 // Sends a customer email about one job (appointmentId), after checking the job's status.
