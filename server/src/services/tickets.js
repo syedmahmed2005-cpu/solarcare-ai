@@ -157,7 +157,7 @@ export async function createTicket({ customerId, orderId, category, description,
     // A report that turned the ticket into a safety case (or needs a technician) gets a visit at once.
     if (source === 'bot' || source === 'whatsapp') {
       const reporter = await User.findById(customerId, 'name email phone');
-      emitBotEscalation({ ticket: duplicate, customer: reporter, categoryLabel: CATEGORY_LABELS[duplicate.category] });
+      emitBotEscalation({ ticket: duplicate, customer: reporter, categoryLabel: CATEGORY_LABELS[duplicate.category], channel: source });
     }
     if (duplicate.requiresVisit && !duplicate.appointment) await autoBookVisit(duplicate);
     return { ticket: duplicate, duplicate: true, reason };

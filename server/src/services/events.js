@@ -186,13 +186,13 @@ export function emitTicketCreated({ ticket, customer, categoryLabel }) {
 }
 
 // A chatbot escalation (or a bot report linked to an open ticket) -> support alert.
-export function emitBotEscalation({ ticket, customer, categoryLabel }) {
+export function emitBotEscalation({ ticket, customer, categoryLabel, channel }) {
   fire('bot_escalation', async () => ({
     recipients: [(await staffNumbers()).support],
     ticketId: ticket.ticketId,
     category: categoryLabel,
     safetyRelated: Boolean(ticket.safetyRelated),
-    channel: ticket.source,
+    channel: channel || ticket.source, // where this report came from (a duplicate keeps the first ticket's source)
     supportAlert: await supportAlertDetails(ticket, customer),
   }));
 }

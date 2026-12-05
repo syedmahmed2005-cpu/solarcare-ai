@@ -425,7 +425,9 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
 function enforceAssistantGuardrails(question, history, answer, knowledge, account) {
   const orders = account.orders || [];
   if (!answer?.answer?.trim()) return fallbackAnswer(question, knowledge, account);
-  if (answer.safetyRelated || SAFETY_PATTERN.test(question) || UNSAFE_ADVICE_PATTERN.test(answer.answer)) {
+  // Warnings such as "Do not open the inverter cover" are safe advice: only affirmative sentences are checked.
+  const affirmativeText = answer.answer.replace(/\b(do not|don't|never|avoid|please don't)\b[^.!?\n]*/gi, '');
+  if (answer.safetyRelated || SAFETY_PATTERN.test(question) || UNSAFE_ADVICE_PATTERN.test(affirmativeText)) {
     return fallbackAnswer(question, knowledge, account, { forceSafety: true });
   }
   if (SECRET_OUTPUT_PATTERN.test(answer.answer) || LEAK_OUTPUT_PATTERN.test(answer.answer)) {

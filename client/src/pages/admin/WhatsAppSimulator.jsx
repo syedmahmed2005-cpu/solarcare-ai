@@ -98,7 +98,10 @@ export default function AdminWhatsAppSimulator() {
   }, [senderMode, customerId]);
 
   useEffect(() => () => clearTimeout(pollRef.current), []);
-  useEffect(() => threadEnd.current?.scrollIntoView({ block: 'nearest' }), [thread]);
+  // Keeps the newest bubble in view (block body: scrollIntoView may return a Promise, not a clean-up).
+  useEffect(() => {
+    threadEnd.current?.scrollIntoView({ block: 'nearest' });
+  }, [thread]);
 
   // Adds the outbox entries of a poll to the thread (once each): replies to the sender as bot bubbles,
   // messages to others (technician, support, admin) as notes.

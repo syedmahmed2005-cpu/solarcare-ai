@@ -254,9 +254,9 @@ const REPLIES = {
     ur: (ref) => `ہم نے ٹیم کو ${ref} کے وزٹ کے لیے نیا وقت تلاش کرنے کا کہہ دیا ہے۔ نیا وقت آپ کو بھیج دیا جائے گا۔ آپ اپنا مناسب دن اور وقت لکھ کر بھیج سکتے ہیں۔`,
   },
   otherVisits: {
-    en: (refs) => `You also have a visit waiting for your answer: ${refs}. Reply 1 to confirm it or 2 for another time.`,
-    roman: (refs) => `Aap ki ek aur visit jawab ka intezar kar rahi hai: ${refs}. Confirm karne ke liye 1, doosre waqt ke liye 2 bhejein.`,
-    ur: (refs) => `آپ کا ایک اور وزٹ جواب کا منتظر ہے: ${refs}۔ کنفرم کرنے کے لیے 1، دوسرے وقت کے لیے 2 بھیجیں۔`,
+    en: (refs, n) => `You also have ${n > 1 ? `${n} visits` : 'a visit'} waiting for your answer: ${refs}. Reply 1 to confirm the next one or 2 for another time.`,
+    roman: (refs, n) => `Aap ki ${n > 1 ? `${n} aur visits` : 'ek aur visit'} jawab ka intezar kar rahi ${n > 1 ? 'hain' : 'hai'}: ${refs}. Agli visit confirm karne ke liye 1, doosre waqt ke liye 2 bhejein.`,
+    ur: (refs, n) => `آپ ${n > 1 ? `کے ${n} اور وزٹ` : 'کا ایک اور وزٹ'} جواب کے منتظر ہیں: ${refs}۔ اگلا وزٹ کنفرم کرنے کے لیے 1، دوسرے وقت کے لیے 2 بھیجیں۔`,
   },
   ticketCreated: {
     en: (id, order) => `I have passed this to our support team: ticket ${id}${order ? ` for order ${order}` : ''}.`,
@@ -372,7 +372,7 @@ async function handleVisitAnswer({ user, phone, text, lang, replies }) {
     ? REPLIES.visitConfirmed[lang](ticket.ticketId, pkWhen(visit.scheduledAt), visit.technician?.name || 'SolarCare technician')
     : REPLIES.visitChange[lang](ticket.ticketId)];
   const others = waiting.filter((t) => t.ticketId !== ticket.ticketId);
-  if (others.length) lines.push('', REPLIES.otherVisits[lang](others.map((t) => `${t.ticketId} (${pkWhen(t.appointment.scheduledAt)})`).join(', ')));
+  if (others.length) lines.push('', REPLIES.otherVisits[lang](others.map((t) => `${t.ticketId} (${pkWhen(t.appointment.scheduledAt)})`).join(', '), others.length));
   replies.push({ to: phone, text: lines.join('\n'), event: response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested' });
   return response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested';
 }
@@ -387,13 +387,16 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     || orders[0];
   if (!order) return { lines: [REPLIES.noOrderForTicket[lang](support)] };
 
-  // A non-safety request while a ticket from this chat is still open does not open (or alert) again.
-  if (session.ticket && !answer.safetyRelated) {
-    const open = await Ticket.findOne({ _id: session.ticket, status: { $in: OPEN_TICKET_STATUSES } }, 'ticketId');
-    if (open) return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
-  }
-
   const category = CATEGORY_LABELS[answer.category] ? answer.category : answer.safetyRelated ? 'wiring' : 'other';
+
+  // Asking again for a person (or about the same problem) while this chat's ticket is open does not
+  // open or alert again; a different problem, or a safety report, goes through createTicketFromBot.
+  if (session.ticket && !answer.safetyRelated) {
+    const open = await Ticket.findOne({ _id: session.ticket, status: { $in: OPEN_TICKET_STATUSES } }, 'ticketId category');
+    if (open && (open.category === category || category === 'other')) {
+      return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
+    }
+  }
   const { ticket, duplicate } = await createTicketFromBot({
     customerId: user._id,
     orderId: order.id,
@@ -514,10 +517,12 @@ export async function handleInbound(req, res) {
   session.messages[session.messages.length - 1].text = storedQuestion.slice(0, 2000);
   const wantsHuman = HUMAN_PATTERN.test(text);
   const escalate = !answer.outOfScope && (answer.escalationNeeded || answer.safetyRelated || wantsHuman);
-  const lines = [answer.answer];
   let extra = {};
+  const lines = [answer.answer];
 
   if (user && escalate) {
+    // WhatsApp opens the ticket at once, so drop a closing "Would you like me to create a ticket?" question.
+    lines[0] = answer.answer.replace(/\n*[^\n]*\b(would you like|shall i|should i|do you want|kya main|kya aap chahte)\b[^\n]*\?\s*$/i, '').trim() || answer.answer;
     const result = await escalateFromWhatsapp({ user, session, answer, text, orders, knownOrder, wantsHuman, lang, support });
     lines.push('', ...result.lines);
     extra = { ticketId: result.ticketId || null, duplicateTicket: Boolean(result.duplicate || result.existing), visitBooked: Boolean(result.visitBooked) };
