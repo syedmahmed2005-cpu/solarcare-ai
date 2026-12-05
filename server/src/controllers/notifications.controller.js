@@ -3,10 +3,13 @@
 // address or writes email content), and unmarks a follow-up whose send failed so it is retried.
 import Appointment from '../models/Appointment.js';
 import { ApiError } from '../utils/ApiError.js';
-import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge } from '../services/notify.js';
+import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge,
+  notifyWarrantyExpiry, notifyMaintenanceReminder,
+} from '../services/notify.js';
 import { CATEGORY_LABELS } from '../services/tickets.js';
 import { overdueTicketsByIds, ticketFollowUpsByIds } from './tickets.controller.js';
 import { overdueJobsByIds } from './technicians.controller.js';
+import { warrantyReminderForEmail } from './warranties.controller.js';
 
 
 // Short name of what the job is about: the complaint for a visit, the system for an installation.
@@ -86,6 +89,17 @@ export const INTERNAL_EMAIL_TYPES = {
     const tickets = (await ticketFollowUpsByIds(ticketIds)).filter((t) => t.kind === 'admin_stale');
     if (!tickets.length) throw ApiError.badRequest('None of these tickets is waiting for an update');
     return notifyStaleTicketsNudge({ tickets });
+  },
+  // Customer: warranty-expiry or preventive-maintenance reminder (reminderKeys from the due list)
+  warranty_expiry: async ({ warrantyId, reminderKeys = [] }) => {
+    const reminder = await warrantyReminderForEmail(warrantyId, reminderKeys);
+    if (!reminder || reminder.kind !== 'warranty_expiry') throw ApiError.badRequest('No warranty parts match these reminder keys');
+    return notifyWarrantyExpiry({ reminder });
+  },
+  maintenance_reminder: async ({ warrantyId, reminderKeys = [] }) => {
+    const reminder = await warrantyReminderForEmail(warrantyId, reminderKeys);
+    if (!reminder || reminder.kind !== 'maintenance') throw ApiError.badRequest('Not a maintenance reminder');
+    return notifyMaintenanceReminder({ reminder });
   },
 };
 

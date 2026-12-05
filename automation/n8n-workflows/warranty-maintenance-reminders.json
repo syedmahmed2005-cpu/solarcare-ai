@@ -1,0 +1,389 @@
+{
+  "id": "ddgo6Yw1oXrRRNWh",
+  "name": "Warranty & Maintenance Reminders",
+  "active": true,
+  "nodes": [
+    {
+      "id": "67900a94-27bf-52b7-884c-a2f5840db3d6",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ],
+      "parameters": {
+        "content": "## Warranty & Maintenance Reminders\n**Every day at 10:00 PKT** (`GET /api/internal/warranties/reminders-due`):\n- **Warranty expiry**: a part's warranty ends in **30 days** or **7 days** → customer WhatsApp + email (`warranty_expiry`).\n- **Preventive maintenance**: every **6 months** after installation → panel cleaning + system check reminder with a link to book a visit (WhatsApp + email `maintenance_reminder`).\n\nEach reminder goes **only once**: the workflow marks its keys first (`POST /api/internal/warranties/reminders/sent`, stored in `Warranty.remindersSent`) and only sends what was marked.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (e.g. a date near a warranty end) to `/webhook/test-warranty-reminders`, then disable it again.",
+        "width": 640,
+        "height": 380
+      }
+    },
+    {
+      "id": "de9fbc45-025c-5730-8b27-f10cf44bedbe",
+      "name": "Every day 10:00 (PKT)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fbe2fa27-82bb-5f22-8af8-187af4db7d83",
+      "name": "Test webhook",
+      "webhookId": "296c2126-2c42-5982-9e0c-b78f5a1aa5ef",
+      "disabled": true,
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-warranty-reminders",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "6aab9318-7b45-5710-a70d-3164883d5ad9",
+      "name": "Pick the time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Time to check: the test webhook may pass {\"now\":\"2026-12-06T09:00:00+05:00\"}; the schedule uses the real time.\n// {\"simulateFailure\": true} (test webhook only) treats every send as failed, to test the retry.\nconst body = $input.first().json.body || {};\nconst now = body.now && !Number.isNaN(Date.parse(body.now)) ? String(body.now) : '';\nreturn [{ json: { now, simulateFailure: body.simulateFailure === true } }];\n"
+      }
+    },
+    {
+      "id": "4094b36d-b182-5e9c-b7f9-49f3192d1eb3",
+      "name": "Reminders due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/warranties/reminders-due",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "now",
+              "value": "={{ $json.now }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "33fd8f06-f269-5c76-83a0-9236aff109ab",
+      "name": "Anything due?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Stop when nothing is due; otherwise the reminder keys to mark.\nconst items = ($input.first().json.reminders || []).map((r) => ({ warrantyId: r.warrantyId, keys: r.keys }));\nreturn items.length ? [{ json: { items } }] : [];\n"
+      }
+    },
+    {
+      "id": "229e36f0-6674-5134-bb35-fdf7ae99080d",
+      "name": "Mark reminders sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/warranties/reminders/sent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ items: $json.items }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "760ae0bb-de86-52ff-ab69-d5cc9e4076bc",
+      "name": "Reminders to send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One item per reminder this run marked (never twice).\nconst marked = new Set(($input.first().json.marked || []).map((m) => `${m.warrantyId}|${m.keys.join(',')}`));\nreturn ($('Reminders due').first().json.reminders || [])\n  .filter((r) => marked.has(`${r.warrantyId}|${r.keys.join(',')}`))\n  .map((r) => ({ json: r }));\n"
+      }
+    },
+    {
+      "id": "de3677d9-b063-5280-a103-cef3b4b236c5",
+      "name": "WhatsApp messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Customer WhatsApp: warranty ending soon, or time for preventive maintenance.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nreturn $input.all().map(({ json: r }) => {\n  const text = r.kind === 'maintenance'\n    ? [\n        `Hi ${first(r.customer.name)}, it has been ${r.monthsSinceInstallation} months since your SolarCare system (${r.orderId}) was installed. Time for a check-up!`,\n        '',\n        'We recommend a *panel cleaning and a full system check* every 6 months to keep your output high. Book a maintenance visit here:',\n        r.link,\n        '',\n        'Please do not climb on the roof or open the inverter yourself: our technicians do this safely.',\n      ]\n    : [\n        `Hi ${first(r.customer.name)}, a reminder from SolarCare: part of the warranty on your solar system (${r.orderId}) ends *${r.window === 7 ? 'within a week' : 'in about a month'}*:`,\n        ...r.parts.map((p) => `- ${p.item}: ends ${p.endDate}`),\n        '',\n        'If you have noticed any problem, please report it before then so it is still covered. Your warranty:',\n        r.link,\n      ];\n  return { json: { to: r.customer.phone || '', text: text.join('\\n'), mediaUrl: '', event: r.kind === 'maintenance' ? 'maintenance_reminder' : 'warranty_expiry', sourceWorkflow: 'Warranty & Maintenance Reminders' } };\n});\n"
+      }
+    },
+    {
+      "id": "82ec799b-f8e3-51ab-bd2d-8f13047d8d8a",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "4bde0a7f-8548-523d-9d9a-d61f59d2c111",
+      "name": "Email the customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/internal/email/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.INTERNAL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: $json.kind === \"maintenance\" ? \"maintenance_reminder\" : \"warranty_expiry\", warrantyId: $json.warrantyId, reminderKeys: $json.keys }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every day 10:00 (PKT)": {
+      "main": [
+        [
+          {
+            "node": "Pick the time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test webhook": {
+      "main": [
+        [
+          {
+            "node": "Pick the time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the time": {
+      "main": [
+        [
+          {
+            "node": "Reminders due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminders due": {
+      "main": [
+        [
+          {
+            "node": "Anything due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything due?": {
+      "main": [
+        [
+          {
+            "node": "Mark reminders sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark reminders sent": {
+      "main": [
+        [
+          {
+            "node": "Reminders to send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminders to send": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp messages",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp messages": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
+  }
+}

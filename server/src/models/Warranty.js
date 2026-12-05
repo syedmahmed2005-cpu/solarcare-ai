@@ -18,6 +18,9 @@ const warrantySchema = new mongoose.Schema(
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     status: { type: String, enum: ['active', 'expired', 'void'], default: 'active' },
+    // Reminders n8n already sent (each only once): "expiry:<equipment line id>:30" / ":7" (days
+    // before that part's warranty ends) and "maintenance:<n>" (preventive maintenance every 6 months).
+    remindersSent: [String],
   },
   { timestamps: true },
 );

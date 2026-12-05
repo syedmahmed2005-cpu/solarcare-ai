@@ -814,3 +814,59 @@ export async function notifyStaleTicketsNudge({ tickets = [] }) {
     },
   });
 }
+
+// Warranty expiry (30 / 7 days before a part's warranty ends) -> customer.
+export async function notifyWarrantyExpiry({ reminder }) {
+  const r = reminder;
+  const first = r.customer.name.split(' ')[0];
+  const when = r.window === 7 ? 'within a week' : 'in about a month';
+  return sendTemplated({
+    to: r.customer.email,
+    toName: r.customer.name,
+    userId: r.customer._id,
+    type: 'warranty_expiry',
+    subject: `Your SolarCare warranty ends ${when} — ${r.orderId}`,
+    payload: { warrantyId: r.warrantyId, window: r.window },
+    content: {
+      preheader: `${r.parts.map((p) => p.item).join(', ')}: warranty ends ${when}.`,
+      label: 'Warranty reminder',
+      title: `Your warranty ends ${when}`,
+      paragraphs: [
+        `Hi ${first}, part of the warranty on your solar system (installed on ${r.installedOn}) ends ${when}.`,
+        'If you have noticed any problem, please report it before the end date so it is still covered.',
+      ],
+      rows: [['Order', r.orderId], ...r.parts.map((p) => [p.item, `Warranty ends ${p.endDate}${p.model ? ` · ${p.model}` : ''}`])],
+      cta: { text: 'View your warranty', url: r.link },
+    },
+  });
+}
+
+// Preventive maintenance (every 6 months after installation) -> customer, with a link to book a visit.
+export async function notifyMaintenanceReminder({ reminder }) {
+  const r = reminder;
+  const first = r.customer.name.split(' ')[0];
+  return sendTemplated({
+    to: r.customer.email,
+    toName: r.customer.name,
+    userId: r.customer._id,
+    type: 'maintenance_reminder',
+    subject: `Time for your solar system check-up — ${r.orderId}`,
+    payload: { warrantyId: r.warrantyId, number: r.number },
+    content: {
+      preheader: 'Panel cleaning and a system check keep your output high.',
+      label: 'Preventive maintenance',
+      title: 'Time for a check-up',
+      paragraphs: [
+        `Hi ${first}, it has been ${r.monthsSinceInstallation} months since your solar system was installed (${r.installedOn}).`,
+        'Dust and dirt on the panels lower your output. We recommend a panel cleaning and a full system check (inverter, wiring and connections) every 6 months.',
+      ],
+      rows: [
+        ['Order', r.orderId],
+        ['Installed on', r.installedOn],
+        ['Recommended', 'Panel cleaning + system check'],
+      ],
+      highlight: 'Please do not climb on the roof or open the inverter yourself: our technicians do this safely.',
+      cta: { text: 'Book a maintenance visit', url: r.link },
+    },
+  });
+}

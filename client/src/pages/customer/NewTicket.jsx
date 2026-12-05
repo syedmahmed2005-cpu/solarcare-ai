@@ -1,4 +1,5 @@
 // Customer interface new complaint (/customer/tickets/new?order=SC-…): order, category,
+// (&topic=maintenance from the maintenance reminder prefills a maintenance-visit request),
 // description and optional photos. The server classifies it (Gemini), checks for an open
 // duplicate and shows safety advice when needed.
 import { useState } from 'react';
@@ -13,7 +14,12 @@ export default function NewTicket() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const orders = useApiData('/customer/orders');
-  const [form, setForm] = useState({ orderCode: params.get('order') || '', category: '', description: '' });
+  const maintenance = params.get('topic') === 'maintenance';
+  const [form, setForm] = useState({
+    orderCode: params.get('order') || '',
+    category: maintenance ? 'other' : '',
+    description: maintenance ? 'Preventive maintenance visit: please clean the solar panels and check the system (inverter, wiring and connections).' : '',
+  });
   const [files, setFiles] = useState([]);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
