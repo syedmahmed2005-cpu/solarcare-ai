@@ -17,6 +17,7 @@ import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateString, pkDateFromString, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
+import { config } from '../config/env.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
 import { emitInstallationCompleted } from '../services/events.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
@@ -386,6 +387,58 @@ export async function updateMyAvailability(req, res) {
   });
   await profile.save();
   res.json({ success: true, availability: profile.availability, leaveDays: days });
+}
+
+// =====================================================================
+// Internal (n8n): technician morning schedule
+// =====================================================================
+
+// GET /api/internal/technicians/today-jobs?date=YYYY-MM-DD — every active technician with open jobs
+// on that Pakistan day (default today), jobs in time order, with what the WhatsApp list needs.
+export async function listTodayJobsForSchedule(req, res) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : pkDateString();
+  const { start, end } = pkDayRange(date);
+  const jobs = await Appointment.find({ status: { $in: ACTIVE_JOB_STATUSES }, scheduledAt: { $gte: start, $lt: end } })
+    .sort({ scheduledAt: 1 })
+    .populate('technician', 'name phone role isActive')
+    .populate('customer', 'name phone')
+    .populate({ path: 'order', select: 'orderId system package', populate: { path: 'package', select: 'name' } })
+    .populate('ticket', 'ticketId category safetyRelated')
+    .lean();
+
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const time = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' });
+  const byTechnician = new Map();
+  for (const job of jobs) {
+    const tech = job.technician;
+    if (!tech || tech.role !== 'technician' || !tech.isActive) continue;
+    if (!byTechnician.has(String(tech._id))) byTechnician.set(String(tech._id), { id: tech._id, name: tech.name, phone: tech.phone || null, jobs: [] });
+    const isVisit = job.type === 'service';
+    byTechnician.get(String(tech._id)).jobs.push({
+      time: time(job.scheduledAt),
+      scheduledAt: job.scheduledAt,
+      durationHours: job.durationHours,
+      type: isVisit ? 'Service visit' : 'Installation',
+      status: job.status,
+      reference: job.ticket?.ticketId || job.order?.orderId || '',
+      details: isVisit
+        ? `${CATEGORY_LABELS[job.ticket?.category] || 'Complaint'}${job.ticket?.safetyRelated ? ' (SAFETY)' : ''}`
+        : job.order?.system?.name || job.order?.package?.name || 'Solar system',
+      customer: { name: job.customer?.name || '', phone: job.customer?.phone || null },
+      address: job.location?.address || '',
+      mapUrl: job.location?.mapUrl || '',
+      jobLink: `${base}/technician/jobs/${job._id}`,
+    });
+  }
+  const technicians = [...byTechnician.values()];
+  res.json({
+    success: true,
+    date,
+    dateText: new Date(`${date}T12:00:00+05:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }),
+    technicianCount: technicians.length,
+    jobCount: technicians.reduce((n, t) => n + t.jobs.length, 0),
+    technicians,
+  });
 }
 
 // =====================================================================

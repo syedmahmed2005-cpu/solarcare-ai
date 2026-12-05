@@ -5,9 +5,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
-  getMyAvailability, updateMyAvailability, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
+  getMyAvailability, updateMyAvailability, listTodayJobsForSchedule, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
 } from '../controllers/technicians.controller.js';
-import { allow } from '../middleware/auth.js';
+import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { uploadPhotos, MAX_PHOTOS_PER_UPLOAD } from '../middleware/upload.js';
 import { pkPhoneField, passwordField, pkDateString } from '../utils/helpers.js';
@@ -87,5 +87,8 @@ router.get('/admin/technicians', allow('admin'), listTechnicians);
 router.post('/admin/technicians', allow('admin'), validate(createTechnicianSchema), createTechnician);
 router.patch('/admin/technicians/:id', allow('admin'), validate(updateTechnicianSchema), updateTechnician);
 router.patch('/admin/technicians/:id/password', allow('admin'), validate(z.object({ password: passwordField() })), resetTechnicianPassword);
+
+// n8n (internal): today's jobs per technician for the morning WhatsApp schedule
+router.get('/internal/technicians/today-jobs', internalOnly, listTodayJobsForSchedule);
 
 export default router;
