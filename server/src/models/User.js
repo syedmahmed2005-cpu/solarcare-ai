@@ -25,6 +25,12 @@ const userSchema = new mongoose.Schema(
     avatarUrl: String,
     isActive: { type: Boolean, default: true },
     whatsappOptOut: { type: Boolean, default: false }, // true after the customer replies STOP (handled later)
+    // The visit whose location pin we asked this customer to share on WhatsApp (set with the ETA
+    // message); the incoming WhatsApp workflow forwards the pin to that visit's technician.
+    awaitingLocationFor: {
+      appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+      requestedAt: Date,
+    },
     lastLoginAt: Date,
   },
   { timestamps: true },

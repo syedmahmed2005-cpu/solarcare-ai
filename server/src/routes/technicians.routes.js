@@ -1,13 +1,13 @@
 // Technicians module routes. Technician interface: /api/technician/... (dashboard, jobs, status,
 // notes, photos, completion, availability). Admin interface: /api/admin/technicians
 // (create, list, edit, deactivate). n8n: /api/internal/technicians/today-jobs and
-// /api/internal/appointments/* (reminders).
+// /api/internal/appointments/* (reminders, ETA + location request).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
   getMyAvailability, updateMyAvailability, listTodayJobsForSchedule,
-  listRemindersDue, markReminderSent, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
+  listRemindersDue, markReminderSent, listEtaDue, markEtaSent, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
 } from '../controllers/technicians.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -95,5 +95,8 @@ router.get('/internal/technicians/today-jobs', internalOnly, listTodayJobsForSch
 // n8n (internal): appointment reminders (about 24 h before)
 router.get('/internal/appointments/reminders-due', internalOnly, listRemindersDue);
 router.post('/internal/appointments/:id/reminder-sent', internalOnly, markReminderSent);
+// n8n (internal): ETA + location request shortly before a visit or when the technician is on the way
+router.get('/internal/appointments/eta-due', internalOnly, listEtaDue);
+router.post('/internal/appointments/:id/eta-sent', internalOnly, markEtaSent);
 
 export default router;

@@ -465,7 +465,7 @@ export async function listTodayJobsForSchedule(req, res) {
 }
 
 // =====================================================================
-// Internal (n8n): appointment reminders
+// Internal (n8n): appointment reminders and ETA + location request
 // =====================================================================
 
 // Reminder window: jobs starting between 2 and 25 hours from now (the hourly run reaches each
@@ -498,6 +498,51 @@ export async function markReminderSent(req, res) {
   const existing = await Appointment.findById(req.params.id, 'reminderSentAt').lean();
   if (!existing) throw ApiError.notFound('Job not found');
   res.json({ success: true, appointmentId: existing._id, alreadySent: true, reminderSentAt: existing.reminderSentAt });
+}
+
+// ETA window: scheduled jobs starting within the next 60 minutes (or up to 30 minutes late).
+const ETA_BEFORE_MINUTES = 60;
+const ETA_LATE_MINUTES = 30;
+
+// GET /api/internal/appointments/eta-due?now=ISO — jobs whose ETA message is due: the technician
+// tapped "On the way", or a scheduled job starts within the next 60 minutes.
+export async function listEtaDue(req, res) {
+  const now = followUpNow(req);
+  const jobs = await followUpJobsQuery({
+    etaSent: { $ne: true },
+    $or: [
+      { status: 'en_route', scheduledAt: { $gte: new Date(now.getTime() - 12 * 3600000) } },
+      {
+        status: 'scheduled',
+        scheduledAt: { $gte: new Date(now.getTime() - ETA_LATE_MINUTES * 60000), $lte: new Date(now.getTime() + ETA_BEFORE_MINUTES * 60000) },
+      },
+    ],
+  });
+  const due = jobs.filter(hasActiveTechnician).map((job) => ({
+    ...followUpJobView(job),
+    reason: job.status === 'en_route' ? 'on_the_way' : 'starting_soon',
+    minutesToStart: Math.round((new Date(job.scheduledAt) - now) / 60000),
+  }));
+  res.json({ success: true, now, count: due.length, jobs: due });
+}
+
+// POST /api/internal/appointments/:id/eta-sent — marks the ETA message as sent (only once) and
+// remembers on the customer that we are waiting for their location pin for this job.
+export async function markEtaSent(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound('Job not found');
+  const sentAt = new Date();
+  const job = await Appointment.findOneAndUpdate(
+    { _id: req.params.id, etaSent: { $ne: true } },
+    { $set: { etaSent: true, etaSentAt: sentAt } },
+    { returnDocument: 'after' },
+  );
+  if (!job) {
+    const existing = await Appointment.findById(req.params.id, 'etaSentAt').lean();
+    if (!existing) throw ApiError.notFound('Job not found');
+    return res.json({ success: true, appointmentId: existing._id, alreadySent: true, etaSentAt: existing.etaSentAt });
+  }
+  await User.updateOne({ _id: job.customer }, { $set: { awaitingLocationFor: { appointment: job._id, requestedAt: sentAt } } });
+  res.json({ success: true, appointmentId: job._id, alreadySent: false, etaSentAt: job.etaSentAt, awaitingLocation: true });
 }
 
 // =====================================================================

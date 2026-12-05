@@ -1,9 +1,10 @@
 // WhatsApp module routes. n8n (X-Internal-Key): /api/internal/whatsapp/outbox (log a dry-run or
-// live message) and /api/internal/whatsapp/can-send (may this number get a message?).
+// live message), /api/internal/whatsapp/can-send (may this number get a message?) and
+// /api/internal/whatsapp/awaiting-location (which visit a customer's location pin is for).
 // Admin: /api/admin/whatsapp/outbox (the WhatsApp Outbox page). The backend never calls WAHA.
 import { Router } from 'express';
 import { z } from 'zod';
-import { logOutboxMessage, canSend, listOutbox } from '../controllers/whatsapp.controller.js';
+import { logOutboxMessage, canSend, awaitingLocation, listOutbox } from '../controllers/whatsapp.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -25,6 +26,7 @@ const router = Router();
 
 router.post('/internal/whatsapp/outbox', internalOnly, validate(outboxSchema), logOutboxMessage);
 router.get('/internal/whatsapp/can-send', internalOnly, canSend);
+router.get('/internal/whatsapp/awaiting-location', internalOnly, awaitingLocation);
 
 router.get('/admin/whatsapp/outbox', allow('admin'), listOutbox);
 

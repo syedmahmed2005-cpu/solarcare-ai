@@ -1,7 +1,9 @@
 // WhatsApp module controller. All WhatsApp is sent by n8n (shared "Send WhatsApp" sub-workflow);
 // the backend only answers "may this number get a message?" (can-send) and keeps the log of
 // every message in Notification (channel "whatsapp"), shown on the admin WhatsApp Outbox page.
+// It also tells the incoming WhatsApp workflow which visit a customer's location pin is for.
 import Notification from '../models/Notification.js';
+import Appointment from '../models/Appointment.js';
 import User from '../models/User.js';
 import { config } from '../config/env.js';
 import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex } from '../utils/helpers.js';
@@ -67,6 +69,36 @@ export async function canSend(req, res) {
     recipient: user ? { name: user.name, role: user.role } : null,
     sentToday,
     dailyCap,
+  });
+}
+
+// A location pin is forwarded only while the visit is open and the request is under 12 hours old.
+const LOCATION_REQUEST_HOURS = 12;
+
+// GET /api/internal/whatsapp/awaiting-location?phone=923XXXXXXXXX — is this customer's location pin
+// expected for a visit (asked in the ETA message)? Returns the visit and the technician to forward it to.
+export async function awaitingLocation(req, res) {
+  const phone = normalizePkPhone(String(req.query.phone || ''));
+  const user = isValidPkMobile(phone) ? await User.findOne({ phone }, 'name phone awaitingLocationFor').lean() : null;
+  const pending = user?.awaitingLocationFor;
+  const fresh = pending?.appointment && pending.requestedAt > new Date(Date.now() - LOCATION_REQUEST_HOURS * 3600000);
+  const job = fresh
+    ? await Appointment.findOne({ _id: pending.appointment, status: { $in: ['scheduled', 'en_route', 'in_progress'] } })
+        .populate('technician', 'name phone')
+        .populate('order', 'orderId')
+        .populate('ticket', 'ticketId')
+        .lean()
+    : null;
+  if (!job) return res.json({ success: true, waiting: false });
+  res.json({
+    success: true,
+    waiting: true,
+    appointmentId: job._id,
+    reference: job.ticket?.ticketId || job.order?.orderId || '',
+    type: job.type === 'service' ? 'Service visit' : 'Installation',
+    requestedAt: pending.requestedAt,
+    customer: { name: user.name, phone: user.phone },
+    technician: { name: job.technician?.name || '', phone: job.technician?.phone || null },
   });
 }
 
