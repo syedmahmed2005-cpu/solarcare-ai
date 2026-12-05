@@ -29,7 +29,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - The API reads and writes data in **MongoDB Atlas** through **Mongoose** models.
 - Outside services:
   - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
-  - **Brevo** sends emails through its HTTP API, from `noreply@solarcares.tech` (the `solarcares.tech` domain is authenticated in Brevo).
+  - **Brevo** sends emails through its HTTP API, from `noreply@solarcares.tech` (the `solarcares.tech` domain is authenticated in Brevo). Admin alerts go to the `adminNotificationEmail` setting, or to `ADMIN_EMAIL` from `server/.env` until that setting is saved.
   - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored.
   - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
   - **Chatwoot** *(planned, waits for a WhatsApp number)* will provide the public website widget and human agent inbox. Its Agent Bot adapter will reuse the same channel-independent assistant logic; the current portal page is for signed-in customers, not a replacement public chat widget.

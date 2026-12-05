@@ -181,7 +181,7 @@ const SETTINGS = [
   },
   {
     key: 'adminNotificationEmail',
-    value: config.brevo.senderEmail || '',
+    value: config.adminEmail, // from ADMIN_EMAIL, never the no-reply sender
     description: 'Email address that receives admin alerts (e.g. new payment proofs)',
   },
 ];
