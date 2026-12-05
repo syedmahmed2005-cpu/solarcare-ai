@@ -31,16 +31,16 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 | Email | Brevo transactional email **HTTP API** (not SMTP — SMTP ports may be blocked on Render) |
 | WhatsApp | WAHA Core (self-hosted in Docker on the user's laptop), reached **only through n8n** |
 | Automations | n8n (self-hosted in Docker on the user's laptop) |
-| Customer chat + human handoff | Chatwoot (self-hosted in Docker on the user's laptop, with WAHA and n8n) |
+| Customer chat + human handoff | Chatwoot Cloud (live managed host at `https://app.chatwoot.com` — no Docker/self-hosting) |
 | AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
 | RAG | Gemini embeddings `gemini-embedding-001` (3072 dimensions) + MongoDB Atlas Vector Search (fallback: cosine similarity in Node if the index cannot be created) |
 | Testing | Manual testing by the user + quick checks in the Claude browser pane (no automated test suite) |
-| Hosting | Backend on Render, frontend on Vercel, WAHA + n8n + Chatwoot local via tunnel |
+| Hosting | Backend on Render, frontend on Vercel, Chatwoot live on Chatwoot Cloud (`https://app.chatwoot.com`), WAHA + n8n local via tunnel |
 | Version control | Git + GitHub (repo: syedmahmed2005-cpu/solarcare-ai) |
 
-**Chatwoot is required.** It is self-hosted in Docker on the user's laptop together with WAHA and n8n (set up later). The website chat and the human handoff run through Chatwoot (its website widget and agent inbox); our Gemini bot is connected as a Chatwoot **Agent Bot** via webhook. **Do not build our own chat widget.** Keep the bot a channel-independent service (`services/ai`) with thin adapters: Chatwoot (web) and WhatsApp (via WAHA).
+**Chatwoot is required.** It is hosted live on **Chatwoot Cloud** (`https://app.chatwoot.com` — not self-hosted in Docker). The website chat and the human handoff run through Chatwoot (its website widget and agent inbox); our Gemini bot is connected as a Chatwoot **Agent Bot** via webhook. **Do not build our own chat widget.** Keep the bot a channel-independent service (`services/assistant.js` + `services/ai.js`) with thin adapters: Chatwoot (web) and WhatsApp (via n8n + WAHA).
 
-**Automation & Chatwoot status:** WAHA + n8n + Chatwoot run in Docker (`automation/docker-compose.yml`). The Chatwoot website widget (`ChatWidget.jsx`) and Agent Bot adapter (`services/assistant.js`, `POST /api/webhooks/chatwoot`) are built; connecting a real WhatsApp number waits until the number is arranged (WhatsApp flows run in dry-run mode first).
+**Automation & Chatwoot status:** WAHA + n8n run in Docker (`automation/docker-compose.yml`). Chatwoot runs live on Chatwoot Cloud (`https://app.chatwoot.com`), and the Chatwoot website widget (`ChatWidget.jsx`) + Agent Bot adapter (`services/assistant.js`, `POST /api/webhooks/chatwoot`) are built; connecting a real WhatsApp number waits until the number is arranged (WhatsApp flows run in dry-run mode first).
 
 **WhatsApp architecture (decided):**
 - **All WhatsApp goes through n8n. The backend never calls WAHA directly.**
@@ -75,7 +75,7 @@ solarcare-ai/
       seed/        seed.js
     scripts/       check-services.js
   automation/
-    docker-compose.yml   WAHA (Core) + n8n + Chatwoot on one Docker network
+    docker-compose.yml   WAHA (Core) + n8n on one Docker network
     .env.example         names of the automation secrets (real values in automation/.env, gitignored)
     n8n-workflows/       exported workflow JSON files
   docs/PROJECT_OVERVIEW.md   architecture, folder map, walkthrough, modules, viva Q&A
@@ -211,11 +211,11 @@ Two themes; **every page must work in both.** Default follows the system setting
 - Shared pieces: `btn-primary`, `btn-solar`, `btn-ghost`, `card`, `input`, `label-caps`, `accent-underline`, `text-gradient-care/solar`, `<Alert>`, `<Badge>`, `components/ui.jsx`. Use the `light:` / `dark:` variants only for rare one-off tweaks.
 
 ## 10. Environment variables (names only)
-**Automation & Chatwoot status:** WAHA + n8n + Chatwoot run in Docker (`automation/docker-compose.yml`). The Chatwoot website widget (`ChatWidget.jsx`) and Agent Bot adapter (`services/assistant.js`, `POST /api/webhooks/chatwoot`) are built; connecting a real WhatsApp number waits until the number is arranged (WhatsApp flows run in dry-run mode first).
+**Automation & Chatwoot status:** WAHA + n8n run in Docker (`automation/docker-compose.yml`). Chatwoot runs live on Chatwoot Cloud (`https://app.chatwoot.com`), and the Chatwoot website widget (`ChatWidget.jsx`) + Agent Bot adapter (`services/assistant.js`, `POST /api/webhooks/chatwoot`) are built; connecting a real WhatsApp number waits until the number is arranged (WhatsApp flows run in dry-run mode first).
 
 server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, BREVO_TEST_RECIPIENT (optional, only for `npm run check`), ADMIN_EMAIL, GMAIL_IMAP_USER, GMAIL_APP_PASSWORD, MEEZAN_EMAIL_FROM, PAYMENT_EMAIL_LOOKBACK_MINUTES, GEMINI_API_KEY, CHATWOOT_URL, CHATWOOT_BOT_TOKEN, CHATWOOT_IDENTITY_SECRET, CHATWOOT_WEBHOOK_SECRET, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, WHATSAPP_ALLOWLIST, WHATSAPP_DAILY_CAP, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
 client/.env: `VITE_API_URL, VITE_CHATWOOT_BASE_URL, VITE_CHATWOOT_WEBSITE_TOKEN`
-automation/.env (Docker, gitignored; names in `automation/.env.example`): `WAHA_API_KEY` (same value as in server/.env), `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_API_KEY` (n8n public API, used by `automation/n8n-api.mjs`), `INTERNAL_API_KEY` (same value as in server/.env), `CHATWOOT_SECRET_KEY_BASE`, `CHATWOOT_PG_PASSWORD`, `CHATWOOT_REDIS_PASSWORD`. `WHATSAPP_DRY_RUN=true`, `WHATSAPP_DELAY_SECONDS` (8), `BACKEND_URL`, `WAHA_URL` and `WAHA_SESSION` are set for n8n in `docker-compose.yml`.
+automation/.env (Docker, gitignored; names in `automation/.env.example`): `WAHA_API_KEY` (same value as in server/.env), `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_API_KEY` (n8n public API, used by `automation/n8n-api.mjs`), `INTERNAL_API_KEY` (same value as in server/.env). `WHATSAPP_DRY_RUN=true`, `WHATSAPP_DELAY_SECONDS` (8), `BACKEND_URL`, `WAHA_URL` and `WAHA_SESSION` are set for n8n in `docker-compose.yml`.
 The backend's `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION` are not used by backend code, because only n8n talks to WAHA. `WHATSAPP_ALLOWLIST` (comma-separated 923XXXXXXXXX numbers allowed in live mode) and `WHATSAPP_DAILY_CAP` (default 50 per mode) are read by `/api/internal/whatsapp/can-send`.
 
 ## 10a. Setup notes (verified)

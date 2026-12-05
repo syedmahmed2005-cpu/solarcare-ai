@@ -1,5 +1,6 @@
-# SolarCare automation stack (local laptop): WAHA Core (WhatsApp HTTP API) + n8n + Chatwoot on one network.
+# SolarCare automation stack (local laptop): WAHA Core (WhatsApp HTTP API) + n8n on one network.
 # All WhatsApp goes through n8n; the backend never calls WAHA (CLAUDE.md section 3).
+# Chatwoot runs live on Chatwoot Cloud (https://app.chatwoot.com), not in Docker.
 # Secrets come from automation/.env (gitignored); see automation/.env.example for the names.
 # Start: docker compose -f automation/docker-compose.yml up -d   Stop: ... down
 name: solarcare-automation
@@ -63,107 +64,10 @@ services:
     networks:
       - solarcare
 
-  chatwoot-postgres:
-    image: pgvector/pgvector:pg16
-    container_name: solarcare-chatwoot-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: chatwoot_production
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
-    volumes:
-      - chatwoot_postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot_production"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - solarcare
-
-  chatwoot-redis:
-    image: redis:7-alpine
-    container_name: solarcare-chatwoot-redis
-    restart: unless-stopped
-    command: redis-server --requirepass ${CHATWOOT_REDIS_PASSWORD}
-    volumes:
-      - chatwoot_redis:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${CHATWOOT_REDIS_PASSWORD}", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - solarcare
-
-  chatwoot-web:
-    image: chatwoot/chatwoot:latest
-    container_name: solarcare-chatwoot-web
-    restart: unless-stopped
-    ports:
-      - "3001:3000"
-    entrypoint: docker/entrypoints/rails.sh
-    command: sh -c "bundle exec rails db:chatwoot_prepare && bundle exec rails s -p 3000 -b 0.0.0.0"
-    environment:
-      TZ: Asia/Karachi
-      RAILS_ENV: production
-      INSTALLATION_ENV: docker
-      FRONTEND_URL: http://localhost:3001
-      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
-      POSTGRES_HOST: chatwoot-postgres
-      POSTGRES_DATABASE: chatwoot_production
-      POSTGRES_USERNAME: postgres
-      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
-      REDIS_URL: redis://:${CHATWOOT_REDIS_PASSWORD}@chatwoot-redis:6379
-      ENABLE_ACCOUNT_SIGNUP: "false"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - chatwoot_storage:/app/storage
-    depends_on:
-      chatwoot-postgres:
-        condition: service_healthy
-      chatwoot-redis:
-        condition: service_healthy
-    networks:
-      - solarcare
-
-  chatwoot-worker:
-    image: chatwoot/chatwoot:latest
-    container_name: solarcare-chatwoot-worker
-    restart: unless-stopped
-    entrypoint: docker/entrypoints/rails.sh
-    command: bundle exec sidekiq -C config/sidekiq.yml
-    environment:
-      TZ: Asia/Karachi
-      RAILS_ENV: production
-      INSTALLATION_ENV: docker
-      FRONTEND_URL: http://localhost:3001
-      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
-      POSTGRES_HOST: chatwoot-postgres
-      POSTGRES_DATABASE: chatwoot_production
-      POSTGRES_USERNAME: postgres
-      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
-      REDIS_URL: redis://:${CHATWOOT_REDIS_PASSWORD}@chatwoot-redis:6379
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - chatwoot_storage:/app/storage
-    depends_on:
-      chatwoot-postgres:
-        condition: service_healthy
-      chatwoot-redis:
-        condition: service_healthy
-    networks:
-      - solarcare
-
 volumes:
   waha_sessions:
   waha_media:
   n8n_data:
-  chatwoot_postgres:
-  chatwoot_redis:
-  chatwoot_storage:
 
 networks:
   solarcare:
