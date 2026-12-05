@@ -72,8 +72,6 @@ export async function matchMeezanPaymentEmail({ amount, reference }) {
       const from = (parsed.from?.value || []).map((entry) => entry.address?.toLowerCase()).filter(Boolean);
       if (!from.includes(config.paymentEmail.meezanFrom.toLowerCase())) continue;
       const subject = parsed.subject || message.envelope?.subject || '';
-      if (config.paymentEmail.meezanSubject && !subject.toLowerCase().includes(config.paymentEmail.meezanSubject.toLowerCase())) continue;
-
       const content = `${subject}\n${parsed.text || ''}`;
       if (!CREDIT_WORDS.test(content) || DEBIT_WORDS.test(content)) continue;
       if (!extractAmounts(content).has(target)) continue;

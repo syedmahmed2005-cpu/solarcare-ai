@@ -240,7 +240,7 @@ The customer fills in the order form and clicks **Place order**.
    - So two orders placed at the same moment can never get the same number.
 7. **How is the advance payment verified?**
    - The customer enters the amount and reference, then uploads a screenshot. Multer keeps the file in memory, and it is uploaded to **Cloudinary**.
-   - The API reads Gmail through read-only IMAP and considers only the configured Meezan sender (and optional subject). If the amount equals the expected advance and exactly one credit email contains that PKR amount within the last 30 minutes, the payment is auto-verified.
+   - The API reads Gmail through read-only IMAP and considers only the configured Meezan sender. Subject text is not used as a filter: the combined subject/body must describe a credit and contain the exact PKR amount. If the amount equals the expected advance and exactly one such email arrived within the last 30 minutes, the payment is auto-verified.
    - A duplicate email fingerprint, multiple candidates, no match, missing configuration or Gmail error leaves the payment pending. The admin then views the proof:
      - **Approve:** the status becomes Payment Verified, a receipt number is issued and the receipt is emailed.
      - **Reject:** requires a reason, which is emailed, and the customer can resubmit.

@@ -40,7 +40,6 @@ export const config = {
     user: env.GMAIL_IMAP_USER?.trim(),
     appPassword: env.GMAIL_APP_PASSWORD,
     meezanFrom: env.MEEZAN_EMAIL_FROM?.trim(),
-    meezanSubject: env.MEEZAN_EMAIL_SUBJECT?.trim(),
     lookbackMinutes: Math.max(1, Math.min(Number(env.PAYMENT_EMAIL_LOOKBACK_MINUTES) || 30, 120)),
   },
   gemini: {
