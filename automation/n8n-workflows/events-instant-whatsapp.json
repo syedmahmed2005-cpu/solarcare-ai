@@ -17,40 +17,14 @@
         "httpMethod": "POST",
         "path": "solarcare-events",
         "responseMode": "onReceived",
-        "options": {}
-      }
-    },
-    {
-      "id": "5b21333d-cc4a-4853-91bd-030a26ff669f",
-      "name": "Internal key valid?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        220,
-        600
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "307de017-1066-435c-b746-40ab32be191a",
-              "leftValue": "={{ $json.headers['x-internal-key'] }}",
-              "rightValue": "={{ $env.INTERNAL_API_KEY }}",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XC7n4Xx4OKgLtU19",
+          "name": "SolarCare internal key"
+        }
       }
     },
     {
@@ -701,23 +675,11 @@
       "main": [
         [
           {
-            "node": "Internal key valid?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Internal key valid?": {
-      "main": [
-        [
-          {
             "node": "Which event?",
             "type": "main",
             "index": 0
           }
-        ],
-        []
+        ]
       ]
     },
     "Which event?": {
