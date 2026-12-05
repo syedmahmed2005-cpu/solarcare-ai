@@ -62,6 +62,7 @@ const orderSchema = new mongoose.Schema(
         outcome: { type: String, enum: ['checking', 'matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },
         attempts: { type: Number, min: 0, max: 3 },
         checkedAt: Date,
+        nextRetryAt: Date,
         matchedEmailAt: Date,
         emailFingerprint: { type: String, index: { unique: true, sparse: true } },
       },

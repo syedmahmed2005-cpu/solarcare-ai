@@ -6,7 +6,9 @@ import KnowledgeChunk from '../models/KnowledgeChunk.js';
 import cloudinary, { uploadBuffer } from '../config/cloudinary.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/helpers.js';
-import { extractKnowledgeFile, indexKnowledgeDocument, searchKnowledge, STARTER_DOCUMENTS } from '../services/knowledge.js';
+import {
+  extractKnowledgeFile, indexKnowledgeDocument, searchKnowledgeHybrid, syncStarterDocuments,
+} from '../services/knowledge.js';
 
 // Finds one document, including its editable source text when requested.
 async function findDocument(id, withContent = false) {
@@ -131,25 +133,12 @@ export async function deleteDocument(req, res) {
 
 // POST /api/admin/knowledge-base/starter — installs missing project-owned FAQ/policy guides.
 export async function installStarterDocuments(req, res) {
-  const existing = await KnowledgeDoc.find({ title: { $in: STARTER_DOCUMENTS.map((doc) => doc.title) } }, 'title').lean();
-  const existingTitles = new Set(existing.map((doc) => doc.title));
-  const created = [];
-  const failed = [];
-  for (const starter of STARTER_DOCUMENTS) {
-    if (existingTitles.has(starter.title)) continue;
-    const document = await KnowledgeDoc.create({ ...starter, sourceKind: 'starter', content: starter.content, uploadedBy: req.user._id });
-    try {
-      await indexKnowledgeDocument(document, starter.content);
-      created.push({ id: document._id, title: document.title, chunks: document.chunkCount });
-    } catch (error) {
-      failed.push({ id: document._id, title: document.title, error: error.message });
-    }
-  }
-  res.status(created.length ? 201 : 200).json({ success: true, created, existing: [...existingTitles], failed });
+  const result = await syncStarterDocuments(req.user._id);
+  res.status(result.created.length ? 201 : 200).json({ success: true, ...result });
 }
 
 // POST /api/admin/knowledge-base/search — admin retrieval test used before chatbot wiring.
 export async function testSearch(req, res) {
-  const results = await searchKnowledge(req.body.query, req.body.limit || 5);
+  const results = await searchKnowledgeHybrid(req.body.query, req.body.limit || 5);
   res.json({ success: true, query: req.body.query, results });
 }

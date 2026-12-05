@@ -193,7 +193,8 @@ export default function AdminKnowledgeBase() {
       const result = await api('/admin/knowledge-base/starter', { method: 'POST' });
       const parts = [];
       if (result.created.length) parts.push(`${result.created.length} starter document${result.created.length === 1 ? '' : 's'} added`);
-      if (result.existing.length) parts.push(`${result.existing.length} already present`);
+      if (result.updated.length) parts.push(`${result.updated.length} starter document${result.updated.length === 1 ? '' : 's'} refreshed`);
+      if (result.unchanged.length) parts.push(`${result.unchanged.length} already current`);
       if (result.failed.length) parts.push(`${result.failed.length} could not be indexed`);
       setNotice(parts.join(' · ') || 'Starter documents are already installed.');
       reload();
@@ -225,7 +226,7 @@ export default function AdminKnowledgeBase() {
         actions={
           <>
             <button className="btn-ghost" onClick={installStarters} disabled={starterBusy}>
-              <Sparkles className="h-4 w-4" /> {starterBusy ? 'Indexing starter guides…' : 'Install starter guides'}
+              <Sparkles className="h-4 w-4" /> {starterBusy ? 'Syncing starter guides…' : 'Sync starter guides'}
             </button>
             <button className="btn-primary" onClick={() => setDialog({ type: 'add' })}>
               <Plus className="h-4 w-4" /> Add document
@@ -266,7 +267,7 @@ export default function AdminKnowledgeBase() {
           icon={BookOpen}
           title="No knowledge documents"
           text="Install the project-owned starter guides or add an approved manual, FAQ or policy."
-          action={<button className="btn-primary" onClick={installStarters} disabled={starterBusy}>Install starter guides</button>}
+          action={<button className="btn-primary" onClick={installStarters} disabled={starterBusy}>Sync starter guides</button>}
         />
       )}
 

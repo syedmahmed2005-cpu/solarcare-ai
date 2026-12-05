@@ -7,6 +7,7 @@ import { embedText } from './ai.js';
 
 const MAX_CHUNK_CHARS = 1400;
 const CHUNK_OVERLAP = 180;
+const LEXICAL_STOP_WORDS = new Set(['about', 'after', 'again', 'also', 'been', 'before', 'could', 'does', 'from', 'have', 'help', 'into', 'just', 'please', 'should', 'that', 'their', 'there', 'these', 'they', 'this', 'what', 'when', 'where', 'which', 'with', 'would', 'your']);
 
 // Project-owned starter content; equipment-specific manuals must come from manufacturers.
 export const STARTER_DOCUMENTS = [
@@ -51,6 +52,126 @@ To request service, the customer should open a Support Ticket in the portal usin
 Inspect panels only from a safe ground-level position. Do not climb onto a roof, touch wiring or open electrical equipment. Arrange trained cleaning or maintenance when panels have visible heavy dust, bird droppings or debris. Avoid abrasive tools and unsafe high-pressure cleaning.
 
 Keep the inverter area dry, ventilated and free from stored objects. Never cover ventilation openings. Report unusual noise, heat, smell, warning lights or repeated shutdowns through a Support Ticket. Keep receipts, warranty records and service history in the SolarCare portal for future visits.`,
+  },
+  {
+    title: 'SolarCare portal and order tracking manual',
+    type: 'manual',
+    content: `Using the customer portal
+The Overview page summarises the customer's latest quotation, orders, payments and support activity. Quote & Order contains saved estimates and the order flow. My Orders shows every order and its current timeline. Payments contains the advance-payment status. Receipts, Warranty, Service History and Support Tickets contain the records created later in the journey.
+
+Order status meanings
+Pending means the order exists but its advance payment is not verified. Payment Verified means the advance is accepted and scheduling can begin. Scheduled means an installation appointment and technician have been assigned. In Progress means the technician has started the job. Completed means the installation record, receipt and applicable warranty have been created. Cancelled means the order will not continue.
+
+What the customer should do
+Open the individual order for the most accurate status. If payment is pending, use its payment section. If an appointment is scheduled, use the date and technician details shown on that order. If the displayed facts appear wrong, create a Support Ticket and mention the order code. The assistant must never promise a date, status change or refund that is not present in the customer's account facts.`,
+  },
+  {
+    title: 'SolarCare advance payment and receipt manual',
+    type: 'manual',
+    content: `Submitting an advance payment
+Use the payment account displayed in the SolarCare portal. Enter the exact amount transferred, the bank transaction reference and a clear proof image. The entered amount should equal the advance shown on the order. Do not share a banking password, PIN, one-time code or complete card details with SolarCare.
+
+Automatic verification and retries
+SolarCare checks for one unique recent Meezan credit notification with the exact expected amount. If the first check finds no match, the customer may request another check from the order after the 30-second cooldown. There are three total checks and each retry must be started by the customer; the system does not retry on a timer. After the third unsuccessful check, or when a match is ambiguous, the proof enters the administrator's manual approval queue.
+
+Results and receipts
+Verified means the advance was accepted and a payment receipt number beginning with RC was issued. Submitted means checks or manual review are still pending. Rejected means the reason is shown on the order and the customer may submit corrected details. Never submit the same bank reference for two orders. A customer should contact support when the entered reference or amount is wrong and the proof is already awaiting review.`,
+  },
+  {
+    title: 'Solar installation day and site readiness manual',
+    type: 'manual',
+    content: `Before the appointment
+Keep the installation address and contact number current. Make sure an adult representative can provide access to the approved roof, inverter location, main distribution area and any agreed cable route. Clear ordinary household items from the work area without approaching existing electrical hazards. Keep children and pets away from the work zone.
+
+What the technician confirms
+The technician confirms safe access, roof condition, shading, equipment placement, cable routing and the visible electrical condition before work. A preliminary quotation can change only through the business's approved order process when the physical site differs from the estimate. The customer should not direct unqualified changes to protection devices or wiring.
+
+During and after installation
+Do not touch tools, open equipment or enter a restricted roof/work area. Ask the technician to explain the normal display, shutdown boundaries and monitoring access for the installed equipment. Completion records should include the installation notes and photos. The installation receipt and warranty appear after the job is marked completed. Report missing records through a Support Ticket rather than assuming coverage or completion.`,
+  },
+  {
+    title: 'Safe inverter monitoring and error reporting manual',
+    type: 'manual',
+    content: `Safe observations
+Read the inverter display or monitoring application without opening the inverter or touching wiring. Record the exact error code, warning text, indicator colour, time, weather and whether the problem repeats. Check whether the monitoring application itself says the device is offline; a communication outage does not always mean solar generation has stopped.
+
+Low-risk checks
+Confirm from a safe position that the inverter area is dry, uncovered and ventilated. Check the SolarCare portal for the installation status and previous service notes. Compare readings over similar sunny periods. Do not guess the meaning of a model-specific code: use the exact manufacturer manual for the installed model or provide the code to a qualified technician.
+
+Stop and escalate
+Do not remove covers, reset protection repeatedly, change inverter settings, disconnect plugs, touch cables or bypass an isolator. Sparks, smoke, burning smell, shock, melted wiring, water near electrical equipment, swelling or unusual heat require immediate safety escalation. Keep away, switch off only through a clearly labelled accessible control when this can be done without approaching danger, and contact emergency services for immediate danger.`,
+  },
+  {
+    title: 'Low solar generation troubleshooting guide',
+    type: 'guide',
+    content: `First compare like with like
+Solar output changes with cloud, haze, temperature, shade, dust, season and available daylight. Compare the same time of day on similar clear days. A single lower reading is not proof of a fault. Use energy in kWh for a full-day comparison and power in kW for an instant reading; do not mix the two.
+
+Safe information to collect
+Note the date, weather, daily generation, recent normal generation, any monitoring gaps and visible shade or heavy dirt seen from ground level. Record inverter warnings exactly. Confirm whether only the phone application is offline or the inverter display also reports a problem. Do not climb onto the roof or touch panels and wiring.
+
+When support is needed
+Create a Support Ticket when the drop continues across comparable clear days, the inverter repeatedly shuts down, an error persists, panels appear damaged, or generation is zero during normal sunny hours. Include screenshots of the monitoring graph and the exact error code when available. A technician must inspect physical faults; the assistant must not claim a definite failed component from generation figures alone.`,
+  },
+  {
+    title: 'No solar power safe checklist',
+    type: 'guide',
+    content: `Clarify the symptom
+Determine whether the home has no grid power, the solar system shows no generation, the monitoring application is offline, or backed-up loads are not working. These are different situations. Record the time, weather, grid availability, inverter display message and which loads are affected.
+
+Checks that do not require electrical access
+Look at the inverter display or application from the normal user position. Confirm whether the issue occurs only at night, during a grid outage or during poor weather. Check the customer portal for an open service visit. Do not open a distribution board, remove an inverter cover, handle solar connectors, operate an unlabelled switch or repeatedly reset a breaker.
+
+Escalation
+If there is a persistent error, repeated shutdown or no daytime generation on a clear day, create a Support Ticket with the exact display message. Sparks, smoke, burning smell, shock, unusual heat, water intrusion or damaged wiring are urgent safety issues: keep away and request qualified help. Battery-backup behavior depends on the installed design and manufacturer settings, so the assistant must not promise that every circuit will remain powered during an outage.`,
+  },
+  {
+    title: 'Solar panel care and cleaning manual',
+    type: 'manual',
+    content: `Routine observation
+Inspect panels only from a safe ground-level location. Look for obvious shade changes, heavy dust, bird droppings, leaves or visible damage. Use monitoring trends to decide whether professional cleaning or inspection is justified. Normal dust and weather can change output gradually.
+
+Cleaning boundaries
+SolarCare customers should arrange trained cleaning when panels are difficult to reach, mounted on a roof, close to electrical hazards or visibly damaged. Do not climb onto a roof, walk on panels, use abrasive tools, direct unsafe high-pressure water at electrical parts, or clean during dangerous weather. Never touch cables, connectors or broken glass.
+
+Damage and severe weather
+After hail, strong wind or debris impact, observe only from a safe distance and record visible damage. Isolate the area from people when glass, frames or wiring appear damaged. Create a Support Ticket with safe-distance photos. A technician should confirm structural and electrical safety before the system returns to normal use.`,
+  },
+  {
+    title: 'Solar battery safety and care manual',
+    type: 'manual',
+    content: `General care
+Only use the battery within the installed system and manufacturer instructions. Keep its area dry, ventilated, unobstructed and protected from unauthorised access. Do not place objects on the enclosure. Monitoring values such as state of charge are estimates and can vary with load, temperature, system settings and battery condition.
+
+Customer-safe observations
+Record the displayed state of charge, warning text, outage time and which backed-up loads were operating. Unexpectedly short backup time can result from load, settings, temperature, communication issues or battery condition; it cannot be diagnosed from one number alone. Do not change protected settings or add loads based only on an assistant response.
+
+Immediate escalation
+Do not open, move, puncture, disconnect or repair a battery. Swelling, leakage, hissing, smoke, burning smell, unusual heat, impact damage or water exposure require urgent isolation of the area and qualified support. Avoid touching the battery or nearby wiring. For fire, smoke or immediate danger, leave the area and contact local emergency services.`,
+  },
+  {
+    title: 'Net metering, generation and electricity bill FAQ',
+    type: 'faq',
+    content: `Generation is not the same as bill credit
+Solar generation is the energy produced by the system. Household self-consumption is energy used directly while it is generated. Export is excess energy sent to the grid when the approved metering arrangement supports it. Import is energy taken from the grid. The electricity bill depends on imports, exports, tariff rules, taxes, fixed charges, billing dates and the applicable utility arrangement.
+
+Why estimates and bills differ
+SolarCare savings figures are preliminary estimates based on entered usage and configured assumptions. Weather, shade, downtime, consumption timing, tariff changes and metering treatment affect the result. The assistant must not guarantee a bill reduction percentage or interpret a utility rule that is not present in approved current documentation.
+
+What to collect for a billing question
+Provide the billing period, meter readings shown on the bill, total imported/exported units when listed, solar monitoring generation for the same period and a redacted bill image. Hide identity numbers, bank details, QR codes and other unnecessary personal information. Billing disputes and account corrections require the utility or SolarCare support team; a technician is needed only when there is evidence of a physical metering or system fault.`,
+  },
+  {
+    title: 'Support ticket and technician visit manual',
+    type: 'manual',
+    content: `Creating a useful ticket
+Choose the related order and the closest problem category. Describe what is wrong, when it started, whether it is constant or intermittent, the exact error text, weather conditions and safe steps already tried. Add photos only when they can be taken without approaching electrical or roof hazards.
+
+Ticket and visit flow
+SolarCare checks for an existing related open ticket to avoid duplicates. Safety cases receive high priority and require a technician visit. Other cases may be answered remotely or scheduled after review. The customer can follow messages, appointment details and status in Support Tickets. A service record is added after a completed visit.
+
+Assistant handoff
+The assistant may prepare a handoff, but it creates or links a ticket only after the signed-in customer confirms and selects an owned order. The assistant must never claim that a ticket, visit or technician assignment exists before the portal returns a ticket number or appointment. For immediate fire, smoke or shock danger, emergency action takes priority over waiting for a ticket response.`,
   },
 ];
 
@@ -132,6 +253,40 @@ export async function indexKnowledgeDocument(doc, content = doc.content) {
   }
 }
 
+// Creates missing starter manuals and re-indexes changed or previously failed starter content.
+export async function syncStarterDocuments(uploadedBy) {
+  const existing = await KnowledgeDoc.find({ title: { $in: STARTER_DOCUMENTS.map((doc) => doc.title) } }).select('+content');
+  const existingByTitle = new Map(existing.map((doc) => [doc.title, doc]));
+  const created = [];
+  const updated = [];
+  const unchanged = [];
+  const failed = [];
+
+  for (const starter of STARTER_DOCUMENTS) {
+    let document = existingByTitle.get(starter.title);
+    const isUnchanged = document
+      && document.type === starter.type
+      && normaliseKnowledgeText(document.content) === normaliseKnowledgeText(starter.content)
+      && document.status === 'indexed';
+    if (isUnchanged) {
+      unchanged.push(starter.title);
+      continue;
+    }
+    if (document) document.set({ type: starter.type, sourceKind: 'starter', content: starter.content, uploadedBy });
+    else document = await KnowledgeDoc.create({ ...starter, sourceKind: 'starter', content: starter.content, uploadedBy });
+
+    try {
+      await indexKnowledgeDocument(document, starter.content);
+      const record = { id: document._id, title: document.title, chunks: document.chunkCount };
+      if (existingByTitle.has(starter.title)) updated.push(record);
+      else created.push(record);
+    } catch (error) {
+      failed.push({ id: document._id, title: document.title, error: error.message });
+    }
+  }
+  return { created, updated, unchanged, failed };
+}
+
 // Cosine similarity for the Node fallback when an Atlas Vector Search index is unavailable.
 function cosineSimilarity(a, b) {
   let dot = 0;
@@ -164,7 +319,7 @@ export async function searchKnowledge(query, limit = 5) {
 
 // Keyword retrieval fallback used when the embedding service is temporarily unavailable.
 export async function searchKnowledgeLexical(query, limit = 5) {
-  const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])];
+  const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter((word) => !LEXICAL_STOP_WORDS.has(word));
   if (!words.length) return [];
   const chunks = await KnowledgeChunk.find().populate('doc', 'title type sourceUrl status').lean();
   return chunks
@@ -183,4 +338,32 @@ export async function searchKnowledgeLexical(query, limit = 5) {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((result) => ({ ...result, score: Math.round(result.score * 1000) / 1000 }));
+}
+
+// Combines semantic and keyword retrieval so exact codes/terms and natural-language questions both work.
+export async function searchKnowledgeHybrid(query, limit = 5) {
+  const [semanticResult, lexicalResult] = await Promise.allSettled([
+    searchKnowledge(query, Math.max(limit * 2, 8)),
+    searchKnowledgeLexical(query, Math.max(limit * 2, 8)),
+  ]);
+  if (semanticResult.status === 'rejected' && lexicalResult.status === 'rejected') throw semanticResult.reason;
+
+  const merged = new Map();
+  for (const item of semanticResult.status === 'fulfilled' ? semanticResult.value : []) {
+    merged.set(String(item.chunkId), { ...item, semanticScore: item.score, lexicalScore: 0 });
+  }
+  for (const item of lexicalResult.status === 'fulfilled' ? lexicalResult.value : []) {
+    const key = String(item.chunkId);
+    const current = merged.get(key);
+    merged.set(key, current ? { ...current, lexicalScore: item.score } : { ...item, semanticScore: 0, lexicalScore: item.score });
+  }
+
+  return [...merged.values()]
+    .map((item) => ({
+      ...item,
+      score: Math.round((item.semanticScore + item.lexicalScore * 0.25) * 1000) / 1000,
+    }))
+    .filter((item) => item.semanticScore >= 0.42 || item.lexicalScore >= 0.2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }

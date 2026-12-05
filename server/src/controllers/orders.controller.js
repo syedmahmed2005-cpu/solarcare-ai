@@ -13,7 +13,6 @@ import InventoryItem from '../models/InventoryItem.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
-import { config } from '../config/env.js';
 import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
 import { designSystem, loadPricing } from '../services/estimator.js';
 import { matchMeezanPaymentEmail } from '../services/paymentEmailVerification.js';
@@ -25,19 +24,71 @@ import {
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
 const PAYMENT_EMAIL_ATTEMPTS = 3;
+const PAYMENT_RETRY_COOLDOWN_MS = 30_000;
+const RETRYABLE_EMAIL_OUTCOMES = ['no_match', 'unavailable'];
 
-// Waits briefly between bank-email checks so a newly generated alert has time to arrive.
-const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+// True while the customer still has a manual email-check attempt available.
+function canRetryEmailCheck(check = {}) {
+  return RETRYABLE_EMAIL_OUTCOMES.includes(check.outcome) && (check.attempts || 0) < PAYMENT_EMAIL_ATTEMPTS;
+}
 
-// Tries a recent Meezan credit match up to three times before returning the admin fallback.
-async function checkPaymentEmailWithRetries({ amount, reference }) {
+// Runs exactly one Meezan email check and records the next customer-controlled retry time.
+async function runPaymentEmailCheck(order) {
+  const amount = order.payment.amount;
+  const reference = order.payment.reference;
   let result;
-  for (let attempt = 1; attempt <= PAYMENT_EMAIL_ATTEMPTS; attempt += 1) {
-    result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts: attempt };
-    if (!['no_match', 'unavailable'].includes(result.outcome) || attempt === PAYMENT_EMAIL_ATTEMPTS) break;
-    await wait(config.paymentEmail.retrySeconds * 1000);
+  if (Math.round(amount * 100) !== Math.round(order.advanceAmount * 100)) {
+    result = { outcome: 'amount_mismatch', checkedAt: new Date(), attempts: 0 };
+  } else {
+    const attempts = (order.payment.verification?.attempts || 0) + 1;
+    result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts };
   }
+
+  // One bank alert can verify only one order.
+  if (result.outcome === 'matched') {
+    const alreadyUsed = await Order.exists({
+      _id: { $ne: order._id },
+      'payment.verification.emailFingerprint': result.emailFingerprint,
+    });
+    if (alreadyUsed) result = { outcome: 'ambiguous', checkedAt: result.checkedAt, attempts: result.attempts };
+  }
+
+  const retryAvailable = canRetryEmailCheck(result);
+  order.set({
+    'payment.verification.outcome': result.outcome,
+    'payment.verification.attempts': result.attempts,
+    'payment.verification.checkedAt': result.checkedAt,
+    'payment.verification.nextRetryAt': retryAvailable ? new Date(Date.now() + PAYMENT_RETRY_COOLDOWN_MS) : undefined,
+    'payment.verification.matchedEmailAt': result.matchedEmailAt,
+    'payment.verification.emailFingerprint': result.emailFingerprint,
+  });
   return result;
+}
+
+// Finalises a unique match, or safely converts a concurrent duplicate fingerprint to admin review.
+async function verifyMatchedPayment(order, customer, req) {
+  try {
+    await verifySubmittedPayment(order, { method: 'gmail_meezan', customer });
+    return { autoVerified: true, order };
+  } catch (error) {
+    if (error?.code !== 11000 || !error?.keyPattern?.['payment.verification.emailFingerprint']) throw error;
+    await Order.updateOne(
+      { _id: order._id },
+      {
+        $set: {
+          'payment.verification.outcome': 'ambiguous',
+          'payment.verification.attempts': order.payment.verification.attempts,
+          'payment.verification.checkedAt': order.payment.verification.checkedAt,
+        },
+        $unset: {
+          'payment.verification.emailFingerprint': 1,
+          'payment.verification.matchedEmailAt': 1,
+          'payment.verification.nextRetryAt': 1,
+        },
+      },
+    );
+    return { autoVerified: false, order: await findMyOrder(req) };
+  }
 }
 
 // Parts needed for an order: the designed system's parts list, or the package's.
@@ -182,75 +233,109 @@ export async function submitPayment(req, res) {
   order.paymentHistory.push({ action: 'submitted', reference, amount, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
 
-  let emailCheck;
-  if (Math.round(amount * 100) !== Math.round(order.advanceAmount * 100)) {
-    emailCheck = { outcome: 'amount_mismatch', checkedAt: new Date(), attempts: 0 };
-  } else {
-    emailCheck = await checkPaymentEmailWithRetries({ amount, reference });
-  }
-
-  // One bank alert can verify only one order. A duplicate or race remains pending for admin review.
-  if (emailCheck.outcome === 'matched') {
-    const alreadyUsed = await Order.exists({
-      _id: { $ne: order._id },
-      'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
-    });
-    if (alreadyUsed) emailCheck = { outcome: 'ambiguous', checkedAt: emailCheck.checkedAt, attempts: emailCheck.attempts };
-  }
-
-  order.set({
-    'payment.verification.outcome': emailCheck.outcome,
-    'payment.verification.attempts': emailCheck.attempts,
-    'payment.verification.checkedAt': emailCheck.checkedAt,
-    'payment.verification.matchedEmailAt': emailCheck.matchedEmailAt,
-    'payment.verification.emailFingerprint': emailCheck.emailFingerprint,
-  });
+  const emailCheck = await runPaymentEmailCheck(order);
 
   if (emailCheck.outcome === 'matched') {
-    try {
-      await verifySubmittedPayment(order, { method: 'gmail_meezan', customer: req.user });
+    const result = await verifyMatchedPayment(order, req.user, req);
+    if (result.autoVerified) {
       return res.json({
         success: true,
         autoVerified: true,
         message: 'Payment matched a recent Meezan credit alert and was verified automatically.',
-        order,
-      });
-    } catch (error) {
-      // A concurrent submission may claim the same unique email fingerprint first.
-      if (error?.code !== 11000 || !error?.keyPattern?.['payment.verification.emailFingerprint']) throw error;
-      await Order.updateOne(
-        { _id: order._id },
-        {
-          $set: {
-            'payment.verification.outcome': 'ambiguous',
-            'payment.verification.attempts': emailCheck.attempts,
-            'payment.verification.checkedAt': emailCheck.checkedAt,
-          },
-          $unset: {
-            'payment.verification.emailFingerprint': 1,
-            'payment.verification.matchedEmailAt': 1,
-          },
-        },
-      );
-      const pendingOrder = await findMyOrder(req);
-      runInBackground(notifyPaymentProofReceived({ order: pendingOrder, customer: req.user, pkg: emailSystem(pendingOrder, pendingOrder.package) }), 'payment_proof emails');
-      return res.json({
-        success: true,
-        autoVerified: false,
-        message: `Payment could not be auto-verified after ${emailCheck.attempts} email checks and was sent for admin approval.`,
-        order: pendingOrder,
+        order: result.order,
       });
     }
+    runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package) }), 'payment_proof emails');
+    return res.json({ success: true, autoVerified: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
 
   await order.save();
-  runInBackground(notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package) }), 'payment_proof emails');
+  const retryAvailable = canRetryEmailCheck(emailCheck);
+  runInBackground(
+    notifyPaymentProofReceived({
+      order,
+      customer: req.user,
+      pkg: emailSystem(order, order.package),
+      notifyAdmin: !retryAvailable,
+    }),
+    'payment_proof emails',
+  );
   return res.json({
     success: true,
     autoVerified: false,
-    message: emailCheck.attempts
-      ? `Payment could not be auto-verified after ${emailCheck.attempts} email checks and was sent for admin approval.`
+    retryAvailable,
+    message: retryAvailable
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
       : 'Payment proof was sent for admin approval.',
+    order,
+  });
+}
+
+// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 30-second cooldown.
+export async function retryPaymentVerification(req, res) {
+  const current = await findMyOrder(req);
+  const check = current.payment?.verification || {};
+  if (current.status !== 'pending' || current.payment?.status !== 'submitted') {
+    throw ApiError.conflict('This payment is not waiting for verification');
+  }
+  if (!RETRYABLE_EMAIL_OUTCOMES.includes(check.outcome) || (check.attempts || 0) >= PAYMENT_EMAIL_ATTEMPTS) {
+    throw ApiError.conflict('No more automatic checks are available. This payment is waiting for admin approval.');
+  }
+  const nextRetryAt = check.nextRetryAt ? new Date(check.nextRetryAt) : new Date(0);
+  if (nextRetryAt > new Date()) {
+    const seconds = Math.max(1, Math.ceil((nextRetryAt.getTime() - Date.now()) / 1000));
+    throw ApiError.conflict(`Please wait ${seconds} second${seconds === 1 ? '' : 's'} before retrying.`);
+  }
+
+  // Claim this attempt atomically so double-clicks cannot consume two attempts.
+  const order = await Order.findOneAndUpdate(
+    {
+      _id: current._id,
+      customer: req.user._id,
+      status: 'pending',
+      'payment.status': 'submitted',
+      'payment.verification.outcome': check.outcome,
+      'payment.verification.attempts': check.attempts,
+    },
+    { $set: { 'payment.verification.outcome': 'checking' } },
+    { new: true },
+  ).populate('package', PACKAGE_FIELDS);
+  if (!order) throw ApiError.conflict('A verification check is already in progress. Please refresh the page.');
+
+  const emailCheck = await runPaymentEmailCheck(order);
+  if (emailCheck.outcome === 'matched') {
+    const result = await verifyMatchedPayment(order, req.user, req);
+    if (result.autoVerified) {
+      return res.json({
+        success: true,
+        autoVerified: true,
+        retryAvailable: false,
+        message: 'Payment matched a recent Meezan credit alert and was verified automatically.',
+        order: result.order,
+      });
+    }
+    runInBackground(
+      notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false }),
+      'payment_proof admin email',
+    );
+    return res.json({ success: true, autoVerified: false, retryAvailable: false, message: 'Payment was sent for admin approval.', order: result.order });
+  }
+
+  await order.save();
+  const retryAvailable = canRetryEmailCheck(emailCheck);
+  if (!retryAvailable) {
+    runInBackground(
+      notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package), notifyCustomer: false }),
+      'payment_proof admin email',
+    );
+  }
+  return res.json({
+    success: true,
+    autoVerified: false,
+    retryAvailable,
+    message: retryAvailable
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
+      : 'No match was found after three attempts. The payment was sent for admin approval.',
     order,
   });
 }
@@ -367,7 +452,15 @@ export async function listOrders(req, res) {
   if (status && ORDER_STATUSES.includes(status)) filter.status = status;
   if (payment && PAYMENT_STATUSES.includes(payment)) {
     filter['payment.status'] = payment;
-    if (payment === 'submitted') filter['payment.verification.outcome'] = { $ne: 'checking' };
+    if (payment === 'submitted') {
+      filter.$and = [{
+        $or: [
+          { 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } },
+          { 'payment.verification.outcome': { $in: ['ambiguous', 'amount_mismatch', 'not_configured'] } },
+          { 'payment.verification.outcome': { $exists: false } },
+        ],
+      }];
+    }
   }
 
   if (q && String(q).trim()) {

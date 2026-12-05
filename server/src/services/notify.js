@@ -263,7 +263,7 @@ export async function notifyTechnicianAssigned({ order, customer, pkg, technicia
 }
 
 // Payment proof submitted -> customer + admin
-export async function notifyPaymentProofReceived({ order, customer, pkg }) {
+export async function notifyPaymentProofReceived({ order, customer, pkg, notifyCustomer = true, notifyAdmin = true }) {
   const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
   const rows = [
     ['Order ID', order.orderId],
@@ -274,7 +274,8 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
     ['Submitted', formatDate(order.payment.submittedAt)],
   ];
 
-  const toCustomer = sendTemplated({
+  const tasks = [];
+  if (notifyCustomer) tasks.push(sendTemplated({
     to: customer.email,
     toName: customer.name,
     userId: customer._id,
@@ -286,14 +287,16 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
       label: 'Payment received',
       title: 'We received your payment proof',
       paragraphs: [
-        'Thank you! Our team will verify your advance payment shortly. You will get another message as soon as it is verified, and then we will schedule your installation.',
+        notifyAdmin
+          ? 'Thank you! Our team will verify your advance payment shortly. You will get another message as soon as it is verified, and then we will schedule your installation.'
+          : 'We could not find a matching Meezan credit email yet. Return to your order after 30 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
       ],
       rows,
       cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
     },
-  });
+  }));
 
-  const toAdmin = sendTemplated({
+  if (notifyAdmin) tasks.push(sendTemplated({
     to: adminNotificationEmail,
     toName: 'SolarCare Admin',
     type: 'payment_proof_admin',
@@ -308,9 +311,9 @@ export async function notifyPaymentProofReceived({ order, customer, pkg }) {
       highlight: order.payment.proofUrl ? `Screenshot: ${order.payment.proofUrl}` : undefined,
       cta: { text: 'Open payment verification', url: `${clientUrl()}/admin/payments` },
     },
-  });
+  }));
 
-  return Promise.all([toCustomer, toAdmin]);
+  return Promise.all(tasks);
 }
 
 // Installation completed -> customer: digital installation receipt (order, equipment, date,

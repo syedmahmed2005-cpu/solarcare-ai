@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
-  createOrder, listMyOrders, getMyOrder, submitPayment, listMyReceipts, getMyReceipt, getMyServiceHistory,
+  createOrder, listMyOrders, getMyOrder, submitPayment, retryPaymentVerification, listMyReceipts, getMyReceipt, getMyServiceHistory,
   listOrders, getOrder, approvePayment, rejectPayment, getScheduleSuggestions, scheduleOrder,
 } from '../controllers/orders.controller.js';
 import { allow } from '../middleware/auth.js';
@@ -80,6 +80,7 @@ router.post('/customer/orders', allow('customer'), validate(createOrderSchema), 
 router.get('/customer/orders', allow('customer'), listMyOrders);
 router.get('/customer/orders/:orderId', allow('customer'), getMyOrder);
 router.post('/customer/orders/:orderId/payment', allow('customer'), uploadImage.single('screenshot'), validate(paymentSchema), submitPayment);
+router.post('/customer/orders/:orderId/payment/retry', allow('customer'), retryPaymentVerification);
 router.get('/customer/receipts', allow('customer'), listMyReceipts);
 router.get('/customer/receipts/:receiptNo', allow('customer'), getMyReceipt);
 router.get('/customer/service-history', allow('customer'), getMyServiceHistory);

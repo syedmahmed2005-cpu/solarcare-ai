@@ -11,7 +11,14 @@ import KnowledgeDoc from '../models/KnowledgeDoc.js';
 import { pkDateString } from '../utils/helpers.js';
 
 const PK_TIMEZONE = '+05:00';
-const PAYMENT_ADMIN_FILTER = { 'payment.status': 'submitted', 'payment.verification.outcome': { $ne: 'checking' } };
+const PAYMENT_ADMIN_FILTER = {
+  'payment.status': 'submitted',
+  $or: [
+    { 'payment.verification.attempts': { $gte: 3 } },
+    { 'payment.verification.outcome': { $in: ['ambiguous', 'amount_mismatch', 'not_configured'] } },
+    { 'payment.verification.outcome': { $exists: false } },
+  ],
+};
 
 // GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
 export async function adminNavigationCounts(req, res) {

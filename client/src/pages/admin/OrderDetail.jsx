@@ -112,6 +112,10 @@ export default function AdminOrderDetail() {
   const [notice, setNotice] = useState('');
   const order = data?.order;
   const customer = order?.customer;
+  const paymentCheck = order?.payment?.verification || {};
+  const paymentReadyForAdmin = !paymentCheck.outcome
+    || (paymentCheck.attempts || 0) >= 3
+    || ['ambiguous', 'amount_mismatch', 'not_configured'].includes(paymentCheck.outcome);
 
   // Jump to the scheduling panel when opened from the Scheduling page.
   useEffect(() => {
@@ -146,15 +150,19 @@ export default function AdminOrderDetail() {
 
           <div className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr]">
             <div className="space-y-6">
-              {order.payment?.status === 'submitted' && order.payment?.verification?.outcome !== 'checking' && (
+              {order.payment?.status === 'submitted' && paymentReadyForAdmin && (
                 <section className="card ring-1 ring-solar-500/40">
                   <h2 className="mb-4 text-lg font-semibold">Verify advance payment</h2>
                   <PaymentReview order={order} onDone={done} />
                 </section>
               )}
 
-              {order.payment?.status === 'submitted' && order.payment?.verification?.outcome === 'checking' && (
-                <Alert type="info">Automatic payment verification is still running. Admin approval becomes available after the third unsuccessful check.</Alert>
+              {order.payment?.status === 'submitted' && !paymentReadyForAdmin && (
+                <Alert type="info">
+                  {paymentCheck.outcome === 'checking'
+                    ? 'A customer-requested payment check is currently running.'
+                    : `The customer can request another bank-email check after the 30-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
+                </Alert>
               )}
 
               {order.status === 'payment_verified' && (

@@ -1,20 +1,51 @@
 // Customer interface order detail (/customer/orders/:orderId): progress timeline,
 // advance payment status (with rejection reason), technician and order details.
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { CreditCard, ExternalLink } from 'lucide-react';
+import { CreditCard, ExternalLink, RotateCcw } from 'lucide-react';
 import { formatDate, formatPKR, systemName, systemKw } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
-import { useApiData } from '../../lib/api.js';
+import { api, useApiData } from '../../lib/api.js';
 
 // Loads the order and shows progress, payment and details.
 export default function OrderDetail() {
   const { orderId } = useParams();
   const location = useLocation();
   const { data, error, loading, reload } = useApiData(`/customer/orders/${orderId}`);
+  const [retrying, setRetrying] = useState(false);
+  const [retryMessage, setRetryMessage] = useState('');
+  const [retryError, setRetryError] = useState('');
+  const [now, setNow] = useState(Date.now());
   const order = data?.order;
   const pay = order?.payment || {};
   const canPay = order?.status === 'pending' && ['not_submitted', 'rejected'].includes(pay.status || 'not_submitted');
+  const attempts = pay.verification?.attempts || 0;
+  const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable'].includes(pay.verification?.outcome) && attempts < 3;
+  const retryAt = pay.verification?.nextRetryAt ? new Date(pay.verification.nextRetryAt).getTime() : 0;
+  const retrySeconds = retryAvailable ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
+
+  useEffect(() => {
+    if (!retryAvailable || retrySeconds === 0) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAvailable, retrySeconds]);
+
+  async function retryVerification() {
+    setRetrying(true);
+    setRetryMessage('');
+    setRetryError('');
+    try {
+      const result = await api(`/customer/orders/${order.orderId}/payment/retry`, { method: 'POST' });
+      setRetryMessage(result.message);
+      setNow(Date.now());
+      reload();
+    } catch (requestError) {
+      setRetryError(requestError.message);
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
     <div>
@@ -77,9 +108,19 @@ export default function OrderDetail() {
                 {pay.status === 'submitted' && (
                   <Alert type="info" className="mt-4">
                     {pay.verification?.outcome === 'checking'
-                      ? 'We are checking recent Meezan credit emails. Up to three attempts will be made before this payment is sent for admin approval.'
-                      : `No unique recent bank-email match was found${pay.verification?.attempts ? ` after ${pay.verification.attempts} attempts` : ''}, so this payment is waiting for admin verification.`}
+                      ? 'A Meezan email check is currently in progress.'
+                      : retryAvailable
+                        ? `No matching Meezan credit email was found on attempt ${attempts} of 3. You can request another check${retrySeconds ? ` in ${retrySeconds} seconds` : ' now'}.`
+                        : `No unique recent bank-email match was found${attempts ? ` after ${attempts} attempts` : ''}, so this payment is waiting for admin verification.`}
                   </Alert>
+                )}
+                {retryMessage && <Alert type="success" className="mt-4">{retryMessage}</Alert>}
+                {retryError && <Alert type="error" className="mt-4">{retryError}</Alert>}
+                {retryAvailable && (
+                  <button type="button" className="btn-primary mt-4 w-full" onClick={retryVerification} disabled={retrying || retrySeconds > 0}>
+                    <RotateCcw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
+                    {retrying ? 'Checking Meezan email…' : retrySeconds > 0 ? `Retry in ${retrySeconds}s` : `Retry verification (${attempts + 1} of 3)`}
+                  </button>
                 )}
                 {canPay && (
                   <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-primary mt-5 w-full">

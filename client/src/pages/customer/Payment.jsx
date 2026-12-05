@@ -190,7 +190,7 @@ export default function Payment() {
             </div>
 
             <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
-              <Send className="h-4 w-4" /> {submitting ? 'Checking payment (up to 3 attempts)…' : 'Submit payment proof'}
+              <Send className="h-4 w-4" /> {submitting ? 'Checking payment…' : 'Submit payment proof'}
             </button>
           </form>
         </div>
