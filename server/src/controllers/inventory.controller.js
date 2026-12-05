@@ -1,10 +1,13 @@
 // Inventory module controller (admin interface): list, add, edit and delete stock items,
-// manual stock adjustments and the per-item stock history.
+// manual stock adjustments and the per-item stock history. Internal (n8n): low-stock alerts.
 import mongoose from 'mongoose';
 import InventoryItem from '../models/InventoryItem.js';
 import StockMovement from '../models/StockMovement.js';
 import Package from '../models/Package.js';
 import { ApiError } from '../utils/ApiError.js';
+import { requestNow } from '../utils/helpers.js';
+import { config } from '../config/env.js';
+import { staffNumbers } from '../services/events.js';
 
 // Finds an inventory item by id or stops with 404.
 async function findItem(id) {
@@ -74,4 +77,64 @@ export async function deleteItem(req, res) {
   }
   await item.deleteOne();
   res.json({ success: true });
+}
+
+// =====================================================================
+// Internal (n8n): low-stock alerts
+// =====================================================================
+
+// An item is alerted again only when its available stock changes or after this many days.
+const LOW_STOCK_REPEAT_DAYS = 3;
+
+// Items whose available stock (on hand minus reserved) is at or below their alert level.
+async function findLowStockItems(filter = {}) {
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const items = await InventoryItem.find(filter).sort({ category: 1, name: 1 }).lean();
+  return items
+    .map((i) => ({
+      id: i._id,
+      name: i.name,
+      sku: i.sku,
+      unit: i.unit,
+      quantity: i.quantity,
+      reserved: i.reserved || 0,
+      available: (i.quantity || 0) - (i.reserved || 0),
+      lowStockThreshold: i.lowStockThreshold,
+      lastAlert: i.lowStockAlert?.at ? i.lowStockAlert : null,
+      link: `${base}/admin/inventory?low=1`,
+    }))
+    .filter((i) => i.available <= i.lowStockThreshold)
+    .sort((a, b) => a.available - a.lowStockThreshold - (b.available - b.lowStockThreshold));
+}
+
+// True when a low item may be alerted now: never alerted, its level changed, or 3+ days passed.
+const lowStockAlertDue = (item, now) =>
+  !item.lastAlert || item.lastAlert.available !== item.available || now - new Date(item.lastAlert.at) >= LOW_STOCK_REPEAT_DAYS * 86400000;
+
+// GET /api/internal/inventory/low-stock?now=ISO — low-stock items to alert the admin about (`due`)
+// and how many items are low in total. Also returns the admin WhatsApp recipient.
+export async function listLowStockDue(req, res) {
+  const now = requestNow(req);
+  const low = await findLowStockItems();
+  const { admin } = await staffNumbers();
+  res.json({ success: true, now, repeatDays: LOW_STOCK_REPEAT_DAYS, totalLow: low.length, admin, due: low.filter((i) => lowStockAlertDue(i, now)) });
+}
+
+// POST /api/internal/inventory/low-stock/alerted { ids } — n8n marks items as alerted (before
+// sending) with their current level; returns only the ids it marked (each is checked again).
+export async function markLowStockAlerted(req, res) {
+  const now = new Date();
+  const low = await findLowStockItems({ _id: { $in: req.body.ids } });
+  const marked = [];
+  for (const item of low.filter((i) => lowStockAlertDue(i, now))) {
+    await InventoryItem.updateOne({ _id: item.id }, { $set: { lowStockAlert: { at: now, available: item.available } } });
+    marked.push(item.id);
+  }
+  res.json({ success: true, count: marked.length, ids: marked });
+}
+
+// Low-stock items by id (still low now), for the admin alert email.
+export async function lowStockItemsByIds(ids = []) {
+  if (!ids.length) return [];
+  return findLowStockItems({ _id: { $in: ids } });
 }

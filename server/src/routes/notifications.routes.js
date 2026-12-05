@@ -19,6 +19,8 @@ const sendEmailSchema = z.object({
   followUpKind: z.enum(['confirm_visit', 'confirm_resolved']).optional(),
   warrantyId: objectId('warrantyId').optional(), // customer warranty / maintenance reminders
   reminderKeys: z.array(z.string().max(60)).max(10).optional(),
+  itemIds: z.array(objectId('itemIds')).max(500).optional(), // admin low-stock alert
+  totalLow: z.coerce.number().int().min(0).optional(),
 });
 
 // n8n: which follow-up of which job failed to send.

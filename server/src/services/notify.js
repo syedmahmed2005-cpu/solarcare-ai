@@ -870,3 +870,27 @@ export async function notifyMaintenanceReminder({ reminder }) {
     },
   });
 }
+
+// Low-stock items -> admin (one row per item: available vs alert level).
+export async function notifyLowStockAlert({ items = [], totalLow }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'low_stock_alert',
+    subject: `Low stock: ${items.length} item${items.length > 1 ? 's' : ''} at or below the alert level`,
+    payload: { skus: items.map((i) => i.sku) },
+    content: {
+      preheader: items.map((i) => i.name).slice(0, 3).join(', '),
+      label: 'Low-stock alert',
+      title: 'Time to restock',
+      paragraphs: [
+        'These items are at or below their low-stock level (available = on hand minus reserved for scheduled installations).',
+        ...(totalLow > items.length ? [`${totalLow} items are low in total; the others were alerted recently and have not changed.`] : []),
+      ],
+      rows: items.map((i) => [`${i.name} (${i.sku})`, `${i.available} ${i.unit} available · alert at ${i.lowStockThreshold} · ${i.quantity} on hand, ${i.reserved} reserved`]),
+      highlight: items.some((i) => i.available <= 0) ? 'Items with 0 or less available can block new installations.' : undefined,
+      cta: { text: 'Review inventory', url: `${clientUrl()}/admin/inventory?low=1` },
+    },
+  });
+}

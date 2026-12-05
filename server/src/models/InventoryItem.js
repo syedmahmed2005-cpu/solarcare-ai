@@ -17,6 +17,8 @@ const inventoryItemSchema = new mongoose.Schema(
     unit: { type: String, default: 'pcs' },
     lowStockThreshold: { type: Number, default: 5, min: 0 },
     unitCost: Number, // PKR
+    // Last n8n low-stock alert for this item: alerted again only when `available` changes or after 3 days.
+    lowStockAlert: { at: Date, available: Number },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );

@@ -1,9 +1,11 @@
 // Inventory module routes (admin interface): /api/admin/inventory — list, add, edit,
-// delete, stock adjustments and stock history. Request body rules are defined here.
+// delete, stock adjustments and stock history. n8n: /api/internal/inventory/low-stock (+ /alerted).
+// Request body rules are defined here.
 import { Router } from 'express';
 import { z } from 'zod';
-import { listItems, createItem, updateItem, adjustItem, listMovements, deleteItem } from '../controllers/inventory.controller.js';
-import { allow } from '../middleware/auth.js';
+import mongoose from 'mongoose';
+import { listItems, createItem, updateItem, adjustItem, listMovements, deleteItem, listLowStockDue, markLowStockAlerted } from '../controllers/inventory.controller.js';
+import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { INVENTORY_CATEGORIES } from '../models/InventoryItem.js';
 
@@ -36,5 +38,12 @@ router.patch('/admin/inventory/:id', allow('admin'), validate(itemUpdateSchema),
 router.post('/admin/inventory/:id/adjust', allow('admin'), validate(adjustSchema), adjustItem);
 router.get('/admin/inventory/:id/movements', allow('admin'), listMovements);
 router.delete('/admin/inventory/:id', allow('admin'), deleteItem);
+
+// n8n (internal): low-stock alerts to the admin
+const idListSchema = z.object({
+  ids: z.array(z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Invalid id' })).max(500).default([]),
+});
+router.get('/internal/inventory/low-stock', internalOnly, listLowStockDue);
+router.post('/internal/inventory/low-stock/alerted', internalOnly, validate(idListSchema), markLowStockAlerted);
 
 export default router;
