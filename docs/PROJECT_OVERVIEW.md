@@ -32,11 +32,11 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
   - **Brevo** sends emails through its HTTP API, from `noreply@solarcares.tech` (the `solarcares.tech` domain is authenticated in Brevo). Admin alerts go to the `adminNotificationEmail` setting, or to `ADMIN_EMAIL` from `server/.env` until that setting is saved.
   - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored.
   - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
-  - **Chatwoot** *(planned, waits for a WhatsApp number)* will provide the public website widget and human agent inbox. Its Agent Bot adapter will reuse the same channel-independent assistant logic; the current portal page is for signed-in customers, not a replacement public chat widget.
-  - **WAHA** *(planned, waits for a WhatsApp number)* will send WhatsApp messages and be the bot's WhatsApp channel.
-  - **n8n** *(planned)* will run scheduled jobs such as reminders and daily summaries, by calling protected `/api/internal/*` endpoints.
-- The bot is one channel-independent service with thin adapters (Chatwoot web, WhatsApp via WAHA).
-- **Hosting plan:** the React app on **Vercel**, the API on **Render**, and WAHA + n8n + Chatwoot in Docker on the laptop, reached through a tunnel.
+  - **Chatwoot** provides the live website chat widget and human agent inbox. Its **Agent Bot** webhook (`POST /api/webhooks/chatwoot`) reuses the channel-independent assistant service (`services/assistant.js`) and hands unresolved or escalated chats to human agents in Chatwoot; the `/customer/assistant` portal page continues to serve signed-in customers with saved history and confirmed ticket handoff.
+  - **WAHA** *(via n8n in Docker)* sends WhatsApp messages and connects to n8n as the WhatsApp channel (the backend never calls WAHA directly).
+  - **n8n** *(in Docker)* runs scheduled jobs and instant WhatsApp workflows by calling protected `/api/internal/*` endpoints and WAHA.
+- The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA *(pending)*.
+- **Hosting plan:** the React app on **Vercel**, the API on **Render**, and Chatwoot + n8n + WAHA in Docker on the laptop, reached through a tunnel.
 
 ```mermaid
 flowchart LR
@@ -48,10 +48,9 @@ flowchart LR
   API -- "image uploads" --> CL["Cloudinary"]
   API -- "emails (HTTP API)" --> BR["Brevo"]
   API -- "assistant + embeddings" --> GE["Google Gemini"]
-  API -. "WhatsApp messages (planned)" .-> WA["WAHA (Docker)"]
-  CW["Chatwoot (Docker, planned)<br/>website chat + human handoff"] -. "Agent Bot webhook" .-> API
-  N8N["n8n workflows (Docker, planned)"] -. "X-Internal-Key<br/>/api/internal/*" .-> API
-  N8N -. "WhatsApp" .-> WA
+  CW["Chatwoot (Docker)<br/>website chat + human handoff"] -- "Agent Bot webhook" --> API
+  N8N["n8n workflows (Docker)"] -. "X-Internal-Key<br/>/api/internal/*" .-> API
+  N8N -. "WhatsApp" .-> WA["WAHA (Docker)"]
 ```
 
 **Inside the API**, every request flows through the same layers:
@@ -66,6 +65,7 @@ flowchart LR
 solarcare-ai/
 ├── CLAUDE.md                 Project brief, rules and decisions (single source of truth)
 ├── docs/PROJECT_OVERVIEW.md  This document
+├── automation/               Docker Compose for Chatwoot, n8n and optional WAHA
 ├── client/                   React app (Vite + Tailwind CSS)
 └── server/                   Express API (Node.js + MongoDB)
 ```
@@ -96,7 +96,7 @@ solarcare-ai/
 | `src/components/EstimateResult.jsx` | Responsive recommendation dashboard: solar-array illustration, system summary, real generation/savings/panel/coverage metrics, lightweight SVG generation-vs-usage chart, option comparison, assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
 | `src/components/Modal.jsx` | Dialog window (admin forms) |
-| `src/components/ChatWidget.jsx` | Small bottom-right floating chat window (page stays scrollable/clickable): latest saved messages, typing/send, quick follow-ups, New conversation, minimize/close and Expand; public visitors get secure login/register actions |
+| `src/components/ChatWidget.jsx` | Loads the official Chatwoot website widget SDK (with HMAC customer identity sync and light/dark mode) when `VITE_CHATWOOT_*` is configured; falls back to the built-in customer chat drawer otherwise |
 | `src/components/JobCard.jsx` | One job in the technician lists (time, customer, address, system or complaint, status) |
 | `src/components/TicketTimeline.jsx` | Ticket steps Open → In review → Visit scheduled → Resolved → Closed, with the dated history |
 | `src/components/TicketMessages.jsx` | Ticket conversation (customer, support, technician, system) with a reply box |
@@ -130,7 +130,8 @@ solarcare-ai/
 | `src/services/scheduling.js` | Ranks technicians and finds the earliest free slot (installations, and service visits with skills from the complaint) |
 | `src/services/ai.js` | The only place that calls Gemini: `generateJson` (with optional `systemInstruction`), `classifyComplaint`, `analyzeReview`, `summarizeTechnicianReviews` and `answerCustomerAssistant` (with `outOfScope` and strict grounding) |
 | `src/services/knowledge.js` | Extracts PDF/TXT/Markdown text, syncs 20 starter manuals/guides/FAQs (`syncStarterDocuments`), chunks documents, generates Gemini embeddings and runs hybrid semantic+lexical retrieval (`searchKnowledgeHybrid`) |
-| `src/controllers/assistant.controller.js` | Signed-in web assistant: rich account/ticket/quote/catalog context, focused RAG, safety/injection/out-of-scope guardrails, saved history and confirmed ticket handoff |
+| `src/services/assistant.js` | Channel-independent RAG + guardrail orchestration (`generateAssistantReply`, `buildCustomerContext`, `buildPublicContext`), HMAC Chatwoot identity helper (`chatwootIdentityFor`), and Chatwoot Agent Bot handler (`processChatwootWebhook`) |
+| `src/controllers/assistant.controller.js` | Portal chat endpoints, Chatwoot identity endpoint (`GET /customer/assistant/chatwoot-identity`), and Chatwoot Agent Bot webhook (`POST /webhooks/chatwoot`) |
 | `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails; books or moves visits (`bookServiceVisit`) and books safety visits automatically (`autoBookVisit`) |
 | `src/services/paymentEmailVerification.js` | Read-only Gmail IMAP check for one unique, recent, exact-amount Meezan credit alert; returns a safe pending outcome on ambiguity or failure |
 | `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
@@ -198,7 +199,7 @@ The customer fills in the order form and clicks **Place order**.
 | **Tickets + service visits** | Customer complaints (order, category, description, photos) → Gemini classification (keywords only if Gemini fails), duplicate linking, safety advice + high priority + required visit, warranty check, overdue flag; admin reply, status, visit booking with the scheduling engine; the technician completes the visit → ticket resolved + service record; emails at each step | `tickets.routes.js`, `tickets.controller.js`, `Ticket.js`, `services/tickets.js`, `services/ai.js`, `technicians.controller.js` (visits) | customer `Tickets`, `NewTicket`, `TicketDetail`; admin `Tickets`, `TicketDetail`; technician `JobDetail`, `JobCard` | Customer, admin, technician |
 | **Customer records** | Warranty (equipment, dates, days left, status, printable certificate), receipts RC-/IR- (printable), service history per order (installation + visits with photos) | `warranties.routes.js`, `warranties.controller.js`, `Warranty.js`; `orders.controller.js` (`listMyReceipts`, `getMyReceipt`, `getMyServiceHistory`) | customer `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `PrintSheet.jsx` | Customer |
 | *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
-| **Customer assistant + RAG** | Saved web conversations shared by a small non-modal floating chat window and a full-width assistant page; the centred responsive message stream and composer appear directly below the introduction, while compact system context and the approved-content notice sit at the end after the chat. Uses hybrid knowledge retrieval (follow-up-aware), Gemini `systemInstruction` + `outOfScope` guardrails, tailored account context (orders, payment verification/rejections, warranties, tickets, quotes, live packages and office/settings info), strict electrical-safety/leak overrides, safe fallback, New conversation/Expand controls, and explicit confirmation before a support ticket is created or linked. Chatwoot/WhatsApp adapters remain pending | `assistant.routes.js`, `assistant.controller.js`, `ChatSession.js`, `services/ai.js`, `services/knowledge.js`, `services/tickets.js` | customer `Assistant.jsx`; interactive floating `ChatWidget.jsx` | Customer |
+| **Customer assistant + RAG + Chatwoot** | Channel-independent RAG assistant (`services/assistant.js`) powering both `/customer/assistant` and the **Chatwoot** website widget + Agent Bot (`POST /api/webhooks/chatwoot`). Uses hybrid knowledge retrieval (follow-up-aware), Gemini `systemInstruction` + `outOfScope` guardrails, tailored account context (or safe public catalog context for guests), HMAC customer identity (`GET /customer/assistant/chatwoot-identity`), automatic Chatwoot `open` handoff with private agent triage notes, and urgent safety ticket creation (`createTicketFromBot`). WhatsApp (WAHA) adapter remains pending | `assistant.routes.js`, `assistant.controller.js`, `services/assistant.js`, `ChatSession.js`, `services/ai.js`, `services/knowledge.js`, `services/tickets.js`, `automation/docker-compose.yml` | customer `Assistant.jsx`; `ChatWidget.jsx` (Chatwoot SDK + fallback drawer) | Public, Customer, Support Agent (Chatwoot) |
 | **Visit Us** | Customer office page with a compact Google Maps embed at the end, directions, working hours, visit preparation and the configured support WhatsApp contact. The project/demo Johar Town address must be replaced with a verified office address before deployment | public settings endpoint | customer `VisitUs.jsx` | Customer |
 | **Reviews** | Customer rates each completed installation / visit (real stars + text); Gemini sentiment + themes (keyword fallback); technician average; admin filters and Gemini summary of recurring issues per technician; internal endpoints for n8n rating requests | `reviews.routes.js`, `reviews.controller.js`, `Review.js`, `services/ai.js` | customer `Reviews`; technician `Ratings`; admin `Reviews`; `StarRating.jsx` | Customer, technician, admin |
 | **Knowledge base** | Admin creates text documents or uploads PDF/TXT/Markdown, syncs 20 project-owned SolarCare manuals/guides/FAQs, tracks indexing and tests hybrid semantic+lexical retrieval; Gemini creates 3072-dimension embeddings and MongoDB stores the chunks | `knowledge.routes.js`, `knowledge.controller.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js`, `services/knowledge.js`, `services/ai.js` | admin `KnowledgeBase.jsx` | Admin |

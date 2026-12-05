@@ -1,8 +1,8 @@
 # solarcare-ai
 
-## Automation (WAHA + n8n)
+## Automation (WAHA + n8n + Chatwoot)
 
-WAHA (WhatsApp HTTP API, free Core) and n8n run in Docker on the laptop. Secrets go in `automation/.env` (copy `automation/.env.example`; `WAHA_API_KEY` and `INTERNAL_API_KEY` must match `server/.env`).
+WAHA (WhatsApp HTTP API, free Core), n8n, and Chatwoot (website chat widget + agent inbox) run in Docker on the laptop. Secrets go in `automation/.env` (copy `automation/.env.example`; `WAHA_API_KEY` and `INTERNAL_API_KEY` must match `server/.env`).
 
 Start (from the project folder):
 
@@ -25,4 +25,5 @@ docker compose -f automation/docker-compose.yml logs -f n8n
 
 - WAHA dashboard: http://localhost:3000/dashboard (login and API key from `automation/.env`)
 - n8n: http://localhost:5678
+- Chatwoot: http://localhost:3001 (set `CHATWOOT_*` in `server/.env` and `VITE_CHATWOOT_*` in `client/.env` after creating the website inbox and Agent Bot)
 - WhatsApp stays in dry-run mode (`WHATSAPP_DRY_RUN=true`) until every workflow is tested.

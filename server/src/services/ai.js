@@ -188,6 +188,7 @@ export async function answerCustomerAssistant({ question, history, knowledge, ac
     'Answer using ONLY the supplied customer account & catalog facts and approved knowledge passages.',
     'Language: Reply in clear English by default; reply in natural Roman Urdu if the customer writes Roman Urdu.',
     'Tone & tailoring:',
+    '- If account.isAuthenticated is false (a public website visitor), answer using approved SolarCare knowledge, live catalog packages, and public office/policy facts; if they ask about personal orders, payments, warranties, or tickets, politely ask them to log in to their SolarCare portal or hand off to a human support agent.',
     '- Tailor every answer to this specific customer using their actual orders, payment verification/reject reasons, scheduled dates, technician names, warranties, tickets, saved quotes, and live packages when relevant.',
     '- State concrete account facts (order codes like SC-..., ticket IDs like TK-..., exact PKR amounts, dates, or status) directly instead of telling the customer vaguely to check their portal, then give the exact next portal action.',
     '- Keep ordinary answers concise and well structured. Use a short numbered list for step-by-step procedures. Ask at most one focused follow-up question only when an essential fact is missing.',

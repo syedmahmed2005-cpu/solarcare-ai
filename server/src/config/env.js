@@ -49,6 +49,12 @@ export const config = {
     chatModel: 'gemini-3.6-flash',
     embeddingModel: 'gemini-embedding-001',
   },
+  chatwoot: {
+    url: env.CHATWOOT_URL?.trim().replace(/\/$/, ''),
+    botToken: env.CHATWOOT_BOT_TOKEN?.trim(),
+    identitySecret: env.CHATWOOT_IDENTITY_SECRET?.trim(),
+    webhookSecret: env.CHATWOOT_WEBHOOK_SECRET?.trim(),
+  },
   waha: {
     url: env.WAHA_URL,
     apiKey: env.WAHA_API_KEY,

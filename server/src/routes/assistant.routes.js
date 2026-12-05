@@ -5,7 +5,9 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { getAssistant, startAssistantSession, sendAssistantMessage, escalateAssistant } from '../controllers/assistant.controller.js';
+import {
+  getAssistant, getChatwootIdentity, startAssistantSession, sendAssistantMessage, escalateAssistant, chatwootWebhook,
+} from '../controllers/assistant.controller.js';
 
 const objectIdField = (label) => z.string({ error: `Choose ${label}` }).refine((value) => mongoose.isValidObjectId(value), { error: `Choose ${label}` });
 const messageSchema = z.object({
@@ -19,8 +21,10 @@ const escalationSchema = z.object({
 
 const router = Router();
 router.get('/customer/assistant', allow('customer'), getAssistant);
+router.get('/customer/assistant/chatwoot-identity', allow('customer'), getChatwootIdentity);
 router.post('/customer/assistant/sessions', allow('customer'), startAssistantSession);
 router.post('/customer/assistant/messages', allow('customer'), validate(messageSchema), sendAssistantMessage);
 router.post('/customer/assistant/escalate', allow('customer'), validate(escalationSchema), escalateAssistant);
+router.post('/webhooks/chatwoot', chatwootWebhook);
 
 export default router;

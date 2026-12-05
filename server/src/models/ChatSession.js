@@ -15,8 +15,9 @@ const messageSchema = new mongoose.Schema(
 const chatSessionSchema = new mongoose.Schema(
   {
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // optional for anonymous visitors
-    channel: { type: String, enum: ['web', 'whatsapp'], required: true },
+    channel: { type: String, enum: ['web', 'whatsapp', 'chatwoot'], required: true },
     phone: { type: String, index: true }, // WhatsApp identity
+    externalConversationId: { type: String, index: true }, // Chatwoot conversation id
     messages: [messageSchema],
     escalated: { type: Boolean, default: false },
     escalationReason: String,

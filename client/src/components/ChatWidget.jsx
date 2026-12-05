@@ -1,12 +1,18 @@
-// Compact SolarCare Assistant floating window shown above public and customer pages. Customers can read
-// and continue the saved conversation, start a new one, or expand into the full assistant.
-import { useEffect, useRef, useState } from 'react';
+// Compact SolarCare Assistant floating launcher across public and customer pages.
+// Loads the official Chatwoot website widget (with customer identity sync) when configured,
+// and falls back to the built-in SolarCare customer drawer if Chatwoot is not running yet.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Bot, ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { LogoMark } from './Logo.jsx';
 import { Alert, Spinner } from './ui.jsx';
+
+const CHATWOOT_BASE_URL = (import.meta.env.VITE_CHATWOOT_BASE_URL || '').trim().replace(/\/$/, '');
+const CHATWOOT_WEBSITE_TOKEN = (import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN || '').trim();
+const CHATWOOT_CONFIGURED = Boolean(CHATWOOT_BASE_URL && CHATWOOT_WEBSITE_TOKEN);
 
 const QUICK_QUESTIONS = [
   'What is my latest order status?',
@@ -29,9 +35,90 @@ function DrawerMessage({ message }) {
   );
 }
 
-// Floating button plus the Instagram-style chat window; the page stays interactive behind it.
+// Loads the Chatwoot website widget SDK and syncs signed-in customer identity.
+function ChatwootWidget({ user, onError }) {
+  const { theme } = useTheme();
+  const [ready, setReady] = useState(() => Boolean(window.$chatwoot));
+  const lastUserIdRef = useRef(null);
+
+  useEffect(() => {
+    window.chatwootSettings = {
+      position: 'right',
+      type: 'standard',
+      launcherTitle: 'Chat with SolarCare',
+      darkMode: theme === 'dark' ? 'dark' : 'light',
+    };
+  }, [theme]);
+
+  useEffect(() => {
+    const onReady = () => {
+      setReady(true);
+      window.$chatwoot?.toggleBubbleVisibility?.('show');
+    };
+    window.addEventListener('chatwoot:ready', onReady);
+
+    const existing = document.getElementById('chatwoot-sdk-script');
+    if (existing) {
+      if (window.chatwootSDK && !window.$chatwoot) {
+        window.chatwootSDK.run({ websiteToken: CHATWOOT_WEBSITE_TOKEN, baseUrl: CHATWOOT_BASE_URL });
+      } else if (window.$chatwoot) {
+        onReady();
+      }
+    } else {
+      const script = document.createElement('script');
+      script.id = 'chatwoot-sdk-script';
+      script.src = `${CHATWOOT_BASE_URL}/packs/js/sdk.js`;
+      script.defer = true;
+      script.async = true;
+      script.onload = () => {
+        window.chatwootSDK?.run({ websiteToken: CHATWOOT_WEBSITE_TOKEN, baseUrl: CHATWOOT_BASE_URL });
+      };
+      script.onerror = () => onError();
+      document.body.appendChild(script);
+    }
+
+    return () => {
+      window.removeEventListener('chatwoot:ready', onReady);
+      window.$chatwoot?.toggleBubbleVisibility?.('hide');
+    };
+  }, [onError]);
+
+  useEffect(() => {
+    if (!ready || !window.$chatwoot) return undefined;
+    if (user?.role !== 'customer') {
+      if (lastUserIdRef.current) {
+        window.$chatwoot.reset?.();
+        lastUserIdRef.current = null;
+      }
+      return undefined;
+    }
+    if (lastUserIdRef.current === user._id) return undefined;
+    let cancelled = false;
+    api('/customer/assistant/chatwoot-identity')
+      .then((data) => {
+        if (cancelled || !data?.identity || !window.$chatwoot) return;
+        const { identifier, identifierHash, name, email, phoneNumber } = data.identity;
+        window.$chatwoot.setUser(identifier, {
+          name,
+          email,
+          ...(phoneNumber ? { phone_number: phoneNumber } : {}),
+          ...(identifierHash ? { identifier_hash: identifierHash } : {}),
+        });
+        window.$chatwoot.setCustomAttributes?.({ role: 'customer' });
+        lastUserIdRef.current = user._id;
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [ready, user]);
+
+  return null;
+}
+
+// Floating button plus the fallback drawer (or Chatwoot SDK when configured).
 export default function ChatWidget() {
   const { user } = useAuth();
+  const [chatwootFailed, setChatwootFailed] = useState(false);
+  const handleChatwootError = useCallback(() => setChatwootFailed(true), []);
   const [open, setOpen] = useState(false);
   const [loadedFor, setLoadedFor] = useState('');
   const [loading, setLoading] = useState(false);
@@ -123,6 +210,10 @@ export default function ChatWidget() {
       event.preventDefault();
       send();
     }
+  }
+
+  if (CHATWOOT_CONFIGURED && !chatwootFailed) {
+    return <ChatwootWidget user={user} onError={handleChatwootError} />;
   }
 
   return (
