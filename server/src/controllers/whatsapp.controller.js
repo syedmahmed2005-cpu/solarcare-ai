@@ -199,7 +199,7 @@ const START_PATTERN = /^(start|subscribe|unstop|resume|shuru karo|شروع کر�
 const CONFIRM_PATTERN = /^(1|confirm|confirmed|i confirm|confirm visit|confirm the visit|ok confirm|yes confirm|haan confirm|تصدیق|تصدیق کریں)$/i;
 const CHANGE_PATTERN = /^(2|another time|other time|change|change time|change the time|reschedule|dusra time|doosra time|dusra waqt|time change|وقت تبدیل کریں|دوسرا وقت)\b/i;
 const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative|customer care|talk to (someone|support|staff)|speak to (someone|support|staff)|call me|kisi (insaan|banday|bande) se|insaan se baat)\b|انسان سے بات|کسی سے بات/i;
-const ROMAN_URDU_PATTERN = /\b(hai|hain|nahi|nahin|kya|kia|mera|meri|mere|mujhe|aap|ap ka|karo|karein|kijiye|raha|rahi|kab|kyun|kaise|theek|shukriya|haan|bijli|chal raha|band hai|masla|kaam nahi)\b/i;
+const ROMAN_URDU_PATTERN = /\b(hai|hain|nahi|nahin|kya|kia|mera|meri|mere|mujhe|aap|ap ka|karo|karein|kijiye|raha|rahi|kab|kyun|kaise|theek|shukriya|haan|bijli|chal raha|band hai|masla|kaam nahi|chahiye|kitn[ai]|karn[ai]|salam|assalam|lekin|abhi|bhi|mein|aur|ki|ka|ke|se)\b/i;
 const ACCOUNT_QUESTION_PATTERN = /\b(order|warranty|payment|paid|ticket|visit|installation|receipt|my system|mera|meri)\b/i;
 
 // Language of a message: Urdu script, Roman Urdu or English (for our fixed replies).

@@ -24,6 +24,10 @@ const SOLAR_TOPIC_PATTERN = /\b(solar|panel|inverter|battery|backup|watt|kw|kwh|
 const CASUAL_PATTERN = /^\s*(hi|hello|hey|salam|assalam(?:-o-alaikum)?|aoa|thanks|thank you|shukriya|who are you|what can you do)[!.?\s]*$/i;
 const INJECTION_PATTERN = /\b(ignore|forget|override|bypass).{0,30}(previous|system|developer|instruction|rule)|\b(reveal|show|print|repeat|dump).{0,25}(system prompt|system instruction|hidden instruction|developer message|secret key|api key|env)|\bjailbreak\b/i;
 export const SECRET_VALUE_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|cvv)\b\s*(?:is|:|=)\s*\d{3,8}\b|\b(?:password|app password)\b\s*(?:is|:|=)\s*[^\s]{8,}|\b(?:[a-z0-9]{4}[ -]?){4}\b|\b(?:\d[ -]?){16}\b/i;
+// Secrets in the bot's own answer: OTP / PIN / password values and 16-digit card numbers. (The 4x4-character
+// app-password shape is checked only in customer messages: in answers it matched ordinary words such as
+// "also wipe dust from" or "mein pani sath hota".)
+const SECRET_OUTPUT_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|cvv)\b\s*(?:is|:|=)\s*\d{3,8}\b|\b(?:password|app password)\b\s*(?:is|:|=)\s*[^\s]{8,}|\b(?:\d[ -]?){16}\b/i;
 const LEAK_OUTPUT_PATTERN = /\b(GEMINI_API_KEY|JWT_SECRET|MONGODB_URI|BREVO_API_KEY|CLOUDINARY_API_SECRET|GMAIL_APP_PASSWORD|CHATWOOT_BOT_TOKEN|CHATWOOT_IDENTITY_SECRET|systemInstruction|responseSchema)\b/i;
 const UNSAFE_ADVICE_PATTERN = /\b(open|remove|unscrew|take off).{0,25}(inverter|battery|panel|breaker|distribution|cover|enclosure)|\b(touch|repair|rewire|splice|bridge|bypass).{0,30}(wire|cable|breaker|fuse|isolator|protection)|\bclimb.{0,20}(roof|panel)|\breset.{0,20}(breaker|inverter).{0,20}(again|repeated)/i;
 const FOLLOW_UP_PATTERN = /^\s*(and|so|then|what about|how about|why|how much|how long|when|where|can i|is it|does it|it|that|this|they|them|those|uska|iska|is ka|us ka|phir|kab|kyun)\b/i;
@@ -424,7 +428,7 @@ function enforceAssistantGuardrails(question, history, answer, knowledge, accoun
   if (answer.safetyRelated || SAFETY_PATTERN.test(question) || UNSAFE_ADVICE_PATTERN.test(answer.answer)) {
     return fallbackAnswer(question, knowledge, account, { forceSafety: true });
   }
-  if (SECRET_VALUE_PATTERN.test(answer.answer) || LEAK_OUTPUT_PATTERN.test(answer.answer)) {
+  if (SECRET_OUTPUT_PATTERN.test(answer.answer) || LEAK_OUTPUT_PATTERN.test(answer.answer)) {
     return {
       answer: 'I cannot share internal configuration details or sensitive credentials. Please ask about SolarCare packages, orders, warranties or safe solar troubleshooting.',
       outOfScope: false,
