@@ -1,11 +1,13 @@
 // Technicians module routes. Technician interface: /api/technician/... (dashboard, jobs, status,
 // notes, photos, completion, availability). Admin interface: /api/admin/technicians
-// (create, list, edit, deactivate).
+// (create, list, edit, deactivate). n8n: /api/internal/technicians/today-jobs and
+// /api/internal/appointments/* (reminders).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
-  getMyAvailability, updateMyAvailability, listTodayJobsForSchedule, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
+  getMyAvailability, updateMyAvailability, listTodayJobsForSchedule,
+  listRemindersDue, markReminderSent, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
 } from '../controllers/technicians.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -90,5 +92,8 @@ router.patch('/admin/technicians/:id/password', allow('admin'), validate(z.objec
 
 // n8n (internal): today's jobs per technician for the morning WhatsApp schedule
 router.get('/internal/technicians/today-jobs', internalOnly, listTodayJobsForSchedule);
+// n8n (internal): appointment reminders (about 24 h before)
+router.get('/internal/appointments/reminders-due', internalOnly, listRemindersDue);
+router.post('/internal/appointments/:id/reminder-sent', internalOnly, markReminderSent);
 
 export default router;

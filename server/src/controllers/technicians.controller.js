@@ -393,42 +393,65 @@ export async function updateMyAvailability(req, res) {
 // Internal (n8n): technician morning schedule
 // =====================================================================
 
+// Open jobs with what the n8n follow-up messages need (technician, customer, order / ticket).
+function followUpJobsQuery(filter) {
+  return Appointment.find(filter)
+    .sort({ scheduledAt: 1 })
+    .populate('technician', 'name phone role isActive')
+    .populate('customer', 'name email phone')
+    .populate({ path: 'order', select: 'orderId system package', populate: { path: 'package', select: 'name' } })
+    .populate('ticket', 'ticketId category safetyRelated')
+    .lean();
+}
+
+// One job as n8n sees it: time, type, reference, what it is about, customer, technician and links.
+function followUpJobView(job) {
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const isVisit = job.type === 'service';
+  return {
+    appointmentId: job._id,
+    time: new Date(job.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }),
+    dateText: new Date(job.scheduledAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' }),
+    scheduledAt: job.scheduledAt,
+    durationHours: job.durationHours,
+    type: isVisit ? 'Service visit' : 'Installation',
+    status: job.status,
+    reference: job.ticket?.ticketId || job.order?.orderId || '',
+    details: isVisit
+      ? `${CATEGORY_LABELS[job.ticket?.category] || 'Complaint'}${job.ticket?.safetyRelated ? ' (SAFETY)' : ''}`
+      : job.order?.system?.name || job.order?.package?.name || 'Solar system',
+    safetyRelated: Boolean(job.ticket?.safetyRelated),
+    customer: { name: job.customer?.name || '', phone: job.customer?.phone || null },
+    technician: { name: job.technician?.name || '', phone: job.technician?.phone || null },
+    address: job.location?.address || '',
+    mapUrl: job.location?.mapUrl || '',
+    jobLink: `${base}/technician/jobs/${job._id}`,
+    customerLink: job.ticket?.ticketId ? `${base}/customer/tickets/${job.ticket.ticketId}` : `${base}/customer/orders/${job.order?.orderId || ''}`,
+  };
+}
+
+// "Now" for the due lists: the ?now= ISO time when n8n's test webhook passes one, else the real time.
+function followUpNow(req) {
+  const now = req.query.now ? new Date(req.query.now) : new Date();
+  return Number.isNaN(now.getTime()) ? new Date() : now;
+}
+
+// Only active technician accounts get follow-up messages.
+const hasActiveTechnician = (job) => job.technician && job.technician.role === 'technician' && job.technician.isActive && job.customer;
+
 // GET /api/internal/technicians/today-jobs?date=YYYY-MM-DD — every active technician with open jobs
 // on that Pakistan day (default today), jobs in time order, with what the WhatsApp list needs.
 export async function listTodayJobsForSchedule(req, res) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : pkDateString();
   const { start, end } = pkDayRange(date);
-  const jobs = await Appointment.find({ status: { $in: ACTIVE_JOB_STATUSES }, scheduledAt: { $gte: start, $lt: end } })
-    .sort({ scheduledAt: 1 })
-    .populate('technician', 'name phone role isActive')
-    .populate('customer', 'name phone')
-    .populate({ path: 'order', select: 'orderId system package', populate: { path: 'package', select: 'name' } })
-    .populate('ticket', 'ticketId category safetyRelated')
-    .lean();
+  const jobs = await followUpJobsQuery({ status: { $in: ACTIVE_JOB_STATUSES }, scheduledAt: { $gte: start, $lt: end } });
 
-  const base = config.clientUrls[0] || 'http://localhost:5173';
-  const time = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' });
   const byTechnician = new Map();
   for (const job of jobs) {
     const tech = job.technician;
     if (!tech || tech.role !== 'technician' || !tech.isActive) continue;
     if (!byTechnician.has(String(tech._id))) byTechnician.set(String(tech._id), { id: tech._id, name: tech.name, phone: tech.phone || null, jobs: [] });
-    const isVisit = job.type === 'service';
-    byTechnician.get(String(tech._id)).jobs.push({
-      time: time(job.scheduledAt),
-      scheduledAt: job.scheduledAt,
-      durationHours: job.durationHours,
-      type: isVisit ? 'Service visit' : 'Installation',
-      status: job.status,
-      reference: job.ticket?.ticketId || job.order?.orderId || '',
-      details: isVisit
-        ? `${CATEGORY_LABELS[job.ticket?.category] || 'Complaint'}${job.ticket?.safetyRelated ? ' (SAFETY)' : ''}`
-        : job.order?.system?.name || job.order?.package?.name || 'Solar system',
-      customer: { name: job.customer?.name || '', phone: job.customer?.phone || null },
-      address: job.location?.address || '',
-      mapUrl: job.location?.mapUrl || '',
-      jobLink: `${base}/technician/jobs/${job._id}`,
-    });
+    byTechnician.get(String(tech._id)).jobs.push(followUpJobView(job));
   }
   const technicians = [...byTechnician.values()];
   res.json({
@@ -439,6 +462,42 @@ export async function listTodayJobsForSchedule(req, res) {
     jobCount: technicians.reduce((n, t) => n + t.jobs.length, 0),
     technicians,
   });
+}
+
+// =====================================================================
+// Internal (n8n): appointment reminders
+// =====================================================================
+
+// Reminder window: jobs starting between 2 and 25 hours from now (the hourly run reaches each
+// job about 24 hours before; jobs booked at short notice still get one if 2+ hours are left).
+const REMINDER_FROM_HOURS = 2;
+const REMINDER_TO_HOURS = 25;
+
+// GET /api/internal/appointments/reminders-due?now=ISO — scheduled jobs starting in about 24 hours
+// whose reminder has not been sent yet.
+export async function listRemindersDue(req, res) {
+  const now = followUpNow(req);
+  const jobs = await followUpJobsQuery({
+    status: 'scheduled',
+    reminderSent: { $ne: true },
+    scheduledAt: { $gt: new Date(now.getTime() + REMINDER_FROM_HOURS * 3600000), $lte: new Date(now.getTime() + REMINDER_TO_HOURS * 3600000) },
+  });
+  const due = jobs.filter(hasActiveTechnician).map(followUpJobView);
+  res.json({ success: true, now, count: due.length, jobs: due });
+}
+
+// POST /api/internal/appointments/:id/reminder-sent — marks the reminder as sent (only once).
+export async function markReminderSent(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound('Job not found');
+  const job = await Appointment.findOneAndUpdate(
+    { _id: req.params.id, reminderSent: { $ne: true } },
+    { $set: { reminderSent: true, reminderSentAt: new Date() } },
+    { returnDocument: 'after' },
+  );
+  if (job) return res.json({ success: true, appointmentId: job._id, alreadySent: false, reminderSentAt: job.reminderSentAt });
+  const existing = await Appointment.findById(req.params.id, 'reminderSentAt').lean();
+  if (!existing) throw ApiError.notFound('Job not found');
+  res.json({ success: true, appointmentId: existing._id, alreadySent: true, reminderSentAt: existing.reminderSentAt });
 }
 
 // =====================================================================

@@ -15,9 +15,13 @@ const appointmentSchema = new mongoose.Schema(
     scheduledAt: { type: Date, required: true, index: true },
     durationHours: { type: Number, default: 3 },
     status: { type: String, enum: APPOINTMENT_STATUSES, default: 'scheduled' },
+    // Follow-ups sent by n8n (each only once): reminder about 24 h before, ETA + location request
+    // shortly before the visit or when the technician is on the way, rating request after completion.
     reminderSent: { type: Boolean, default: false },
-    ratingRequestSentAt: Date, // set by n8n through /api/internal/reviews/requests/:id/sent
+    reminderSentAt: Date, // set through /api/internal/appointments/:id/reminder-sent
     etaSent: { type: Boolean, default: false },
+    etaSentAt: Date, // set through /api/internal/appointments/:id/eta-sent (also the location request time)
+    ratingRequestSentAt: Date, // set by n8n through /api/internal/reviews/requests/:id/sent
     location: {
       address: String,
       lat: Number,
