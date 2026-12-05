@@ -32,6 +32,10 @@ const chatSessionSchema = new mongoose.Schema(
       relatedOrderCode: String,
     },
     lastMessageAt: { type: Date, default: Date.now },
+    // WhatsApp only: the last 100 incoming WAHA message ids (duplicate check, 20-per-hour rate limit)
+    // and STOP for a number without a SolarCare account (customers use User.whatsappOptOut).
+    recentInbound: [{ _id: false, id: String, at: Date }],
+    whatsappOptOut: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

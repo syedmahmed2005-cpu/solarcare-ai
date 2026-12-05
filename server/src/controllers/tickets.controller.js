@@ -131,29 +131,37 @@ export async function replyToMyTicket(req, res) {
   res.status(201).json({ success: true, ticket: customerView(ticket, await overdueHours()) });
 }
 
+// True when the ticket's booked visit is still waiting for the customer's answer.
+export const visitAwaitsAnswer = (ticket, visit) => ticket.status === 'visit_scheduled' && visit?.status === 'scheduled';
+
+// Saves the customer's answer to a booked visit (portal or WhatsApp): confirm it, or ask for
+// another time (the admin is emailed and can move it). The caller checks visitAwaitsAnswer first.
+export async function recordVisitResponse({ ticket, visit, customer, response, note = '', channel = 'portal' }) {
+  const now = new Date();
+  const via = channel === 'whatsapp' ? ' (WhatsApp)' : '';
+  if (response === 'confirm') {
+    ticket.visitConfirmation = { status: 'confirmed', at: now };
+    ticket.messages.push({ from: 'customer', by: customer._id, text: `I confirm the visit time.${via}`, at: now });
+    ticket.history.push({ status: 'visit_scheduled', note: `Customer confirmed the visit time${via}`, by: customer._id, at: now });
+  } else {
+    ticket.visitConfirmation = { status: 'change_requested', note, at: now };
+    ticket.messages.push({ from: 'customer', by: customer._id, text: `Please change the visit time. ${note}${via}`, at: now });
+    ticket.history.push({ status: 'visit_scheduled', note: `Customer asked for another time${via}`, by: customer._id, at: now });
+  }
+  await ticket.save();
+  if (response !== 'confirm') {
+    runInBackground(notifyVisitChangeRequested({ ticket, customer, scheduledAt: visit.scheduledAt, note }), 'visit_change_requested email');
+  }
+}
+
 // POST /api/customer/tickets/:ticketId/visit-response — confirm the booked visit, or ask for
 // another time (the admin is emailed and can move it).
 export async function respondToVisit(req, res) {
   const ticket = await findMyTicket(req);
   const visit = ticket.appointment ? await Appointment.findById(ticket.appointment, 'status scheduledAt') : null;
-  if (ticket.status !== 'visit_scheduled' || !visit || visit.status !== 'scheduled') {
-    throw ApiError.conflict('There is no booked visit waiting for your answer');
-  }
+  if (!visitAwaitsAnswer(ticket, visit)) throw ApiError.conflict('There is no booked visit waiting for your answer');
   const { response, note } = req.body;
-  const now = new Date();
-  if (response === 'confirm') {
-    ticket.visitConfirmation = { status: 'confirmed', at: now };
-    ticket.messages.push({ from: 'customer', by: req.user._id, text: 'I confirm the visit time.', at: now });
-    ticket.history.push({ status: 'visit_scheduled', note: 'Customer confirmed the visit time', by: req.user._id, at: now });
-  } else {
-    ticket.visitConfirmation = { status: 'change_requested', note, at: now };
-    ticket.messages.push({ from: 'customer', by: req.user._id, text: `Please change the visit time. ${note}`, at: now });
-    ticket.history.push({ status: 'visit_scheduled', note: 'Customer asked for another time', by: req.user._id, at: now });
-  }
-  await ticket.save();
-  if (response !== 'confirm') {
-    runInBackground(notifyVisitChangeRequested({ ticket, customer: req.user, scheduledAt: visit.scheduledAt, note }), 'visit_change_requested email');
-  }
+  await recordVisitResponse({ ticket, visit, customer: req.user, response, note });
   await ticket.populate(TICKET_POPULATE);
   res.json({ success: true, ticket: customerView(ticket, await overdueHours()) });
 }

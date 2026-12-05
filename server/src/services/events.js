@@ -13,7 +13,7 @@ const TIMEOUT_MS = 5000;
 const link = (path) => `${config.clientUrls[0] || 'http://localhost:5173'}${path}`;
 
 // Day + time / day only, in Pakistan time ("Thu, 10 Dec, 09:00" / "10 Dec 2026").
-const pkWhen = (d) =>
+export const pkWhen = (d) =>
   d ? new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }) : '';
 const pkDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '');
 

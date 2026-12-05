@@ -1,10 +1,11 @@
 // WhatsApp module routes. n8n (X-Internal-Key): /api/internal/whatsapp/outbox (log a dry-run or
 // live message), /api/internal/whatsapp/can-send (may this number get a message?) and
-// /api/internal/whatsapp/awaiting-location (which visit a customer's location pin is for).
+// /api/internal/whatsapp/awaiting-location (which visit a customer's location pin is for) and
+// /api/internal/whatsapp/inbound (an incoming message from the "WhatsApp Inbound" workflow -> replies).
 // Admin: /api/admin/whatsapp/outbox (the WhatsApp Outbox page). The backend never calls WAHA.
 import { Router } from 'express';
 import { z } from 'zod';
-import { logOutboxMessage, canSend, awaitingLocation, listOutbox } from '../controllers/whatsapp.controller.js';
+import { logOutboxMessage, canSend, awaitingLocation, listOutbox, handleInbound } from '../controllers/whatsapp.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -22,11 +23,24 @@ const outboxSchema = z.object({
   providerId: z.string().trim().max(200).optional(),
 });
 
+// n8n: one incoming WhatsApp message (already filtered: not ours, not a group or status broadcast).
+const inboundSchema = z.object({
+  messageId: z.string({ error: 'messageId is required' }).trim().min(1).max(200),
+  from: z.string({ error: 'from is required' }).trim().min(5).max(60), // 923XXXXXXXXX@c.us
+  type: z.enum(['text', 'location', 'image', 'video', 'audio', 'document', 'other']).default('text'),
+  text: z.string().max(4096).optional().default(''),
+  location: z
+    .object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180), name: z.string().max(200).optional(), address: z.string().max(400).optional() })
+    .optional(),
+  media: z.object({ url: z.string().max(2000).optional(), mimetype: z.string().max(120).optional() }).optional(),
+});
+
 const router = Router();
 
 router.post('/internal/whatsapp/outbox', internalOnly, validate(outboxSchema), logOutboxMessage);
 router.get('/internal/whatsapp/can-send', internalOnly, canSend);
 router.get('/internal/whatsapp/awaiting-location', internalOnly, awaitingLocation);
+router.post('/internal/whatsapp/inbound', internalOnly, validate(inboundSchema), handleInbound);
 
 router.get('/admin/whatsapp/outbox', allow('admin'), listOutbox);
 
