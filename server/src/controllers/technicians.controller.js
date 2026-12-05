@@ -18,6 +18,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { pkDateString, pkDateFromString, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
+import { emitInstallationCompleted } from '../services/events.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
 import { resolveTicket } from './tickets.controller.js';
 
@@ -341,6 +342,7 @@ async function completeInstallation(job, req, res) {
     notifyInstallationCompleted({ order, customer: order.customer, technician: req.user, warranty, photos: job.photos, workNotes: order.installation.notes }),
     'installation_completed emails',
   );
+  emitInstallationCompleted({ order, customer: order.customer, technician: req.user, warranty });
   res.json({ success: true, job, order: { orderId: order.orderId, status: order.status, receiptNo: order.installation.receiptNo }, warranty, consumed });
 }
 

@@ -134,7 +134,8 @@ solarcare-ai/
 | `src/controllers/assistant.controller.js` | Portal chat endpoints, Chatwoot identity endpoint (`GET /customer/assistant/chatwoot-identity`), and Chatwoot Agent Bot webhook (`POST /webhooks/chatwoot`) |
 | `src/services/tickets.js` | Creates tickets for the website and the chatbot (`createTicket`, `createTicketFromBot`): duplicates, Gemini classification with keyword fallback, warranty check, emails; books or moves visits (`bookServiceVisit`) and books safety visits automatically (`autoBookVisit`) |
 | `src/services/paymentEmailVerification.js` | Read-only Gmail IMAP check for one unique, recent, exact-amount Meezan credit alert; returns a safe pending outcome on ambiguity or failure |
-| `src/services/notify.js` | The only place that sends email (and WhatsApp later) |
+| `src/services/notify.js` | The only place that sends email (Brevo). WhatsApp is sent by n8n |
+| `src/services/events.js` | Tells n8n about instant events (`emitEvent` → `N8N_WEBHOOK_BASE/solarcare-events`, fire and forget) with the recipients' names, phones and message details; one emit function per event |
 | `src/services/emailTemplates.js` | Themed HTML email layout |
 | `src/utils/ApiError.js` | Error class for expected failures (404, 409, …) |
 | `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
@@ -156,6 +157,7 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 | `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export`: manages workflows through the n8n public API (`N8N_API_KEY`) |
 | `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
 | `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |
+| `n8n-workflows/events-instant-whatsapp.json` | "Events - Instant WhatsApp": webhook `/webhook/solarcare-events` → internal key check → Switch by event → one message per recipient → "Send WhatsApp" |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.
 
 ---
@@ -212,7 +214,7 @@ The customer fills in the order form and clicks **Place order**.
 | *WhatsApp + n8n (planned)* | WAHA messages (waits for a WhatsApp number), reminders, daily summaries, `/api/internal/*` | — | — | — |
 | **Customer assistant + RAG + Chatwoot** | Channel-independent RAG assistant (`services/assistant.js`) powering both `/customer/assistant` and the **Chatwoot** website widget + Agent Bot (`POST /api/webhooks/chatwoot`). Uses hybrid knowledge retrieval (follow-up-aware), Gemini `systemInstruction` + `outOfScope` guardrails, tailored account context (or safe public catalog context for guests), HMAC customer identity (`GET /customer/assistant/chatwoot-identity`), automatic Chatwoot `open` handoff with private agent triage notes, and urgent safety ticket creation (`createTicketFromBot`). WhatsApp (WAHA) adapter remains pending | `assistant.routes.js`, `assistant.controller.js`, `services/assistant.js`, `ChatSession.js`, `services/ai.js`, `services/knowledge.js`, `services/tickets.js`, `automation/docker-compose.yml` | customer `Assistant.jsx`; `ChatWidget.jsx` (Chatwoot SDK + fallback drawer) | Public, Customer, Support Agent (Chatwoot) |
 | **Visit Us** | Customer office page with a compact Google Maps embed at the end, directions, working hours, visit preparation and the configured support WhatsApp contact. The project/demo Johar Town address must be replaced with a verified office address before deployment | public settings endpoint | customer `VisitUs.jsx` | Customer |
-| **WhatsApp (via n8n)** | All WhatsApp is sent by n8n through the shared "Send WhatsApp" sub-workflow; the backend checks each recipient (`can-send`: format, placeholder, opt-out, live allowlist, daily cap) and logs every message (`outbox`) in `Notification`. Dry-run until the number is connected | `whatsapp.routes.js`, `whatsapp.controller.js`, `Notification.js`, `User.whatsappOptOut`; `automation/n8n-workflows/` | admin `WhatsAppOutbox` | Admin (n8n) |
+| **WhatsApp (via n8n)** | All WhatsApp is sent by n8n through the shared "Send WhatsApp" sub-workflow; the backend checks each recipient (`can-send`: format, placeholder, opt-out, live allowlist, daily cap) and logs every message (`outbox`) in `Notification`. Instant notifications: the backend emits events (`services/events.js`) next to each email; n8n "Events - Instant WhatsApp" writes the messages (customer, technician, support alert with the AI escalation reason, admin). Dry-run until the number is connected | `whatsapp.routes.js`, `whatsapp.controller.js`, `Notification.js`, `User.whatsappOptOut`, `services/events.js`; `automation/n8n-workflows/` | admin `WhatsAppOutbox` | Customer, technician, support, admin |
 | **Reviews** | Customer rates each completed installation / visit (real stars + text); Gemini sentiment + themes (keyword fallback); technician average; admin filters and Gemini summary of recurring issues per technician; internal endpoints for n8n rating requests | `reviews.routes.js`, `reviews.controller.js`, `Review.js`, `services/ai.js` | customer `Reviews`; technician `Ratings`; admin `Reviews`; `StarRating.jsx` | Customer, technician, admin |
 | **Knowledge base** | Admin creates text documents or uploads PDF/TXT/Markdown, syncs 20 project-owned SolarCare manuals/guides/FAQs, tracks indexing and tests hybrid semantic+lexical retrieval; Gemini creates 3072-dimension embeddings and MongoDB stores the chunks | `knowledge.routes.js`, `knowledge.controller.js`, `KnowledgeDoc.js`, `KnowledgeChunk.js`, `services/knowledge.js`, `services/ai.js` | admin `KnowledgeBase.jsx` | Admin |
 | **Analytics charts** | Live MongoDB aggregates for sales/order value, verified advances, daily orders, ticket status and resolution time, active technician jobs and review distribution | `dashboard.controller.js` | admin `Dashboard` | Admin |
@@ -309,6 +311,10 @@ The customer fills in the order form and clicks **Place order**.
     - The customer's **stars are stored exactly as given**; the average rating is computed from them.
     - Gemini only labels the **sentiment** and extracts **themes** (keyword rule if Gemini fails), and writes the admin's per-technician summary of recurring issues.
     - Rating requests are a follow-up automation, so they are sent by **n8n** using `/api/internal/reviews/requests-due`, not by a button in backend emails.
-20. **How is the project organised, and how would you add a module?**
+20. **How do WhatsApp notifications work without the backend calling WhatsApp?**
+    - Next to each email the backend emits an event (`services/events.js`) to an n8n webhook, with the recipients and the details. It is fire and forget: if n8n is down the request still succeeds and only a log line is written.
+    - n8n ("Events - Instant WhatsApp") checks the internal key, picks the event, writes a short message per recipient and calls the shared "Send WhatsApp" sub-workflow.
+    - "Send WhatsApp" asks the backend `can-send` (valid number, not a placeholder, not opted out, on the allowlist when live, under the daily cap). In dry-run it only logs to the outbox; live it waits a few seconds, sends through WAHA and logs the result.
+21. **How is the project organised, and how would you add a module?**
     - Each module has one routes file, one controller file and one model, named after the module.
     - Adding a module means: create those three files, mount the router in `app.js`, add the page(s) to `App.jsx` and `navigation.js`, and update this document.

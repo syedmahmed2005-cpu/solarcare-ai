@@ -16,6 +16,7 @@ import { pkDateString, runInBackground } from '../utils/helpers.js';
 import { classifyComplaint } from './ai.js';
 import { suggestTechnicians, checkSlotFree, SERVICE_VISIT_HOURS } from './scheduling.js';
 import { notifyTicketCreated, notifyVisitScheduled } from './notify.js';
+import { emitTicketCreated, emitBotEscalation, emitVisitScheduled, emitVisitAutoBooked } from './events.js';
 
 export const CATEGORY_LABELS = {
   no_power: 'No power',
@@ -154,6 +155,10 @@ export async function createTicket({ customerId, orderId, category, description,
     if (escalationReason && !duplicate.escalationReason) duplicate.escalationReason = escalationReason;
     await duplicate.save();
     // A report that turned the ticket into a safety case (or needs a technician) gets a visit at once.
+    if (source === 'bot' || source === 'whatsapp') {
+      const reporter = await User.findById(customerId, 'name email phone');
+      emitBotEscalation({ ticket: duplicate, customer: reporter, categoryLabel: CATEGORY_LABELS[duplicate.category] });
+    }
     if (duplicate.requiresVisit && !duplicate.appointment) await autoBookVisit(duplicate);
     return { ticket: duplicate, duplicate: true, reason };
   }
@@ -184,6 +189,8 @@ export async function createTicket({ customerId, orderId, category, description,
 
   const customer = await User.findById(customerId, 'name email phone');
   runInBackground(notifyTicketCreated({ ticket, customer, order, categoryLabel: CATEGORY_LABELS[category] }), 'ticket_created emails');
+  emitTicketCreated({ ticket, customer, categoryLabel: CATEGORY_LABELS[category] });
+  if (source === 'bot' || source === 'whatsapp') emitBotEscalation({ ticket, customer, categoryLabel: CATEGORY_LABELS[category] });
 
   // Safety tickets and bot escalations that need a technician: book the visit automatically.
   if (ticket.requiresVisit) await autoBookVisit(ticket);
@@ -259,6 +266,8 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
     notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving) }),
     'visit_scheduled emails',
   );
+  emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], moved: Boolean(moving) });
+  if (auto) emitVisitAutoBooked({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category] });
   return appointment;
 }
 

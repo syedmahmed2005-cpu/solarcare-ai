@@ -20,6 +20,7 @@ import {
   notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
   notifyInstallationScheduled, notifyTechnicianAssigned,
 } from '../services/notify.js';
+import { emitOrderPlaced, emitPaymentVerified, emitPaymentRejected, emitInstallationScheduled } from '../services/events.js';
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
@@ -181,6 +182,7 @@ export async function createOrder(req, res) {
   }
 
   runInBackground(notifyOrderPlaced({ order, customer: req.user, pkg: emailSystem(order, pkg) }), 'order_placed email');
+  emitOrderPlaced({ order, customer: req.user });
   await order.populate('package', PACKAGE_FIELDS);
   res.status(201).json({ success: true, order });
 }
@@ -537,6 +539,7 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
   });
   await order.save();
   runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package) }), 'payment_verified email');
+  emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
 }
 
 // POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
@@ -557,6 +560,7 @@ export async function rejectPayment(req, res) {
   await order.save();
 
   runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_rejected email');
+  emitPaymentRejected({ order, customer: order.customer });
   res.json({ success: true, order });
 }
 
@@ -631,6 +635,7 @@ export async function scheduleOrder(req, res) {
   const emailData = { order, customer: order.customer, pkg: emailSystem(order, order.package), technician, appointment, reservedItems };
   runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
   runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
+  emitInstallationScheduled({ order, customer: order.customer, technician, appointment });
 
   res.json({ success: true, order, appointment, stockWarning: !stock.ok });
 }

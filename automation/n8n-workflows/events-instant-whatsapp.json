@@ -1,0 +1,808 @@
+{
+  "id": "z8mr213tf5dw9nUk",
+  "name": "Events - Instant WhatsApp",
+  "active": true,
+  "nodes": [
+    {
+      "id": "04419a57-1789-4628-863f-6eaf86448085",
+      "name": "Event from SolarCare API",
+      "webhookId": "3af0565b-1856-46a8-975c-e148384aa7ad",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "solarcare-events",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "5b21333d-cc4a-4853-91bd-030a26ff669f",
+      "name": "Internal key valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "307de017-1066-435c-b746-40ab32be191a",
+              "leftValue": "={{ $json.headers['x-internal-key'] }}",
+              "rightValue": "={{ $env.INTERNAL_API_KEY }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "70eb1206-9125-4d9e-a721-35571745d16c",
+      "name": "Which event?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e49c1d55-8ee6-46bb-bc6c-0e1cbe540f3e",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "order_placed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "order_placed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b3f19168-2e7c-49f6-9342-7a379e09b39b",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "payment_verified",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "payment_verified"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "43a36de7-72e3-44e6-b7a4-c72facb2e131",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "payment_rejected",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "payment_rejected"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5a13d24d-6347-4289-8f24-5e1d9d748552",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "installation_scheduled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "installation_scheduled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8952ca65-865b-40ee-bf66-192ddae12360",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "installation_completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "installation_completed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "453f5c85-f85b-448c-895f-8e8fee385b5c",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "ticket_created",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ticket_created"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5cb5e6ab-6950-4b1a-8524-6ca874b0fbee",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "bot_escalation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "bot_escalation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d81247ab-816a-404d-89d9-2aa19a28254c",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "visit_scheduled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "visit_scheduled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "61d669ce-bbd6-4f2f-bab3-00a04c2c7f2d",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "visit_moved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "visit_moved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "12a0d010-a5af-4573-bdc7-20de77aabe3d",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "visit_auto_booked",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "visit_auto_booked"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3c637ea9-24b9-469b-b3c5-9991a594c0f4",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "ticket_resolved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ticket_resolved"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "986b43a7-3ca9-489b-81fe-dd0b58695982",
+      "name": "Message: order_placed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Assalam-o-Alaikum ${first(r.name)}! Thank you for your SolarCare order *${d.orderId}* (${d.system}).\\n` +\n  `To confirm it, please pay the advance of *${rs(d.advanceAmount)}* (${d.advancePercent}% of ${rs(d.totalAmount)}) and upload the payment proof here:\\n${d.paymentLink}`));\n"
+      }
+    },
+    {
+      "id": "396e2d22-afca-4790-b1dc-e36a22e47cb5",
+      "name": "Message: payment_verified",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Good news, ${first(r.name)}! Your advance of *${rs(d.amount)}* for order *${d.orderId}* is verified.\\n` +\n  `Receipt ${d.receiptNo}: ${d.receiptLink}\\nWe will now schedule your installation and send you the date.`));\n"
+      }
+    },
+    {
+      "id": "5f1e558a-7087-4a3f-b61d-f833b1391547",
+      "name": "Message: payment_rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Hi ${first(r.name)}, we could not verify the payment proof for order *${d.orderId}*.\\n` +\n  `Reason: ${d.reason || 'not given'}\\nPlease submit it again here: ${d.paymentLink}`));\n"
+      }
+    },
+    {
+      "id": "7d38535d-8315-492f-88e6-d3f242c1e189",
+      "name": "Message: installation_scheduled",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn [\n  ...of('customer').map((r) => msg(r,\n    `Hi ${first(r.name)}! Your solar installation for order *${d.orderId}* is scheduled for *${d.whenText}* (about ${d.durationHours} hours).\\n` +\n    `Technician: ${d.technician?.name}${phone(d.technician?.phone)}\\nPlease make sure someone is home and the roof is accessible.\\nOrder: ${d.orderLink}`)),\n  ...of('technician').map((r) => msg(r,\n    `New installation job, ${first(r.name)}: *${d.orderId}* (${d.system}) on *${d.whenText}*.\\n` +\n    `Customer: ${d.customer?.name}${phone(d.customer?.phone)}\\nAddress: ${d.address}\\nMap: ${d.mapUrl}\\nJob details: ${d.jobLink}`)),\n];\n"
+      }
+    },
+    {
+      "id": "ffc4149c-2fd3-41b0-8581-01599b06147a",
+      "name": "Message: installation_completed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Congratulations ${first(r.name)}! Your ${d.system} is installed and your warranty is active until *${d.warrantyUntil}*.\\n` +\n  `Installation receipt ${d.receiptNo}: ${d.receiptLink}\\nYour warranty: ${d.warrantyLink}`));\n"
+      }
+    },
+    {
+      "id": "4d3a36d4-ab1a-40ad-8daa-700e4b614408",
+      "name": "Message: ticket_created",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nconst safety = d.safetyRelated\n  ? 'For your safety, switch off the solar isolator and breaker if you can reach them safely, and do not touch the system. A technician visit is being arranged.\\n'\n  : 'Our support team will reply soon.\\n';\nreturn [\n  ...of('customer').map((r) => msg(r,\n    `Hi ${first(r.name)}, we received your complaint *${d.ticketId}* (${d.category}).\\n${safety}Track it here: ${d.ticketLink}`)),\n  ...of('support').map((r) => msg(r, supportText('Safety ticket'))),\n];\n"
+      }
+    },
+    {
+      "id": "7f118b61-fa6b-46dc-bec7-3938bcf126da",
+      "name": "Message: bot_escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        720
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('support').map((r) => msg(r, supportText(`Bot escalation (${d.channel === 'whatsapp' ? 'WhatsApp' : 'web chat'})`)));\n"
+      }
+    },
+    {
+      "id": "52947aa0-1a10-426b-aa42-085c72272107",
+      "name": "Message: visit_scheduled",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        840
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn [\n  ...of('customer').map((r) => msg(r,\n    `Hi ${first(r.name)}! A technician visit for your complaint *${d.ticketId}* is booked for *${d.whenText}* with ${d.technician?.name}.\\n` +\n    (d.safetyRelated ? 'Until then, keep the solar system switched off and do not touch it.\\n' : '') +\n    `Please confirm the time or ask for another one: ${d.ticketLink}`)),\n  ...of('technician').map((r) => msg(r,\n    `New service visit, ${first(r.name)}: *${d.ticketId}* (${d.category}${d.safetyRelated ? ', SAFETY' : ''}) on *${d.whenText}*.\\n` +\n    `Customer: ${d.customer?.name}${phone(d.customer?.phone)}\\nAddress: ${d.address}\\nMap: ${d.mapUrl}\\nJob details: ${d.jobLink}`)),\n];\n"
+      }
+    },
+    {
+      "id": "7012e5f3-7451-4af8-80af-0e9ea3a83817",
+      "name": "Message: visit_moved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        960
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn [\n  ...of('customer').map((r) => msg(r,\n    `Hi ${first(r.name)}, the technician visit for *${d.ticketId}* has a new time: *${d.whenText}* with ${d.technician?.name}.\\n` +\n    `Please confirm it or ask for another one: ${d.ticketLink}`)),\n  ...of('technician').map((r) => msg(r,\n    `Visit moved, ${first(r.name)}: *${d.ticketId}* (${d.category}) is now on *${d.whenText}*.\\n` +\n    `Customer: ${d.customer?.name}${phone(d.customer?.phone)}\\nAddress: ${d.address}\\nJob details: ${d.jobLink}`)),\n];\n"
+      }
+    },
+    {
+      "id": "4b6f961b-e389-4bdd-89e1-a63fff4c4859",
+      "name": "Message: visit_auto_booked",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        1080
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('admin').map((r) => msg(r,\n  `Visit booked automatically for *${d.ticketId}* (${d.category}): ${d.technician?.name} on *${d.whenText}*.\\n` +\n  `Customer: ${d.customer?.name}${phone(d.customer?.phone)}\\nReason: ${d.reason || '-'}\\n` +\n  (d.bookingNote ? `Note: ${d.bookingNote}\\n` : '') + `You can change it here: ${d.adminTicketLink}`));\n"
+      }
+    },
+    {
+      "id": "80949896-e679-44f4-93a7-46657e528bd9",
+      "name": "Message: ticket_resolved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        1200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Hi ${first(r.name)}, your complaint *${d.ticketId}* (${d.category}) is resolved.\\n` +\n  `What we did: ${d.resolution || '-'}\\nIf the problem comes back, reply on your ticket: ${d.ticketLink}`));\n"
+      }
+    },
+    {
+      "id": "951484f9-7382-475b-a926-7330923ec200",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1000,
+        600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceWorkflow",
+              "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Message: order_placed": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: payment_verified": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: payment_rejected": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: installation_scheduled": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: installation_completed": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: ticket_created": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: bot_escalation": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: visit_scheduled": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: visit_moved": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: visit_auto_booked": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: ticket_resolved": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event from SolarCare API": {
+      "main": [
+        [
+          {
+            "node": "Internal key valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Internal key valid?": {
+      "main": [
+        [
+          {
+            "node": "Which event?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Which event?": {
+      "main": [
+        [
+          {
+            "node": "Message: order_placed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: payment_verified",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: payment_rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: installation_scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: installation_completed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: ticket_created",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: bot_escalation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: visit_scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: visit_moved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: visit_auto_booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: ticket_resolved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

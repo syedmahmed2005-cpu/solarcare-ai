@@ -35,7 +35,13 @@ export async function n8n(method, url, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    // n8n serves an HTML page while it is still starting up.
+    throw new Error(`n8n ${method} ${url} -> ${res.status}: not a JSON answer (is n8n still starting?)`);
+  }
   if (!res.ok) throw new Error(`n8n ${method} ${url} -> ${res.status}: ${data.message || text}`);
   return data;
 }

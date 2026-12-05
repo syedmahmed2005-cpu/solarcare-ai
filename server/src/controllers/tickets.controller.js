@@ -15,6 +15,7 @@ import { uploadBuffer } from '../config/cloudinary.js';
 import { createTicket, warrantyCheck, bookServiceVisit, CATEGORY_LABELS, SAFETY_ADVICE, VISIT_SKILLS } from '../services/tickets.js';
 import { suggestTechnicians, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
 import { notifyTicketResolved, notifyVisitChangeRequested } from '../services/notify.js';
+import { emitTicketResolved } from '../services/events.js';
 
 const ACTIVE_VISIT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 // Which statuses the admin may move a ticket to (visit_scheduled is set by booking a visit).
@@ -241,8 +242,9 @@ export async function resolveTicket(ticket, { note, by, from = 'admin', photos =
   ticket.history.push({ status: 'resolved', note, by, at: now });
   ticket.messages.push({ from, by, text: `Resolved: ${note}`, at: now });
   await ticket.save();
-  const customer = await User.findById(ticket.customer, 'name email');
+  const customer = await User.findById(ticket.customer, 'name email phone');
   runInBackground(notifyTicketResolved({ ticket, customer, resolution: note, categoryLabel: CATEGORY_LABELS[ticket.category], photos }), 'ticket_resolved email');
+  emitTicketResolved({ ticket, customer, resolution: note, categoryLabel: CATEGORY_LABELS[ticket.category] });
 }
 
 // PATCH /api/admin/tickets/:ticketId/status — In review, Resolved (with a note) or Closed.
