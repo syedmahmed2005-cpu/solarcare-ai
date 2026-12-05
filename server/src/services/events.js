@@ -24,7 +24,7 @@ const person = (role, user) => ({ role, name: user?.name || null, phone: user?.p
 const systemNameOf = (order) => order?.system?.name || order?.package?.name || 'Solar system';
 
 // Support and admin WhatsApp numbers from the settings (admin page or .env fallback).
-async function staffNumbers() {
+export async function staffNumbers() {
   const { supportWhatsapp, adminWhatsapp } = await Setting.getMany(['supportWhatsapp', 'adminWhatsapp']);
   return {
     support: { role: 'support', name: 'SolarCare Support', phone: supportWhatsapp || null },

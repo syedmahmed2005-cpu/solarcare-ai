@@ -77,6 +77,7 @@ const ticketSchema = new mongoose.Schema(
     },
     resolvedAt: Date,
     closedAt: Date,
+    overdueAlertedAt: Date, // last n8n overdue alert to the admin (repeated at most every 12 hours)
     history: [
       {
         _id: false,

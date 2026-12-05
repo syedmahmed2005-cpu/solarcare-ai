@@ -710,3 +710,40 @@ export async function notifyRatingRequest({ job, jobName }) {
     },
   });
 }
+
+// ---------- Admin alerts sent by n8n (POST /api/internal/email/send) ----------
+
+// Overdue tickets and visits -> admin, one row per item with a link to it.
+export async function notifyOverdueAlert({ tickets = [], visits = [] }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  const total = tickets.length + visits.length;
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'overdue_alert',
+    subject: `Overdue: ${[tickets.length && `${tickets.length} ticket${tickets.length > 1 ? 's' : ''}`, visits.length && `${visits.length} visit${visits.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} need attention`,
+    payload: { tickets: tickets.map((t) => t.ticketId), visits: visits.map((v) => v.reference) },
+    content: {
+      preheader: `${total} overdue item${total > 1 ? 's' : ''} at SolarCare.`,
+      label: 'Overdue alert',
+      title: `${total} item${total > 1 ? 's are' : ' is'} overdue`,
+      paragraphs: [
+        'These tickets are still waiting for the support team, or these visits are past their time and not completed. Each item is alerted at most once every 12 hours.',
+      ],
+      rows: [
+        ...tickets.map((t) => [
+          `Ticket ${t.ticketId}${t.safetyRelated ? ' · SAFETY' : ''}`,
+          `${t.customer?.name || '—'} · ${t.category} · waiting ${t.hoursOpen} h`,
+          t.adminLink,
+        ]),
+        ...visits.map((v) => [
+          `${v.type} ${v.reference}${v.safetyRelated ? ' · SAFETY' : ''}`,
+          `${v.customer.name} · ${v.technician.name} · ${v.hoursOverdue} h overdue (${v.overdueReason})`,
+          v.adminLink,
+        ]),
+      ],
+      highlight: [...tickets, ...visits].some((i) => i.safetyRelated) ? 'Safety-related items are marked SAFETY: please handle them first.' : undefined,
+      cta: { text: 'Open overdue tickets', url: `${clientUrl()}/admin/tickets?overdue=1` },
+    },
+  });
+}

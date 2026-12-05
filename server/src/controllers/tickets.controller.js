@@ -10,12 +10,13 @@ import User from '../models/User.js';
 import Appointment from '../models/Appointment.js';
 import Setting from '../models/Setting.js';
 import { ApiError } from '../utils/ApiError.js';
-import { escapeRegex, pkDateString, runInBackground } from '../utils/helpers.js';
+import { escapeRegex, pkDateString, runInBackground, requestNow, ALERT_REPEAT_HOURS } from '../utils/helpers.js';
+import { config } from '../config/env.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { createTicket, warrantyCheck, bookServiceVisit, CATEGORY_LABELS, SAFETY_ADVICE, VISIT_SKILLS } from '../services/tickets.js';
 import { suggestTechnicians, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
 import { notifyTicketResolved, notifyVisitChangeRequested } from '../services/notify.js';
-import { emitTicketResolved } from '../services/events.js';
+import { emitTicketResolved, staffNumbers } from '../services/events.js';
 
 const ACTIVE_VISIT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 // Which statuses the admin may move a ticket to (visit_scheduled is set by booking a visit).
@@ -301,31 +302,64 @@ export async function scheduleVisit(req, res) {
 // Internal (n8n)
 // =====================================================================
 
-// GET /api/internal/tickets/overdue — tickets still open / in review after ticketOverdueHours,
-// with what an alert message needs. n8n decides when and how to alert.
-export async function listOverdueTickets(req, res) {
+// One overdue ticket as n8n and the admin alert email see it.
+function overdueTicketView(t, now = new Date()) {
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  return {
+    id: t._id,
+    ticketId: t.ticketId,
+    status: t.status,
+    priority: t.priority,
+    safetyRelated: t.safetyRelated,
+    category: CATEGORY_LABELS[t.category],
+    summary: t.aiSummary || t.description.slice(0, 160),
+    hoursOpen: Math.floor((now - new Date(t.createdAt)) / 3600000),
+    createdAt: t.createdAt,
+    customer: t.customer && { name: t.customer.name, phone: t.customer.phone, email: t.customer.email },
+    orderId: t.order?.orderId,
+    adminLink: `${base}/admin/tickets/${t.ticketId}`,
+  };
+}
+
+// Overdue tickets (open / in review longer than ticketOverdueHours), safety first, then oldest.
+async function findOverdueTickets(now, extraFilter = {}) {
   const hours = await overdueHours();
-  const tickets = await Ticket.find({ status: { $in: AWAITING_ACTION_STATUSES }, createdAt: { $lt: new Date(Date.now() - hours * 3600000) } })
+  const tickets = await Ticket.find({ status: { $in: AWAITING_ACTION_STATUSES }, createdAt: { $lt: new Date(now.getTime() - hours * 3600000) }, ...extraFilter })
     .sort({ priority: 1, createdAt: 1 })
     .populate('customer', 'name phone email')
     .populate('order', 'orderId')
     .lean();
-  const now = Date.now();
-  res.json({
-    success: true,
-    overdueHours: hours,
-    count: tickets.length,
-    tickets: tickets.map((t) => ({
-      ticketId: t.ticketId,
-      status: t.status,
-      priority: t.priority,
-      safetyRelated: t.safetyRelated,
-      category: CATEGORY_LABELS[t.category],
-      summary: t.aiSummary || t.description.slice(0, 160),
-      hoursOpen: Math.floor((now - new Date(t.createdAt)) / 3600000),
-      createdAt: t.createdAt,
-      customer: t.customer && { name: t.customer.name, phone: t.customer.phone, email: t.customer.email },
-      orderId: t.order?.orderId,
-    })),
-  });
+  return { hours, tickets: tickets.map((t) => overdueTicketView(t, now)) };
+}
+
+// Not alerted within the last ALERT_REPEAT_HOURS (n8n overdue alerts).
+const alertableFilter = (now) => ({
+  $or: [{ overdueAlertedAt: { $exists: false } }, { overdueAlertedAt: { $lt: new Date(now.getTime() - ALERT_REPEAT_HOURS * 3600000) } }],
+});
+
+// GET /api/internal/tickets/overdue?alertable=1&now=ISO — tickets still open / in review after
+// ticketOverdueHours, with what an alert message needs. alertable=1 leaves out tickets alerted in
+// the last 12 hours. Also returns the admin WhatsApp recipient.
+export async function listOverdueTickets(req, res) {
+  const now = requestNow(req);
+  const { hours, tickets } = await findOverdueTickets(now, req.query.alertable === '1' ? alertableFilter(now) : {});
+  const { admin } = await staffNumbers();
+  res.json({ success: true, overdueHours: hours, alertRepeatHours: ALERT_REPEAT_HOURS, count: tickets.length, admin, tickets });
+}
+
+// POST /api/internal/tickets/overdue/alerted { ids } — n8n marks tickets as alerted (before sending);
+// returns only the ids it marked, so an item is never alerted twice within 12 hours.
+export async function markOverdueTicketsAlerted(req, res) {
+  const now = new Date();
+  const eligible = await Ticket.find({ _id: { $in: req.body.ids }, ...alertableFilter(now) }, '_id').lean();
+  const ids = eligible.map((t) => t._id);
+  if (ids.length) await Ticket.updateMany({ _id: { $in: ids } }, { $set: { overdueAlertedAt: now } });
+  res.json({ success: true, ids, count: ids.length });
+}
+
+// Overdue tickets by id, for the admin alert email.
+export async function overdueTicketsByIds(ids = []) {
+  if (!ids.length) return [];
+  const { tickets } = await findOverdueTickets(new Date(), { _id: { $in: ids } });
+  return tickets;
 }

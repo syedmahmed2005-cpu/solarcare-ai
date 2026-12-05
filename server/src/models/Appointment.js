@@ -30,6 +30,7 @@ const appointmentSchema = new mongoose.Schema(
       rating: { type: Number, default: 0 },
     },
     followUpLastError: { reminder: String, eta: String, rating: String }, // last failed send, if any
+    overdueAlertedAt: Date, // last n8n overdue alert to the admin (repeated at most every 12 hours)
     location: {
       address: String,
       lat: Number,

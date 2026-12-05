@@ -69,14 +69,15 @@ function photosHtml(photos, title) {
  * @param {{text:string,url:string}} [o.cta]
  * @param {string[]} [o.footerLines]
  */
+// A row is [label, value] or [label, value, link URL].
 export function renderEmail({ logoUrl, preheader = '', label, title, paragraphs = [], rows = [], highlight, photos = [], photosTitle = 'Photos', cta, footerLines = [] }) {
   const rowsHtml = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border:1px solid ${C.line};border-radius:12px;border-collapse:separate;overflow:hidden">
         ${rows
           .map(
-            ([k, v], i) => `<tr>
+            ([k, v, url], i) => `<tr>
               <td style="padding:11px 16px;font-size:13px;color:${C.muted};${i ? `border-top:1px solid ${C.line};` : ''}width:42%">${esc(k)}</td>
-              <td style="padding:11px 16px;font-size:14px;color:${C.navy};font-weight:600;${i ? `border-top:1px solid ${C.line};` : ''}">${esc(v)}</td>
+              <td style="padding:11px 16px;font-size:14px;color:${C.navy};font-weight:600;${i ? `border-top:1px solid ${C.line};` : ''}">${url ? `<a href="${esc(url)}" style="color:${C.greenDark}">${esc(v)}</a>` : esc(v)}</td>
             </tr>`,
           )
           .join('')}
@@ -138,7 +139,7 @@ export function renderText({ title, paragraphs = [], rows = [], highlight, photo
     '',
     ...paragraphs,
     '',
-    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ...rows.map(([k, v, url]) => `${k}: ${v}${url ? ` — ${url}` : ''}`),
     highlight ? `\n${highlight}` : '',
     photos.length ? `\n${photosTitle}:\n${photos.map((url, i) => `${i + 1}. ${url}`).join('\n')}` : '',
     cta ? `\n${cta.text}: ${cta.url}` : '',

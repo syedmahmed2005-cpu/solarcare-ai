@@ -58,6 +58,9 @@ export function requestNow(req) {
   return Number.isNaN(now.getTime()) ? new Date() : now;
 }
 
+// n8n admin alerts (overdue tickets / visits) repeat an item at most once per this many hours.
+export const ALERT_REPEAT_HOURS = 12;
+
 // ---------- Misc ----------
 
 // Escapes user text so it can be used safely inside a RegExp search.

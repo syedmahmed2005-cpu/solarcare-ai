@@ -9,9 +9,12 @@ import { internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 // n8n: which email to send and for which job.
+const objectId = (label) => z.string().refine((v) => mongoose.isValidObjectId(v), { error: `${label} is not valid` });
 const sendEmailSchema = z.object({
   type: z.enum(Object.keys(INTERNAL_EMAIL_TYPES), { error: `type must be one of: ${Object.keys(INTERNAL_EMAIL_TYPES).join(', ')}` }),
-  appointmentId: z.string({ error: 'appointmentId is required' }).refine((v) => mongoose.isValidObjectId(v), { error: 'appointmentId is not valid' }),
+  appointmentId: objectId('appointmentId').optional(), // customer emails about one job
+  ticketIds: z.array(objectId('ticketIds')).max(200).optional(), // admin alerts
+  appointmentIds: z.array(objectId('appointmentIds')).max(200).optional(),
 });
 
 // n8n: which follow-up of which job failed to send.

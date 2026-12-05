@@ -1,14 +1,14 @@
 // Tickets module routes. Customer: /api/customer/tickets (create with photos, list, view, reply,
 // confirm the visit or ask for another time).
 // Admin: /api/admin/tickets (list with filters, view, reply, change status, book or move a service
-// visit). n8n: /api/internal/tickets/overdue (X-Internal-Key).
+// visit). n8n: /api/internal/tickets/overdue (+ /alerted) (X-Internal-Key).
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
   createMyTicket, listMyTickets, getMyTicket, replyToMyTicket, respondToVisit,
   listTickets, getTicket, replyToTicket, updateTicketStatus, getVisitSuggestions, scheduleVisit,
-  listOverdueTickets,
+  listOverdueTickets, markOverdueTicketsAlerted,
 } from '../controllers/tickets.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -57,6 +57,11 @@ const visitSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+// n8n: a list of record ids (e.g. the overdue tickets it is about to alert on).
+const idListSchema = z.object({
+  ids: z.array(z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Invalid id' })).max(200).default([]),
+});
+
 const router = Router();
 
 // Customer interface
@@ -76,5 +81,6 @@ router.post('/admin/tickets/:ticketId/visit', allow('admin'), validate(visitSche
 
 // n8n (internal): tickets waiting longer than the ticketOverdueHours setting
 router.get('/internal/tickets/overdue', internalOnly, listOverdueTickets);
+router.post('/internal/tickets/overdue/alerted', internalOnly, validate(idListSchema), markOverdueTicketsAlerted);
 
 export default router;

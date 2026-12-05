@@ -15,11 +15,11 @@ import Warranty from '../models/Warranty.js';
 import Setting from '../models/Setting.js';
 import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
-import { pkDateString, pkDateFromString, runInBackground, requestNow } from '../utils/helpers.js';
+import { pkDateString, pkDateFromString, runInBackground, requestNow, ALERT_REPEAT_HOURS } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { config } from '../config/env.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
-import { emitInstallationCompleted } from '../services/events.js';
+import { emitInstallationCompleted, staffNumbers } from '../services/events.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
 import { resolveTicket } from './tickets.controller.js';
 
@@ -537,6 +537,71 @@ export async function markEtaSent(req, res) {
   }
   await User.updateOne({ _id: job.customer }, { $set: { awaitingLocationFor: { appointment: job._id, requestedAt: sentAt } } });
   res.json({ success: true, appointmentId: job._id, alreadySent: false, etaSentAt: job.etaSentAt, awaitingLocation: true });
+}
+
+// =====================================================================
+// Internal (n8n): overdue visits (admin alerts)
+// =====================================================================
+
+// A job not started 1 hour after its start time, or still in progress after its expected end, is overdue.
+const OVERDUE_START_GRACE_HOURS = 1;
+
+// One overdue job for the alert: the follow-up view plus how late it is and the admin link.
+function overdueJobView(job, now) {
+  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const start = new Date(job.scheduledAt).getTime();
+  const started = job.status === 'in_progress';
+  const dueBy = started ? start + (job.durationHours || 3) * 3600000 : start + OVERDUE_START_GRACE_HOURS * 3600000;
+  return {
+    ...followUpJobView(job),
+    overdueReason: started ? 'in progress past its expected end' : job.status === 'en_route' ? 'on the way, not started' : 'not started',
+    hoursOverdue: Math.max(0, Math.floor((now.getTime() - dueBy) / 3600000)),
+    adminLink: job.ticket?.ticketId ? `${base}/admin/tickets/${job.ticket.ticketId}` : `${base}/admin/orders/${job.order?.orderId || ''}`,
+  };
+}
+
+// Overdue open jobs (installations and service visits), most overdue first.
+async function findOverdueJobs(now, extraFilter = {}) {
+  const jobs = await followUpJobsQuery({
+    status: { $in: ACTIVE_JOB_STATUSES },
+    scheduledAt: { $lt: new Date(now.getTime() - OVERDUE_START_GRACE_HOURS * 3600000) },
+    ...extraFilter,
+  });
+  return jobs
+    .filter((job) => job.customer && job.technician)
+    .filter((job) => job.status !== 'in_progress' || new Date(job.scheduledAt).getTime() + (job.durationHours || 3) * 3600000 < now.getTime())
+    .map((job) => overdueJobView(job, now))
+    .sort((a, b) => b.hoursOverdue - a.hoursOverdue);
+}
+
+// Not alerted within the last ALERT_REPEAT_HOURS (n8n overdue alerts).
+const jobAlertableFilter = (now) => ({
+  $or: [{ overdueAlertedAt: { $exists: false } }, { overdueAlertedAt: { $lt: new Date(now.getTime() - ALERT_REPEAT_HOURS * 3600000) } }],
+});
+
+// GET /api/internal/appointments/overdue?alertable=1&now=ISO — installations and visits past their
+// time and not completed. alertable=1 leaves out jobs alerted in the last 12 hours.
+export async function listOverdueJobs(req, res) {
+  const now = requestNow(req);
+  const visits = await findOverdueJobs(now, req.query.alertable === '1' ? jobAlertableFilter(now) : {});
+  const { admin } = await staffNumbers();
+  res.json({ success: true, now, alertRepeatHours: ALERT_REPEAT_HOURS, count: visits.length, admin, visits });
+}
+
+// POST /api/internal/appointments/overdue/alerted { ids } — n8n marks jobs as alerted (before
+// sending); returns only the ids it marked, so a job is never alerted twice within 12 hours.
+export async function markOverdueJobsAlerted(req, res) {
+  const now = new Date();
+  const eligible = await Appointment.find({ _id: { $in: req.body.ids }, ...jobAlertableFilter(now) }, '_id').lean();
+  const ids = eligible.map((j) => j._id);
+  if (ids.length) await Appointment.updateMany({ _id: { $in: ids } }, { $set: { overdueAlertedAt: now } });
+  res.json({ success: true, ids, count: ids.length });
+}
+
+// Overdue jobs by id, for the admin alert email.
+export async function overdueJobsByIds(ids = []) {
+  if (!ids.length) return [];
+  return findOverdueJobs(new Date(), { _id: { $in: ids } });
 }
 
 // =====================================================================

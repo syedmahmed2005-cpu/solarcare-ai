@@ -1,13 +1,14 @@
 // Technicians module routes. Technician interface: /api/technician/... (dashboard, jobs, status,
 // notes, photos, completion, availability). Admin interface: /api/admin/technicians
 // (create, list, edit, deactivate). n8n: /api/internal/technicians/today-jobs and
-// /api/internal/appointments/* (reminders, ETA + location request).
+// /api/internal/appointments/* (reminders, ETA + location request, overdue jobs).
 import { Router } from 'express';
 import { z } from 'zod';
+import mongoose from 'mongoose';
 import {
   getDashboard, listMyJobs, getMyJob, updateJobStatus, addJobNote, uploadJobPhotos, completeJob,
   getMyAvailability, updateMyAvailability, listTodayJobsForSchedule,
-  listRemindersDue, markReminderSent, listEtaDue, markEtaSent, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
+  listRemindersDue, markReminderSent, listEtaDue, markEtaSent, listOverdueJobs, markOverdueJobsAlerted, listTechnicians, createTechnician, updateTechnician, resetTechnicianPassword,
 } from '../controllers/technicians.controller.js';
 import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -70,6 +71,11 @@ const myAvailabilitySchema = z
   })
   .refine((a) => a.endHour - a.startHour >= 6, { error: 'The working day must be at least 6 hours long', path: ['endHour'] });
 
+// n8n: a list of record ids (e.g. the overdue jobs it is about to alert on).
+const idListSchema = z.object({
+  ids: z.array(z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Invalid id' })).max(200).default([]),
+});
+
 const router = Router();
 
 // Technician interface
@@ -98,5 +104,8 @@ router.post('/internal/appointments/:id/reminder-sent', internalOnly, markRemind
 // n8n (internal): ETA + location request shortly before a visit or when the technician is on the way
 router.get('/internal/appointments/eta-due', internalOnly, listEtaDue);
 router.post('/internal/appointments/:id/eta-sent', internalOnly, markEtaSent);
+// n8n (internal): overdue installations / visits for the admin alert (each at most every 12 h)
+router.get('/internal/appointments/overdue', internalOnly, listOverdueJobs);
+router.post('/internal/appointments/overdue/alerted', internalOnly, validate(idListSchema), markOverdueJobsAlerted);
 
 export default router;

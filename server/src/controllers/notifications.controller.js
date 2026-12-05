@@ -3,14 +3,11 @@
 // address or writes email content), and unmarks a follow-up whose send failed so it is retried.
 import Appointment from '../models/Appointment.js';
 import { ApiError } from '../utils/ApiError.js';
-import { notifyAppointmentReminder, notifyRatingRequest } from '../services/notify.js';
+import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert } from '../services/notify.js';
 import { CATEGORY_LABELS } from '../services/tickets.js';
+import { overdueTicketsByIds } from './tickets.controller.js';
+import { overdueJobsByIds } from './technicians.controller.js';
 
-// Email types n8n may send: the job status each needs and the notify function that sends it.
-export const INTERNAL_EMAIL_TYPES = {
-  appointment_reminder: { statuses: ['scheduled', 'en_route'], send: notifyAppointmentReminder },
-  rating_request: { statuses: ['completed'], send: notifyRatingRequest },
-};
 
 // Short name of what the job is about: the complaint for a visit, the system for an installation.
 export function jobName(job) {
@@ -49,9 +46,9 @@ export async function markFollowUpFailed(req, res) {
   res.json({ success: true, kind, appointmentId, retry: true, attempts, attemptsLeft: MAX_FOLLOW_UP_ATTEMPTS - attempts });
 }
 
-// POST /api/internal/email/send { type, appointmentId } — sends that email to the job's customer.
-export async function sendInternalEmail(req, res) {
-  const { type, appointmentId } = req.body;
+// Sends a customer email about one job (appointmentId), after checking the job's status.
+async function sendJobEmail({ type, appointmentId }, statuses, send) {
+  if (!appointmentId) throw ApiError.badRequest('appointmentId is required', [{ field: 'appointmentId', message: 'appointmentId is required' }]);
   const job = await Appointment.findById(appointmentId)
     .populate('customer', 'name email phone')
     .populate('technician', 'name phone')
@@ -59,12 +56,28 @@ export async function sendInternalEmail(req, res) {
     .populate('ticket', 'ticketId category safetyRelated')
     .lean();
   if (!job || !job.customer || !job.technician) throw ApiError.notFound('Job not found');
-
-  const emailType = INTERNAL_EMAIL_TYPES[type];
-  if (!emailType.statuses.includes(job.status)) {
+  if (!statuses.includes(job.status)) {
     throw ApiError.conflict(`A ${type.replace('_', ' ')} cannot be sent for a job that is "${job.status.replace('_', ' ')}"`);
   }
+  return send({ job, jobName: jobName(job) });
+}
 
-  const log = await emailType.send({ job, jobName: jobName(job) });
-  res.json({ success: true, type, appointmentId: job._id, status: log?.status || 'failed', error: log?.error });
+// Email types n8n may send. Each loads its own data and recipient from the ids it is given.
+export const INTERNAL_EMAIL_TYPES = {
+  // Customer, about one job
+  appointment_reminder: (body) => sendJobEmail(body, ['scheduled', 'en_route'], notifyAppointmentReminder),
+  rating_request: (body) => sendJobEmail(body, ['completed'], notifyRatingRequest),
+  // Admin: overdue tickets and visits (still overdue when the email is sent)
+  overdue_alert: async ({ ticketIds = [], appointmentIds = [] }) => {
+    const [tickets, visits] = await Promise.all([overdueTicketsByIds(ticketIds), overdueJobsByIds(appointmentIds)]);
+    if (!tickets.length && !visits.length) throw ApiError.badRequest('None of these tickets or visits is overdue');
+    return notifyOverdueAlert({ tickets, visits });
+  },
+};
+
+// POST /api/internal/email/send { type, ...ids } — sends that email (see INTERNAL_EMAIL_TYPES).
+export async function sendInternalEmail(req, res) {
+  const { type, appointmentId } = req.body;
+  const log = await INTERNAL_EMAIL_TYPES[type](req.body);
+  res.json({ success: true, type, ...(appointmentId ? { appointmentId } : {}), status: log?.status || 'failed', error: log?.error });
 }
