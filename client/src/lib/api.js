@@ -2,7 +2,10 @@
 // parses JSON and throws readable errors, plus the useApiData hook that pages use to load data.
 import { useCallback, useEffect, useState } from 'react';
 
-const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+// VITE_API_URL is baked in at build time (Vercel: https://api.solarcares.tech/api). Only the local
+// dev server falls back to the local API.
+const BASE_URL = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api')).replace(/\/$/, '');
+if (!import.meta.env.VITE_API_URL && !import.meta.env.DEV) console.error('VITE_API_URL was not set for this build; API calls will fail.');
 export const TOKEN_KEY = 'solarcare_token';
 
 // Error thrown for failed API calls; carries the HTTP status and per-field messages.

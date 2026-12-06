@@ -17,6 +17,13 @@ if (missing.length) {
   process.exit(1);
 }
 
+// CLIENT_URL may hold several origins separated by commas (e.g. https://solarcares.tech,https://www.solarcares.tech).
+// All of them may call the API (CORS); the first one is used in email, WhatsApp and portal links.
+const clientUrls = env.CLIENT_URL.split(',').map((u) => u.trim().replace(/\/$/, '')).filter(Boolean);
+if (env.NODE_ENV === 'production' && clientUrls.some((u) => /localhost|127\.0\.0\.1/.test(u))) {
+  console.warn('[config] CLIENT_URL contains a localhost address in production: links in emails will not work for customers.');
+}
+
 export const config = {
   nodeEnv: env.NODE_ENV || 'development',
   isProd: env.NODE_ENV === 'production',
@@ -24,8 +31,8 @@ export const config = {
   mongoUri: env.MONGODB_URI,
   jwtSecret: env.JWT_SECRET,
   jwtExpiresIn: '7d',
-  // CLIENT_URL may hold several origins separated by commas (e.g. local + Vercel).
-  clientUrls: env.CLIENT_URL.split(',').map((u) => u.trim().replace(/\/$/, '')).filter(Boolean),
+  clientUrls,
+  clientUrl: clientUrls[0],
   cloudinary: {
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
@@ -39,6 +46,9 @@ export const config = {
   // Where admin alerts go when the adminNotificationEmail setting is not saved yet (never the no-reply sender).
   adminEmail: env.ADMIN_EMAIL?.trim() || '',
   paymentEmail: {
+    // The Gmail check runs only where ENABLE_PAYMENT_EMAIL_CHECK=true (Railway), never on the laptops
+    // that share the same database, so one bank alert is never read by two servers.
+    enabled: env.ENABLE_PAYMENT_EMAIL_CHECK === 'true',
     user: env.GMAIL_IMAP_USER?.trim(),
     appPassword: env.GMAIL_APP_PASSWORD,
     meezanFrom: env.MEEZAN_EMAIL_FROM?.trim(),

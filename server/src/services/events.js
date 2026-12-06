@@ -10,7 +10,7 @@ import Warranty from '../models/Warranty.js';
 const TIMEOUT_MS = 5000;
 
 // Full website link for a path, e.g. link('/customer/orders/SC-2026-0001').
-const link = (path) => `${config.clientUrls[0] || 'http://localhost:5173'}${path}`;
+const link = (path) => `${config.clientUrl}${path}`;
 
 // Day + time / day only, in Pakistan time ("Thu, 10 Dec, 09:00" / "10 Dec 2026").
 export const pkWhen = (d) =>

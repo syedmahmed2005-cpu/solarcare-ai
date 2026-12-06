@@ -301,7 +301,7 @@ async function isOptedOut(phone, user) {
   return Boolean(await ChatSession.exists({ channel: 'whatsapp', phone, whatsappOptOut: true }));
 }
 
-const clientLink = (path) => `${config.clientUrls[0] || 'http://localhost:5173'}${path}`;
+const clientLink = (path) => `${config.clientUrl}${path}`;
 
 // Google Maps link for a location pin.
 const mapsLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;

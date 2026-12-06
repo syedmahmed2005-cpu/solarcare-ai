@@ -15,7 +15,7 @@ async function start() {
   }
 
   const server = app.listen(config.port, () => {
-    console.log(`[api] SolarCare API listening on http://localhost:${config.port}/api (${config.nodeEnv})`);
+    console.log(`[api] SolarCare API listening on port ${config.port}, routes under /api (${config.nodeEnv})`);
   });
 
   server.on('error', (err) => {

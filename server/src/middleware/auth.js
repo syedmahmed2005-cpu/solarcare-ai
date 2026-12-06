@@ -1,6 +1,7 @@
 // Authentication and role checks for protected API routes (all interfaces).
 // Clients send "Authorization: Bearer <token>". Use allow('admin') in a route to require
 // a logged-in user with one of the given roles.
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -36,8 +37,11 @@ export function requireRole(...roles) {
 
 // For n8n only: requires the X-Internal-Key header to match INTERNAL_API_KEY (/api/internal/*).
 export function internalOnly(req, res, next) {
-  const key = req.headers['x-internal-key'];
-  if (!config.internalApiKey || !key || key !== config.internalApiKey) return next(ApiError.unauthorized('Invalid internal key'));
+  const key = String(req.headers['x-internal-key'] || '');
+  const expected = String(config.internalApiKey || '');
+  // Constant-time comparison, so the key cannot be guessed from response timing.
+  const ok = expected && key.length === expected.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(expected));
+  if (!ok) return next(ApiError.unauthorized('Invalid internal key'));
   next();
 }
 

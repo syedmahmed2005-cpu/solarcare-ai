@@ -260,7 +260,7 @@ export async function listRatingRequestsDue(req, res) {
     .populate('ticket', 'ticketId category')
     .lean();
   const reviewed = new Set((await Review.find({ appointment: { $in: jobs.map((j) => j._id) } }, 'appointment').lean()).map((r) => String(r.appointment)));
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const due = jobs
     .filter((j) => !reviewed.has(String(j._id)))
     .map((j) => ({

@@ -312,7 +312,7 @@ export async function scheduleVisit(req, res) {
 
 // One overdue ticket as n8n and the admin alert email see it.
 function overdueTicketView(t, now = new Date()) {
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   return {
     id: t._id,
     ticketId: t.ticketId,
@@ -425,7 +425,7 @@ function followUpCandidates(filter = {}) {
 
 // One ticket follow-up as n8n and the emails see it.
 function followUpView(ticket, pending, now) {
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const visit = ticket.appointment;
   const pk = (d, opts) => new Date(d).toLocaleString('en-GB', { ...opts, timeZone: 'Asia/Karachi' });
   return {

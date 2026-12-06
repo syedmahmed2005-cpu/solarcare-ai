@@ -30,13 +30,13 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
 - Outside services:
   - **Cloudinary** stores uploaded images: payment screenshots and installation photos.
   - **Brevo** sends emails through its HTTP API, from `noreply@solarcares.tech` (the `solarcares.tech` domain is authenticated in Brevo). Admin alerts go to the `adminNotificationEmail` setting, or to `ADMIN_EMAIL` from `server/.env` until that setting is saved.
-  - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored.
+  - **Gmail IMAP** is used read-only to match recent Meezan credit alerts; email bodies are not stored. It runs only where `ENABLE_PAYMENT_EMAIL_CHECK=true` (the Railway API), never on the laptops that share the database; elsewhere proofs go to the admin queue.
   - **Google Gemini** powers knowledge embeddings, assistant answers, complaint classification and review analysis; safe fallbacks cover temporary service failures.
   - **Chatwoot** (hosted live on **Chatwoot Cloud**, `https://app.chatwoot.com` — no Docker/self-hosting) provides the live website chat widget and human agent inbox. Its **Agent Bot** webhook (`POST /api/webhooks/chatwoot`) reuses the channel-independent assistant service (`services/assistant.js`) and hands unresolved or escalated chats to human agents in Chatwoot; the `/customer/assistant` portal page continues to serve signed-in customers with saved history and confirmed ticket handoff.
   - **WAHA** *(via n8n in Docker)* sends WhatsApp messages and connects to n8n as the WhatsApp channel (the backend never calls WAHA directly).
   - **n8n** *(in Docker)* runs scheduled jobs and instant WhatsApp workflows by calling protected `/api/internal/*` endpoints and WAHA.
 - The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA (`POST /api/internal/whatsapp/inbound`, dry-run until the number is connected).
-- **Hosting plan:** the React app on **Vercel**, the API on **Render**, **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and n8n + WAHA in Docker on the laptop, reached through a tunnel.
+- **Hosting plan:** the React app on **Vercel**, the API on **Railway** (`api.solarcares.tech`; the site on `solarcares.tech` + `www`), **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and n8n + WAHA in Docker on the laptop, reached through a tunnel.
 
 ```mermaid
 flowchart LR
@@ -288,7 +288,7 @@ The customer fills in the order form and clicks **Place order**.
     - Stock changes only through model functions (`adjustStock`, `reserveForOrder`), and every change is logged in **StockMovement**.
     - "Available" = on hand − reserved, and the low-stock alert uses available stock.
 11. **How are emails sent, and what if Brevo fails?**
-    - All email goes through `services/notify.js` and the Brevo **HTTP API** (SMTP ports can be blocked on Render).
+    - All email goes through `services/notify.js` and the Brevo **HTTP API** (SMTP ports can be blocked on hosting platforms).
     - Sending runs in the background and never throws. Every attempt (sent, failed or skipped) is saved in **Notification**, so an email problem never breaks an order.
 12. **How are secrets protected?**
     - Secrets are only in `.env` files, which git ignores. `.env.example` lists the names only.

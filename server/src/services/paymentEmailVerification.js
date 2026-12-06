@@ -12,9 +12,11 @@ const DEBIT_WORDS = /\b(debit(?:ed)?|withdraw(?:n|al)?|purchase|cash withdrawal)
 const normalizeReference = (value) => String(value || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 const money = (value) => Math.round(Number(value) * 100);
 
+// True when this server may read the payment Gmail: ENABLE_PAYMENT_EMAIL_CHECK=true and the
+// Gmail address, app password and Meezan sender are set. Otherwise proofs go to the admin queue.
 function configured() {
-  const { user, appPassword, meezanFrom } = config.paymentEmail;
-  return Boolean(user && appPassword && meezanFrom);
+  const { enabled, user, appPassword, meezanFrom } = config.paymentEmail;
+  return Boolean(enabled && user && appPassword && meezanFrom);
 }
 
 function extractAmounts(text) {

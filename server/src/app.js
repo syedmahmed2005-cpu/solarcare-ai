@@ -27,7 +27,7 @@ import notificationsRoutes from './routes/notifications.routes.js';
 
 const app = express();
 
-app.set('trust proxy', 1); // Render sits behind a proxy
+app.set('trust proxy', 1); // Railway (and Vercel's browser traffic) reach the API through one proxy
 app.use(helmet());
 app.use(
   cors({

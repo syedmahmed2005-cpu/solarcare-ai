@@ -135,7 +135,7 @@ const pkDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', 
 
 // Every reminder due now for these warranties: one per warranty and kind, with the keys to mark.
 function dueWarrantyReminders(warranties, now) {
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const due = [];
   for (const w of warranties) {
     if (!w.customer || w.status === 'void') continue;
@@ -205,7 +205,7 @@ export async function markWarrantyRemindersSent(req, res) {
 export async function warrantyReminderForEmail(warrantyId, keys = []) {
   const [w] = await reminderWarranties({ _id: warrantyId });
   if (!w) return null;
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const common = { warrantyId: w._id, orderId: w.order?.orderId || '', customer: w.customer, installedOn: pkDate(w.startDate) };
   const maintenance = keys.find((k) => k.startsWith('maintenance:'));
   if (maintenance) {

@@ -242,7 +242,7 @@ export async function buildDailySummary(date) {
   const start = new Date(`${date}T00:00:00${PK_TIMEZONE}`);
   const end = new Date(start.getTime() + 86400000);
   const inDay = { $gte: start, $lt: end };
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   // "Now" for overdue counts: the end of a past day, or the current time for today.
   const now = new Date(Math.min(Date.now(), end.getTime()));
 

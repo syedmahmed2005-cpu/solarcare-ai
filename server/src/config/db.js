@@ -7,7 +7,7 @@ import { config } from './env.js';
 
 const PUBLIC_DNS = ['8.8.8.8', '1.1.1.1'];
 
-// Switches Node to public DNS only when it has nothing but loopback DNS servers (no-op on Render).
+// Switches Node to public DNS only when it has nothing but loopback DNS servers (no-op on Railway).
 export function applyDnsFallback() {
   const current = dns.getServers();
   const onlyLoopback = current.every((server) => /^(127\.|::1$|\[::1\])/.test(server));

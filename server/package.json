@@ -2,6 +2,9 @@
   "name": "solarcare-server",
   "version": "1.0.0",
   "description": "SolarCare AI Express API",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "check": "node scripts/check-services.js",
     "dev": "node --watch src/server.js",

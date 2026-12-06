@@ -12,7 +12,7 @@ import { renderEmail, renderText, formatPKR, formatDate } from './emailTemplates
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PUBLIC_ID = 'solarcare/brand/logo-mark';
 // Website address used in email links.
-const clientUrl = () => config.clientUrls[0] || 'http://localhost:5173';
+const clientUrl = () => config.clientUrl;
 
 // Upload the logo to Cloudinary once (if missing) and return a PNG URL for emails.
 let logoPromise;

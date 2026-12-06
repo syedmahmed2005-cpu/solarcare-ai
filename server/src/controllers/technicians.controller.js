@@ -407,7 +407,7 @@ function followUpJobsQuery(filter) {
 
 // One job as n8n sees it: time, type, reference, what it is about, customer, technician and links.
 function followUpJobView(job) {
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const isVisit = job.type === 'service';
   return {
     appointmentId: job._id,
@@ -550,7 +550,7 @@ const OVERDUE_START_GRACE_HOURS = 1;
 
 // One overdue job for the alert: the follow-up view plus how late it is and the admin link.
 function overdueJobView(job, now) {
-  const base = config.clientUrls[0] || 'http://localhost:5173';
+  const base = config.clientUrl;
   const start = new Date(job.scheduledAt).getTime();
   const started = job.status === 'in_progress';
   const dueBy = started ? start + (job.durationHours || 3) * 3600000 : start + OVERDUE_START_GRACE_HOURS * 3600000;
