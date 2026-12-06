@@ -36,7 +36,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
   - **WAHA** *(via n8n in Docker)* sends WhatsApp messages and connects to n8n as the WhatsApp channel (the backend never calls WAHA directly).
   - **n8n** *(in Docker)* runs scheduled jobs and instant WhatsApp workflows by calling protected `/api/internal/*` endpoints and WAHA.
 - The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA (`POST /api/internal/whatsapp/inbound`, dry-run until the number is connected).
-- **Hosting plan:** the React app on **Vercel**, the API on **Railway** (`api.solarcares.tech`; the site on `solarcares.tech` + `www`), **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and n8n + WAHA in Docker on the laptop, reached through a tunnel.
+- **Hosting plan:** the React app on **Vercel**, the API on **Railway** (`api.solarcares.tech`; the site on `solarcares.tech` + `www`), **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and **n8n + WAHA on Railway** in the same project as the API, talking over Railway private networking (n8n editor at `n8n.solarcares.tech`, WAHA private only). DNS stays at get.tech. The Docker Compose file is kept for local development.
 
 ```mermaid
 flowchart LR
@@ -155,7 +155,7 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 |---|---|
 | `docker-compose.yml` | WAHA Core (port 3000) and n8n (port 5678) on one Docker network with saved volumes; n8n runs with `WHATSAPP_DRY_RUN=true`; WAHA posts incoming `message` events to the n8n webhook `/webhook/waha-inbound` with the `X-Internal-Key` header |
 | `.env.example` | Names of the automation secrets (real values in the gitignored `automation/.env`) |
-| `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export`: manages workflows through the n8n public API (`N8N_API_KEY`) |
+| `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export / deploy`: manages workflows through the n8n public API (`N8N_API_KEY`); `deploy --railway` copies every workflow to the Railway n8n, recreates the internal-key credential and remaps the Send WhatsApp sub-workflow id |
 | `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
 | `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |
 | `n8n-workflows/whatsapp-inbound.json` | "WhatsApp Inbound": WAHA webhook `/webhook/waha-inbound` (Header Auth) → drop own / group / broadcast / duplicate messages → `POST /api/internal/whatsapp/inbound` → each reply through "Send WhatsApp" |

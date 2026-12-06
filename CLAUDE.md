@@ -30,13 +30,13 @@ It is a university final project (Web Technologies, COMSATS Lahore) by Syed Muha
 | Auth | JWT + bcrypt, role-based access |
 | File storage | Cloudinary (payment proofs, installation photos, manuals, avatars) |
 | Email | Brevo transactional email **HTTP API** (not SMTP — SMTP ports may be blocked on hosting platforms) |
-| WhatsApp | WAHA Core (self-hosted in Docker on the user's laptop), reached **only through n8n** |
-| Automations | n8n (self-hosted in Docker on the user's laptop) |
+| WhatsApp | WAHA Core (Docker image; production on Railway, private only; local Docker for development), reached **only through n8n** |
+| Automations | n8n (Docker image; production on Railway at `n8n.solarcares.tech`; local Docker for development) |
 | Customer chat + human handoff | Chatwoot Cloud (live managed host at `https://app.chatwoot.com` — no Docker/self-hosting) |
 | AI chatbot | Google Gemini API, free tier: `gemini-3.6-flash` for chat and review sentiment (verified working) |
 | RAG | Gemini embeddings `gemini-embedding-001` (3072 dimensions) + MongoDB Atlas Vector Search (fallback: cosine similarity in Node if the index cannot be created) |
 | Testing | Manual testing by the user + quick checks in the Claude browser pane (no automated test suite) |
-| Hosting | Backend on Railway (`api.solarcares.tech`), frontend on Vercel (`solarcares.tech` + `www`), Chatwoot live on Chatwoot Cloud (`https://app.chatwoot.com`), WAHA + n8n local via tunnel |
+| Hosting | Backend on Railway (`api.solarcares.tech`), frontend on Vercel (`solarcares.tech` + `www`), n8n + WAHA on Railway in the same project (private networking), Chatwoot live on Chatwoot Cloud (`https://app.chatwoot.com`); DNS stays at get.tech, no tunnels (Cloudflare Tunnel only as a fallback) |
 | Version control | Git + GitHub (repo: syedmahmed2005-cpu/solarcare-ai) |
 
 **Chatwoot is required.** It is hosted live on **Chatwoot Cloud** (`https://app.chatwoot.com` — not self-hosted in Docker). The website chat and the human handoff run through Chatwoot (its website widget and agent inbox); our Gemini bot is connected as a Chatwoot **Agent Bot** via webhook. **Do not build our own chat widget.** Keep the bot a channel-independent service (`services/assistant.js` + `services/ai.js`) with thin adapters: Chatwoot (web) and WhatsApp (via n8n + WAHA).
@@ -219,7 +219,7 @@ Two themes; **every page must work in both.** Default follows the system setting
 
 server/.env: `NODE_ENV, PORT, MONGODB_URI, JWT_SECRET, CLIENT_URL, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, BREVO_TEST_RECIPIENT (optional, only for `npm run check`), ADMIN_EMAIL, GMAIL_IMAP_USER, GMAIL_APP_PASSWORD, MEEZAN_EMAIL_FROM, PAYMENT_EMAIL_LOOKBACK_MINUTES, ENABLE_PAYMENT_EMAIL_CHECK, GEMINI_API_KEY, CHATWOOT_URL, CHATWOOT_BOT_TOKEN, CHATWOOT_IDENTITY_SECRET, CHATWOOT_WEBHOOK_SECRET, WAHA_URL, WAHA_API_KEY, WAHA_SESSION, N8N_WEBHOOK_BASE, WHATSAPP_ALLOWLIST, WHATSAPP_DAILY_CAP, INTERNAL_API_KEY, SUPPORT_WHATSAPP, ADMIN_WHATSAPP`
 client/.env: `VITE_API_URL, VITE_CHATWOOT_BASE_URL, VITE_CHATWOOT_WEBSITE_TOKEN`
-automation/.env (Docker, gitignored; names in `automation/.env.example`): `WAHA_API_KEY` (same value as in server/.env), `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_API_KEY` (n8n public API, used by `automation/n8n-api.mjs`), `INTERNAL_API_KEY` (same value as in server/.env). `WHATSAPP_DRY_RUN=true`, `WHATSAPP_DELAY_SECONDS` (8), `BACKEND_URL`, `WAHA_URL` and `WAHA_SESSION` are set for n8n in `docker-compose.yml`.
+automation/.env (Docker, gitignored; names in `automation/.env.example`): `WAHA_API_KEY` (same value as in server/.env), `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_API_KEY` (n8n public API, used by `automation/n8n-api.mjs`), `INTERNAL_API_KEY` (same value as in server/.env), `RAILWAY_N8N_URL`, `RAILWAY_N8N_API_KEY`, `RAILWAY_INTERNAL_API_KEY` (optional; for `n8n-api.mjs deploy --railway`). `WHATSAPP_DRY_RUN=true`, `WHATSAPP_DELAY_SECONDS` (8), `BACKEND_URL`, `WAHA_URL` and `WAHA_SESSION` are set for n8n in `docker-compose.yml`.
 The backend's `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION` are not used by backend code, because only n8n talks to WAHA. `WHATSAPP_ALLOWLIST` (comma-separated 923XXXXXXXXX numbers allowed in live mode) and `WHATSAPP_DAILY_CAP` (default 50 per mode) are read by `/api/internal/whatsapp/can-send`.
 
 ## 10a. Setup notes (verified)
@@ -264,10 +264,16 @@ The backend's `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION` are not used by back
 
 ## 10c. Deployment (decided, not deployed yet)
 - **Frontend:** Vercel project with root directory `client` (`client/vercel.json`: Vite build to `dist`, SPA rewrite of every path to `index.html` for React Router, security headers, immutable `/assets` cache). Domains `solarcares.tech` and `www.solarcares.tech` (www redirects to the apex). `VITE_API_URL=https://api.solarcares.tech/api` is baked in at build time; a production build without it logs an error and calls `/api`.
-- **Backend:** Railway service with root directory `server`, start command `npm start`, health check `/api/health`, custom domain `api.solarcares.tech`. Railway sets `PORT`; `engines.node >=22` in `server/package.json`. Railway's `railway.json` (Config as Code) is deprecated for new services, so these are service settings, not a file.
+- **Railway project `solarcare`, three services talking over private networking** (`<service>.railway.internal`; Railway's `railway.json` Config as Code is deprecated for new services, so everything below is service settings and variables, not a file):
+  - `api` (GitHub repo, root directory `server`, start `npm start`, health check `/api/health`, `PORT=5000` fixed so the private URL is stable, `engines.node >=22`). Public: `api.solarcares.tech`.
+  - `n8n` (image `docker.n8n.io/n8nio/n8n`, pinned to the tested version; volume `/home/node/.n8n`; execution data pruned to fit the 0.5 GB trial volume). Public: `n8n.solarcares.tech` (n8n owner login + 2FA; create the owner right after the first start).
+  - `waha` (image `devlikeapro/waha`, engine GOWS (no browser, fits the 1 GB trial RAM); volume `/app/.sessions`; dashboard behind username/password, API behind `WAHA_API_KEY`). **No public domain**: the QR/pairing code is fetched through n8n (`http://waha.railway.internal:3000`); a temporary Railway domain only as a fallback, removed after the scan.
+  - Private URLs: backend → n8n `N8N_WEBHOOK_BASE=http://n8n.railway.internal:5678/webhook`; n8n → backend `BACKEND_URL=http://api.railway.internal:5000`; n8n → WAHA `WAHA_URL=http://waha.railway.internal:3000`; WAHA → n8n `WHATSAPP_HOOK_URL=http://n8n.railway.internal:5678/webhook/waha-inbound` (header `X-Internal-Key`). One production `INTERNAL_API_KEY` shared by all three (Railway reference variables).
+  - Workflows go to the Railway n8n with `node automation/n8n-api.mjs deploy --railway` (`RAILWAY_N8N_URL`, `RAILWAY_N8N_API_KEY`, optional `RAILWAY_INTERNAL_API_KEY` in `automation/.env`): creates the "SolarCare internal key" credential, maps the Send WhatsApp sub-workflow and credential ids to the new ones, publishes the workflows marked active. `WHATSAPP_DRY_RUN=true` stays set on the n8n service.
+  - Trial limits (Railway docs, Dec 2026): $5 one-time credit for 30 days, 1 GB RAM per service, 5 services per project, 3 volumes of 0.5 GB, 1 custom domain per service, a limited (unverified) trial restricts outbound ports. When the trial ends services stop and trial volumes are deleted 30 days later; the Free plan has no custom domains and sleeps services, so the demo needs the trial or Hobby ($5/month incl. $5 usage).
 - **CORS / links:** `CLIENT_URL=https://solarcares.tech,https://www.solarcares.tech`. Every listed origin may call the API; the first (`config.clientUrl`) is used in email, WhatsApp and portal links. Vercel preview URLs are refused unless added to `CLIENT_URL`. The API warns at start if a production `CLIENT_URL` is localhost.
 - **Auth is a Bearer token** (no cookies), helmet sets the API's security headers and `trust proxy` is 1. `/api/internal/*` compares `X-Internal-Key` in constant time.
-- **Laptop:** n8n + WAHA stay in Docker on the laptop, exposed through a tunnel; n8n's `BACKEND_URL` points at `https://api.solarcares.tech` once the API is live.
+- **Laptops:** `automation/docker-compose.yml` stays for local development only. Once Railway is live, stop the local n8n (its schedules would email and log WhatsApp for the same database) and leave `ENABLE_PAYMENT_EMAIL_CHECK` unset locally.
 
 ## 11. Build order (about 3 days)
 - **Day 1:** project scaffolding, env loading + connection checks for every service (MongoDB, Cloudinary, Brevo test email, Gemini test call), models, auth + roles, public site + estimator, packages, order + payment upload, customer dashboard, email notifications.

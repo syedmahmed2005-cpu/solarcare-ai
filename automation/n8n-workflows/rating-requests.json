@@ -1,5 +1,7 @@
 {
+  "id": "O7XP4nR3mfe9CCCz",
   "name": "Rating Requests",
+  "active": true,
   "nodes": [
     {
       "id": "5fe07ac6-414c-5f14-af42-8586363e5f01",
@@ -39,6 +41,8 @@
     {
       "id": "b27f6ddd-8078-5bbe-ab38-3aca33324d9f",
       "name": "Test webhook",
+      "webhookId": "92512c1e-d2fc-5f1b-b0d1-68e2be2be724",
+      "disabled": true,
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -50,9 +54,7 @@
         "path": "test-rating-requests",
         "responseMode": "onReceived",
         "options": {}
-      },
-      "webhookId": "92512c1e-d2fc-5f1b-b0d1-68e2be2be724",
-      "disabled": true
+      }
     },
     {
       "id": "c8bbd0b9-f7b6-54aa-8cf9-20e566edd7b3",
@@ -263,6 +265,7 @@
       "name": "Email the customer",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
       "position": [
         1540,
         320
@@ -283,8 +286,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ type: \"rating_request\", appointmentId: $json.appointmentId }) }}",
         "options": {}
-      },
-      "onError": "continueRegularOutput"
+      }
     },
     {
       "id": "a102d092-1833-51e8-9fef-43b276eee785",
@@ -493,7 +495,7 @@
     }
   },
   "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Karachi"
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
   }
 }

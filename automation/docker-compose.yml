@@ -1,4 +1,5 @@
-# SolarCare automation stack (local laptop): WAHA Core (WhatsApp HTTP API) + n8n on one network.
+# SolarCare automation stack for LOCAL DEVELOPMENT: WAHA Core (WhatsApp HTTP API) + n8n on one network.
+# Production runs the same two images as Railway services (CLAUDE.md section 10c).
 # All WhatsApp goes through n8n; the backend never calls WAHA (CLAUDE.md section 3).
 # Chatwoot runs live on Chatwoot Cloud (https://app.chatwoot.com), not in Docker.
 # Secrets come from automation/.env (gitignored); see automation/.env.example for the names.

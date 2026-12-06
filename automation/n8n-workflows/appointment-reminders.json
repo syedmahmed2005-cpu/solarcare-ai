@@ -1,5 +1,7 @@
 {
+  "id": "Ldtg4qGes2wO3pkc",
   "name": "Appointment Reminders",
+  "active": true,
   "nodes": [
     {
       "id": "48056d08-80ba-5561-a6e9-3c85da8e018e",
@@ -39,6 +41,8 @@
     {
       "id": "d0fb6546-16cc-560b-b555-b69549cda9a4",
       "name": "Test webhook",
+      "webhookId": "e057c99e-60cb-590b-b3e7-0aa74568d32f",
+      "disabled": true,
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -50,9 +54,7 @@
         "path": "test-appointment-reminders",
         "responseMode": "onReceived",
         "options": {}
-      },
-      "webhookId": "e057c99e-60cb-590b-b3e7-0aa74568d32f",
-      "disabled": true
+      }
     },
     {
       "id": "c016f05e-c4a4-5e36-9cc5-74c3013eb2dc",
@@ -272,6 +274,7 @@
       "name": "Email the customer",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
       "position": [
         1540,
         320
@@ -292,8 +295,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ type: \"appointment_reminder\", appointmentId: $json.appointmentId }) }}",
         "options": {}
-      },
-      "onError": "continueRegularOutput"
+      }
     },
     {
       "id": "4d932da8-9ace-5e3e-888c-ac2178501885",
@@ -502,7 +504,7 @@
     }
   },
   "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Karachi"
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
   }
 }
