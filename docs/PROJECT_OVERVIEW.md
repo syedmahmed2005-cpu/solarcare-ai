@@ -36,7 +36,7 @@ There are four interfaces: **public** (no login), **customer**, **technician** a
   - **WAHA** *(via n8n in Docker)* sends WhatsApp messages and connects to n8n as the WhatsApp channel (the backend never calls WAHA directly).
   - **n8n** *(in Docker)* runs scheduled jobs and instant WhatsApp workflows by calling protected `/api/internal/*` endpoints and WAHA.
 - The bot runs as one channel-independent service (`services/assistant.js`) with thin adapters: web portal (`assistant.controller.js`), Chatwoot Agent Bot (`POST /api/webhooks/chatwoot`), and WhatsApp via n8n + WAHA (`POST /api/internal/whatsapp/inbound`, dry-run until the number is connected).
-- **Hosting plan:** the React app on **Vercel**, the API on **Railway** (`api.solarcares.tech`; the site on `solarcares.tech` + `www`), **Chatwoot** live on **Chatwoot Cloud** (`https://app.chatwoot.com`), and **n8n + WAHA on Railway** in the same project as the API, talking over Railway private networking (n8n editor at `n8n.solarcares.tech`, WAHA private only). DNS stays at get.tech. The Docker Compose file is kept for local development.
+- **Hosting:** the React app is live on **Vercel** (`solarcares.tech` + `www`, temporary `solarcare-ai.vercel.app`) and the API is live on **Railway** (`api.solarcares.tech`) for now. **Chatwoot** runs on **Chatwoot Cloud** (`https://app.chatwoot.com`). An **Oracle Cloud Always Free VM** will later host the API, n8n and WAHA together (not created yet: Oracle is out of capacity); n8n could not run on Railway's trial because it needs more than the 0.5 GB of memory a service gets. Until then n8n + WAHA run in local Docker (`automation/docker-compose.yml`). DNS stays at get.tech.
 
 ```mermaid
 flowchart LR
