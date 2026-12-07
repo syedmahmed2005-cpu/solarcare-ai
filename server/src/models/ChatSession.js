@@ -32,8 +32,8 @@ const chatSessionSchema = new mongoose.Schema(
       relatedOrderCode: String,
     },
     lastMessageAt: { type: Date, default: Date.now },
-    // WhatsApp only: the last 100 incoming WAHA message ids (duplicate check, 20-per-hour rate limit)
-    // and STOP for a number without a SolarCare account (customers use User.whatsappOptOut).
+    // The last 100 incoming provider message ids. WhatsApp also uses these timestamps for its
+    // 20-per-hour rate limit; Chatwoot uses the ids to make webhook retries idempotent.
     recentInbound: [{ _id: false, id: String, at: Date, handled: String }],
     whatsappOptOut: { type: Boolean, default: false },
   },

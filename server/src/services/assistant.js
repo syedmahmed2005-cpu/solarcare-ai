@@ -28,7 +28,7 @@ export const SECRET_VALUE_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|
 // app-password shape is checked only in customer messages: in answers it matched ordinary words such as
 // "also wipe dust from" or "mein pani sath hota".)
 const SECRET_OUTPUT_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|cvv)\b\s*(?:is|:|=)\s*\d{3,8}\b|\b(?:password|app password)\b\s*(?:is|:|=)\s*[^\s]{8,}|\b(?:\d[ -]?){16}\b/i;
-const LEAK_OUTPUT_PATTERN = /\b(GEMINI_API_KEY|JWT_SECRET|MONGODB_URI|BREVO_API_KEY|CLOUDINARY_API_SECRET|GMAIL_APP_PASSWORD|CHATWOOT_BOT_TOKEN|CHATWOOT_IDENTITY_SECRET|systemInstruction|responseSchema)\b/i;
+const LEAK_OUTPUT_PATTERN = /\b(GEMINI_API_KEY|JWT_SECRET|MONGODB_URI|BREVO_API_KEY|CLOUDINARY_API_SECRET|GMAIL_APP_PASSWORD|CHATWOOT_BOT_TOKEN|CHATWOOT_IDENTITY_SECRET|CHATWOOT_WEBHOOK_SECRET|systemInstruction|responseSchema)\b/i;
 const UNSAFE_ADVICE_PATTERN = /\b(open|remove|unscrew|take off).{0,25}(inverter|battery|panel|breaker|distribution|cover|enclosure)|\b(touch|repair|rewire|splice|bridge|bypass).{0,30}(wire|cable|breaker|fuse|isolator|protection)|\bclimb.{0,20}(roof|panel)|\breset.{0,20}(breaker|inverter).{0,20}(again|repeated)/i;
 const FOLLOW_UP_PATTERN = /^\s*(and|so|then|what about|how about|why|how much|how long|when|where|can i|is it|does it|it|that|this|they|them|those|uska|iska|is ka|us ka|phir|kab|kyun)\b/i;
 const FALLBACK_STOP_WORDS = new Set(['about', 'after', 'again', 'could', 'does', 'from', 'have', 'please', 'should', 'that', 'their', 'there', 'these', 'this', 'what', 'when', 'where', 'which', 'with', 'would', 'your']);
@@ -582,6 +582,19 @@ export async function processChatwootWebhook(payload) {
     });
   } else if (user && !session.customer) {
     session.customer = user._id;
+  }
+
+  // Chatwoot retries webhook delivery when a receiver times out. Claim each incoming message
+  // id atomically before calling Gemini so a retry cannot create a duplicate answer or ticket.
+  const incomingId = payload.id == null ? '' : String(payload.id);
+  if (incomingId) {
+    const claimed = await ChatSession.findOneAndUpdate(
+      { _id: session._id, 'recentInbound.id': { $ne: incomingId } },
+      { $push: { recentInbound: { $each: [{ id: incomingId, at: new Date(), handled: 'chatwoot' }], $slice: -100 } } },
+      { new: true },
+    );
+    if (!claimed) return;
+    session = claimed;
   }
 
   const history = session.messages.slice(-10).map((m) => ({ role: m.role, text: m.text }));

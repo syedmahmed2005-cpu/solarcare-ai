@@ -64,6 +64,7 @@ export const config = {
     botToken: env.CHATWOOT_BOT_TOKEN?.trim(),
     identitySecret: env.CHATWOOT_IDENTITY_SECRET?.trim(),
     webhookSecret: env.CHATWOOT_WEBHOOK_SECRET?.trim(),
+    webhookToleranceSeconds: Math.max(30, Math.min(Number(env.CHATWOOT_WEBHOOK_TOLERANCE_SECONDS) || 300, 900)),
   },
   waha: {
     url: env.WAHA_URL,

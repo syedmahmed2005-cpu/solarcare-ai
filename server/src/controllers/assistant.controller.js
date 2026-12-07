@@ -6,6 +6,7 @@ import { config } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { runInBackground } from '../utils/helpers.js';
 import { createTicketFromBot } from '../services/tickets.js';
+import { verifyChatwootWebhook } from '../utils/chatwootWebhook.js';
 import {
   MAX_CHAT_MESSAGES,
   buildCustomerContext,
@@ -127,10 +128,14 @@ export async function escalateAssistant(req, res) {
 
 // POST /api/webhooks/chatwoot — receives Chatwoot Agent Bot events and responds asynchronously.
 export function chatwootWebhook(req, res) {
-  if (config.chatwoot.webhookSecret) {
-    const provided = req.headers['x-chatwoot-secret'] || req.query.secret;
-    if (provided !== config.chatwoot.webhookSecret) throw ApiError.unauthorized('Invalid Chatwoot webhook secret');
-  }
+  const verification = verifyChatwootWebhook({
+    rawBody: req.rawBody,
+    headers: req.headers,
+    query: req.query,
+    secret: config.chatwoot.webhookSecret,
+    toleranceSeconds: config.chatwoot.webhookToleranceSeconds,
+  });
+  if (!verification.ok) throw ApiError.unauthorized('Invalid Chatwoot webhook signature');
   runInBackground(processChatwootWebhook(req.body), 'chatwoot agent bot');
   res.json({ success: true });
 }

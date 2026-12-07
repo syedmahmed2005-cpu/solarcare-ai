@@ -19,6 +19,7 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const secretValues = [
   'MONGODB_URI', 'JWT_SECRET', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET',
   'BREVO_API_KEY', 'GEMINI_API_KEY', 'WAHA_API_KEY', 'INTERNAL_API_KEY',
+  'CHATWOOT_BOT_TOKEN', 'CHATWOOT_IDENTITY_SECRET', 'CHATWOOT_WEBHOOK_SECRET',
 ]
   .map((k) => env[k])
   .filter((v) => v && v.length >= 4);
