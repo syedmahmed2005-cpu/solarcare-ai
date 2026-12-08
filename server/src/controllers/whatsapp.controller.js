@@ -20,6 +20,7 @@ import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
 import { routeFlow, pickLanguage, activeFlow, normalizeInput } from '../services/whatsappFlows.js';
 import { say } from '../services/whatsappMessages.js';
+import '../services/whatsappServiceFlows.js'; // registers the technician booking flow
 import { pkWhen, emitBotEscalation } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
 

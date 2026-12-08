@@ -3,7 +3,8 @@
 // or Gemini says it is the same problem), Gemini classification (category check, safety,
 // summary) with a keyword fallback for safety, warranty check, the "ticket created" emails, and
 // for safety tickets (or bot escalations needing a technician) an automatic visit booking.
-// bookServiceVisit is also used by the admin to book or move a visit.
+// bookServiceVisit is also used by the admin to book or move a visit. A ticket from the WhatsApp
+// booking may have no order (a system SolarCare did not install); it then carries its own address.
 import Ticket, { OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import Order from '../models/Order.js';
 import '../models/Package.js'; // registers the model used by populate('package')
@@ -68,6 +69,7 @@ const formatDay = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric
 
 // Is the system (or the part the complaint is about) under warranty right now?
 export async function warrantyCheck(order, category) {
+  if (!order) return { underWarranty: false, part: 'System', note: 'Not installed by SolarCare, so there is no SolarCare warranty.' };
   const warranty = await Warranty.findOne({ order: order._id }).lean();
   if (!warranty) {
     return {
@@ -115,13 +117,15 @@ async function classify({ category, description, openTickets }) {
  * Creates a ticket, or links the report to an existing open ticket when it is a duplicate.
  * @returns {Promise<{ ticket, duplicate: boolean, reason?: string }>}
  */
-export async function createTicket({ customerId, orderId, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false }) {
-  const order = await Order.findOne({ _id: orderId, customer: customerId });
-  if (!order) throw ApiError.badRequest('Choose one of your orders', [{ field: 'orderId', message: 'Choose one of your orders' }]);
+// `address` (instead of orderId) is for a system SolarCare did not install; autoBook = false leaves
+// the visit to the caller (the WhatsApp booking books the time the customer chose).
+export async function createTicket({ customerId, orderId, address = null, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false, autoBook = true }) {
+  const order = orderId ? await Order.findOne({ _id: orderId, customer: customerId }) : null;
+  if (!order && (orderId || !address?.line1)) throw ApiError.badRequest('Choose one of your orders', [{ field: 'orderId', message: 'Choose one of your orders' }]);
 
-  // Open tickets for the same order in the last 7 days (for both duplicate checks).
+  // Open tickets for the same order (or, without an order, the same customer) in the last 7 days (for both duplicate checks).
   const since = new Date(Date.now() - DUPLICATE_WINDOW_DAYS * DAY_MS);
-  const recentOpen = await Ticket.find({ customer: customerId, order: order._id, status: { $in: OPEN_TICKET_STATUSES }, createdAt: { $gte: since } }).sort({ createdAt: -1 });
+  const recentOpen = await Ticket.find({ customer: customerId, order: order?._id || null, status: { $in: OPEN_TICKET_STATUSES }, createdAt: { $gte: since } }).sort({ createdAt: -1 });
   const sameCategory = recentOpen.find((t) => t.category === category);
 
   const result = await classify({
@@ -159,14 +163,15 @@ export async function createTicket({ customerId, orderId, category, description,
       const reporter = await User.findById(customerId, 'name email phone');
       emitBotEscalation({ ticket: duplicate, customer: reporter, categoryLabel: CATEGORY_LABELS[duplicate.category], channel: source });
     }
-    if (duplicate.requiresVisit && !duplicate.appointment) await autoBookVisit(duplicate);
+    if (autoBook && duplicate.requiresVisit && !duplicate.appointment) await autoBookVisit(duplicate);
     return { ticket: duplicate, duplicate: true, reason };
   }
 
   // 2. New ticket.
   const ticket = await Ticket.create({
     customer: customerId,
-    order: order._id,
+    order: order?._id,
+    address: order ? undefined : address,
     category,
     description,
     photos,
@@ -193,7 +198,7 @@ export async function createTicket({ customerId, orderId, category, description,
   if (source === 'bot' || source === 'whatsapp') emitBotEscalation({ ticket, customer, categoryLabel: CATEGORY_LABELS[category] });
 
   // Safety tickets and bot escalations that need a technician: book the visit automatically.
-  if (ticket.requiresVisit) await autoBookVisit(ticket);
+  if (autoBook && ticket.requiresVisit) await autoBookVisit(ticket);
   return { ticket, duplicate: false };
 }
 
@@ -205,8 +210,9 @@ const formatWhen = (d) =>
  * Books a service visit for a ticket, or moves the existing one (new time and/or technician).
  * Sets the ticket to "visit scheduled", asks the customer to confirm in the portal, and emails
  * the customer and the technician (and the admin when it was booked automatically).
+ * confirmedByCustomer = the customer chose this time (WhatsApp booking), so no confirmation is asked.
  */
-export async function bookServiceVisit({ ticket, technician, start, notes, byUserId = null, auto = false }) {
+export async function bookServiceVisit({ ticket, technician, start, notes, byUserId = null, auto = false, confirmedByCustomer = false }) {
   const existing = ticket.appointment ? await Appointment.findById(ticket.appointment) : null;
   const moving = existing && ACTIVE_VISIT_STATUSES.includes(existing.status);
   if (moving && existing.status !== 'scheduled') throw ApiError.conflict('The technician has already started this visit, so it cannot be moved');
@@ -214,7 +220,8 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
   const slotProblem = await checkSlotFree(technician._id, start, SERVICE_VISIT_HOURS, moving ? existing._id : null);
   if (slotProblem) throw ApiError.conflict(slotProblem, [{ field: 'scheduledAt', message: slotProblem }]);
 
-  const order = await Order.findById(ticket.order).populate('package', 'name');
+  const order = ticket.order ? await Order.findById(ticket.order).populate('package', 'name') : null;
+  const address = order?.address || ticket.address || {};
   const customer = await User.findById(ticket.customer, 'name email phone');
   let appointment;
   if (moving) {
@@ -227,20 +234,20 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
     existing.statusHistory.push({ status: 'scheduled', by: byUserId });
     appointment = await existing.save();
   } else {
-    const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
+    const addressText = [address.line1, address.area, address.city].filter(Boolean).join(', ');
     appointment = await Appointment.create({
       type: 'service',
       ticket: ticket._id,
-      order: order._id,
+      order: order?._id,
       technician: technician._id,
       customer: customer._id,
       scheduledAt: start,
       durationHours: SERVICE_VISIT_HOURS,
       location: {
         address: addressText,
-        mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
+        mapUrl: address.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
       },
-      equipment: [order.system?.name || order.package?.name].filter(Boolean),
+      equipment: [order?.system?.name || order?.package?.name].filter(Boolean),
       notes,
       statusHistory: [{ status: 'scheduled', by: byUserId }],
     });
@@ -253,20 +260,20 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
     status: 'visit_scheduled',
     assignedTechnician: technician._id,
     appointment: appointment._id,
-    visitConfirmation: { status: 'pending', at: new Date() },
+    visitConfirmation: { status: confirmedByCustomer ? 'confirmed' : 'pending', at: new Date() },
   });
   ticket.history.push({ status: 'visit_scheduled', note: `Visit ${how}: ${technician.name} on ${when}`, by: byUserId });
   ticket.messages.push({
     from: 'system',
-    text: `A technician visit is ${how}: ${technician.name} on ${when}. Please confirm this time or ask for another time below.`,
+    text: `A technician visit is ${how}: ${technician.name} on ${when}. ${confirmedByCustomer ? 'The customer chose this time on WhatsApp.' : 'Please confirm this time or ask for another time below.'}`,
   });
   await ticket.save();
 
   runInBackground(
-    notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving) }),
+    notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving), confirmed: confirmedByCustomer }),
     'visit_scheduled emails',
   );
-  emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], moved: Boolean(moving) });
+  emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], moved: Boolean(moving), confirmed: confirmedByCustomer });
   if (auto) emitVisitAutoBooked({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category] });
   return appointment;
 }
@@ -274,7 +281,7 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
 // Books the best technician at the earliest free slot (scheduling engine, skills from the
 // category). If nobody is free, the ticket waits for the admin (noted on the ticket).
 export async function autoBookVisit(ticket) {
-  const order = await Order.findById(ticket.order, 'address preferredDate').lean();
+  const order = ticket.order ? await Order.findById(ticket.order, 'address preferredDate').lean() : { address: ticket.address };
   const suggestions = await suggestTechnicians(order, null, {
     hours: SERVICE_VISIT_HOURS,
     skills: VISIT_SKILLS[ticket.category],

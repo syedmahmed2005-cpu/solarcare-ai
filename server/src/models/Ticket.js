@@ -1,6 +1,7 @@
 // Ticket model (tickets module): a customer complaint with readable ID (TK-2026-0001), linked
-// order, category, photos, priority and safety flag (classified by Gemini), warranty check,
-// messages between customer and support, status history and the service visit.
+// order (or an address, for a system SolarCare did not install), category, photos, priority and
+// safety flag (classified by Gemini), warranty check, messages between customer and support,
+// status history and the service visit.
 import mongoose from 'mongoose';
 import { nextReadableId } from './Counter.js';
 
@@ -16,7 +17,9 @@ const ticketSchema = new mongoose.Schema(
   {
     ticketId: { type: String, unique: true }, // TK-2026-0001
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
+    // Empty for a visit booked on WhatsApp for a system SolarCare did not install; then `address` is set.
+    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', index: true },
+    address: { line1: String, area: String, city: String },
     category: { type: String, enum: TICKET_CATEGORIES, required: true },
     description: { type: String, required: true, maxlength: 2000 },
     photos: [String], // Cloudinary URLs

@@ -28,6 +28,8 @@ const HANDLED_LABELS = {
   rate_limited: 'Rate limited (over 20 messages in an hour)',
   duplicate: 'Duplicate message id (ignored)',
   menu: 'Main menu shown',
+  booking_started: 'Technician booking started',
+  booking_done: 'Technician booking finished',
   menu_link: 'Menu choice answered with a website link',
   assistant_mode: 'AI assistant mode opened (menu option 3)',
   flow_step: 'Answer accepted, next step asked',

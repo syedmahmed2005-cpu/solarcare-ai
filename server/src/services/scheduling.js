@@ -1,6 +1,7 @@
 // Scheduling engine (orders module, CLAUDE.md section 7): ranks technicians for an
 // installation by service area, skills, availability and workload, finds each one's earliest
-// free slot (Pakistan time) and checks that a chosen slot is free.
+// free slot (Pakistan time) and checks that a chosen slot is free. findFreeSlots lists the next
+// free service-visit times (used by the WhatsApp technician booking).
 import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import Appointment from '../models/Appointment.js';
@@ -9,6 +10,8 @@ import { pkDateString } from '../utils/helpers.js';
 export const INSTALLATION_HOURS = 6;
 export const SERVICE_VISIT_HOURS = 3;
 const SEARCH_DAYS = 30;
+// Parts of the day a customer can ask for (Pakistan hours; the visit starts inside the window).
+export const VISIT_WINDOWS = { morning: { from: 9, to: 12 }, afternoon: { from: 12, to: 15 }, evening: { from: 15, to: 18 } };
 const ACTIVE_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 
 // Score weights (total 100)
@@ -18,9 +21,9 @@ const W = { area: 35, skills: 20, availability: 30, workload: 15 };
 const pkDate = (ymd, hour = 0, minute = 0) =>
   new Date(`${ymd}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+05:00`);
 // Adds whole days to a "YYYY-MM-DD" date.
-const addDays = (ymd, n) => new Date(pkDate(ymd, 12).getTime() + n * 86400000).toISOString().slice(0, 10);
+export const addDays = (ymd, n) => new Date(pkDate(ymd, 12).getTime() + n * 86400000).toISOString().slice(0, 10);
 // Day of the week (0 = Sunday) of a "YYYY-MM-DD" date.
-const weekday = (ymd) => pkDate(ymd, 12).getUTCDay(); // 0 = Sunday
+export const weekday = (ymd) => pkDate(ymd, 12).getUTCDay(); // 0 = Sunday
 // Date object -> "YYYY-MM-DD" in Pakistan time.
 const toPkYmd = (date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
@@ -51,14 +54,14 @@ export function areaMatches(serviceAreas = [], area = '') {
   });
 }
 
-// Earliest start on `ymd` that fits `hours` without overlapping existing jobs.
-function firstFreeStart(ymd, dayJobs, availability, hours) {
+// Earliest start on `ymd` (not before `minHour`) that fits `hours` without overlapping existing jobs.
+function firstFreeStart(ymd, dayJobs, availability, hours, minHour = 0) {
   const { startHour = 9, endHour = 18, maxJobsPerDay = 3 } = availability || {};
   if (dayJobs.length >= maxJobsPerDay) return null;
   const busy = dayJobs
     .map((j) => ({ from: pkHour(j.scheduledAt), to: pkHour(j.scheduledAt) + (j.durationHours || INSTALLATION_HOURS) }))
     .sort((x, y) => x.from - y.from);
-  let start = startHour;
+  let start = Math.max(startHour, minHour);
   for (const b of busy) {
     if (start + hours <= b.from) break;
     start = Math.max(start, b.to);
@@ -74,6 +77,24 @@ function isOnLeave(profile, ymd) {
   return (profile.leaveDays || []).some((d) => toPkYmd(new Date(d)) === ymd);
 }
 
+// Active technicians with their profile and their open jobs per Pakistan day, from today until `toYmd`.
+async function loadTechnicianCalendars(toYmd) {
+  const techs = await User.find({ role: 'technician', isActive: true }).lean();
+  const profiles = await TechnicianProfile.find({ user: { $in: techs.map((t) => t._id) } }).lean();
+  const profileOf = Object.fromEntries(profiles.map((p) => [String(p.user), p]));
+  const appts = await Appointment.find({
+    technician: { $in: techs.map((t) => t._id) },
+    status: { $in: ACTIVE_STATUSES },
+    scheduledAt: { $gte: pkDate(pkDateString(0)), $lt: pkDate(addDays(toYmd, 1)) },
+  }).lean();
+  return techs.map((tech) => {
+    const jobs = appts.filter((a) => String(a.technician) === String(tech._id));
+    const byDay = {};
+    for (const a of jobs) (byDay[toPkYmd(new Date(a.scheduledAt))] ||= []).push(a);
+    return { tech, profile: profileOf[String(tech._id)] || { skills: [], serviceAreas: [], availability: {} }, jobs, byDay };
+  });
+}
+
 /**
  * Suggests technicians for an order.
  * @returns {Promise<Array>} ranked suggestions (eligible first)
@@ -87,24 +108,10 @@ export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOUR
   // Installations use the package's skills; service visits pass the complaint's skills.
   const { required, preferred: preferredSkills } = skills || requiredSkills(pkg);
 
-  const techs = await User.find({ role: 'technician', isActive: true }).lean();
-  const profiles = await TechnicianProfile.find({ user: { $in: techs.map((t) => t._id) } }).lean();
-  const profileOf = Object.fromEntries(profiles.map((p) => [String(p.user), p]));
-
   // All active appointments in the search window (plus the coming week for workload).
-  const windowStart = pkDate(pkDateString(0));
-  const appts = await Appointment.find({
-    technician: { $in: techs.map((t) => t._id) },
-    status: { $in: ACTIVE_STATUSES },
-    scheduledAt: { $gte: windowStart, $lt: pkDate(addDays(toYmd, 1)) },
-  }).lean();
+  const calendars = await loadTechnicianCalendars(toYmd);
 
-  const suggestions = techs.map((tech) => {
-    const profile = profileOf[String(tech._id)] || { skills: [], serviceAreas: [], availability: {} };
-    const mine = appts.filter((a) => String(a.technician) === String(tech._id));
-    const byDay = {};
-    for (const a of mine) (byDay[toPkYmd(new Date(a.scheduledAt))] ||= []).push(a);
-
+  const suggestions = calendars.map(({ tech, profile, jobs: mine, byDay }) => {
     // Earliest free slot
     let slot = null;
     for (let i = 0; i <= SEARCH_DAYS && !slot; i += 1) {
@@ -182,4 +189,42 @@ export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HO
     return h < to && from < h + hours;
   });
   return overlaps ? 'The technician has another job at that time' : null;
+}
+
+/**
+ * Picks free service-visit slots from technician calendars (no database access, so it is testable).
+ * For each day from `fromYmd` and each part of the day (or only `window`), the first free start of
+ * the best technician: required skills, then service area, then fewer open jobs. Soonest first.
+ * @returns {Array<{ start: Date, technician: { _id, name, phone }, areaMatch: boolean }>}
+ */
+export function pickFreeSlots(calendars, { fromYmd, days = SEARCH_DAYS, hours = SERVICE_VISIT_HOURS, window = null, skills = null, address = {}, limit = 3 }) {
+  const required = skills?.required || [];
+  const skilled = calendars.filter((c) => required.every((skill) => c.profile.skills?.includes(skill)));
+  const pool = skilled.length ? skilled : calendars; // nobody has the skill: anyone free, as the automatic booking does
+  const windows = window ? [window] : Object.values(VISIT_WINDOWS);
+  const slots = [];
+  for (let i = 0; i < days && slots.length < limit; i += 1) {
+    const ymd = addDays(fromYmd, i);
+    const byStart = new Map();
+    for (const c of pool) {
+      const workDays = c.profile.availability?.workDays || [1, 2, 3, 4, 5, 6];
+      if (!workDays.includes(weekday(ymd)) || isOnLeave(c.profile, ymd)) continue;
+      const areaMatch = areaMatches(c.profile.serviceAreas, address?.area) || areaMatches(c.profile.serviceAreas, address?.line1);
+      for (const part of windows) {
+        const start = firstFreeStart(ymd, c.byDay[ymd] || [], c.profile.availability, hours, part.from);
+        if (!start || pkHour(start) >= part.to) continue;
+        const current = byStart.get(start.getTime());
+        const better = !current || (areaMatch && !current.areaMatch) || (areaMatch === current.areaMatch && c.jobs.length < current.jobs);
+        if (better) byStart.set(start.getTime(), { start, technician: { _id: c.tech._id, name: c.tech.name, phone: c.tech.phone }, areaMatch, jobs: c.jobs.length });
+      }
+    }
+    slots.push(...[...byStart.values()].sort((a, b) => a.start - b.start));
+  }
+  return slots.slice(0, limit).map(({ jobs, ...slot }) => slot);
+}
+
+// The next free service-visit slots from a day onwards (see pickFreeSlots for the options).
+export async function findFreeSlots(options) {
+  const calendars = await loadTechnicianCalendars(addDays(options.fromYmd, options.days || SEARCH_DAYS));
+  return pickFreeSlots(calendars, options);
 }

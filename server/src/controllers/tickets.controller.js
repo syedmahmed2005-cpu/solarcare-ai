@@ -286,7 +286,7 @@ export async function updateTicketStatus(req, res) {
 // the visit (skills from the complaint category, area, availability, workload).
 export async function getVisitSuggestions(req, res) {
   const ticket = await findTicket(req.params.ticketId);
-  const order = await Order.findById(ticket.order, 'address preferredDate').lean();
+  const order = ticket.order ? await Order.findById(ticket.order, 'address preferredDate').lean() : { address: ticket.address };
   const preferredYmd = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : pkDateString(1);
   const suggestions = await suggestTechnicians(order, null, { hours: SERVICE_VISIT_HOURS, skills: VISIT_SKILLS[ticket.category], preferredYmd });
   res.json({ success: true, suggestions, durationHours: SERVICE_VISIT_HOURS, skills: VISIT_SKILLS[ticket.category] });

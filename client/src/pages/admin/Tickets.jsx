@@ -79,7 +79,7 @@ export default function AdminTickets() {
                   </td>
                   <td className="px-5 py-3.5 text-mist-200">
                     {t.customer?.name}
-                    <span className="block text-xs text-mist-500">{t.order?.orderId}</span>
+                    <span className="block text-xs text-mist-500">{t.order?.orderId || 'Not a SolarCare installation'}</span>
                   </td>
                   <td className="max-w-xs px-5 py-3.5 text-mist-300">
                     <span className="font-medium text-white">{t.categoryLabel}</span>

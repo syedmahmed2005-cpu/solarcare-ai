@@ -47,7 +47,7 @@ export default function CustomerTickets() {
               </div>
               <p className="mt-1 truncate text-sm text-mist-400">{t.description}</p>
               <p className="mt-1 text-xs text-mist-500">
-                {t.order?.orderId} · opened {formatDate(t.createdAt)}
+                {t.order?.orderId || 'System not installed by SolarCare'} · opened {formatDate(t.createdAt)}
               </p>
             </div>
             <TicketStatusBadge status={t.status} />

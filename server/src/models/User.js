@@ -22,6 +22,8 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, select: false },
     googleId: { type: String, unique: true, sparse: true, select: false },
     role: { type: String, enum: ROLES, default: 'customer', index: true },
+    // 'whatsapp' = created from a WhatsApp chat (placeholder email, no password login yet).
+    source: { type: String, enum: ['web', 'whatsapp'], default: 'web' },
     address: addressSchema,
     avatarUrl: String,
     isActive: { type: Boolean, default: true },

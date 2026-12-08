@@ -150,7 +150,7 @@ export default function AdminTicketDetail() {
           <PageHeader
             label="Ticket"
             title={`${ticket.ticketId} · ${TICKET_CATEGORY_LABELS[ticket.category]}`}
-            subtitle={`${ticket.customer?.name} · order ${ticket.order?.orderId} · opened ${formatDateTime(ticket.createdAt)} · via ${ticket.source}`}
+            subtitle={`${ticket.customer?.name} · ${ticket.order ? `order ${ticket.order.orderId}` : 'not a SolarCare installation'} · opened ${formatDateTime(ticket.createdAt)} · via ${ticket.source}`}
             actions={
               <div className="flex flex-wrap gap-2">
                 {ticket.safetyRelated && <Badge tone="red">Safety</Badge>}
@@ -247,7 +247,14 @@ export default function AdminTicketDetail() {
                 <dl className="mt-3 divide-y divide-white/8">
                   <InfoRow label="Customer">{ticket.customer?.name}</InfoRow>
                   {ticket.customer?.phone && <InfoRow label="Phone">{formatPhone(ticket.customer.phone)}</InfoRow>}
-                  <InfoRow label="Order"><Link to={`/admin/orders/${ticket.order?.orderId}`} className="text-leaf-fg hover:underline">{ticket.order?.orderId}</Link></InfoRow>
+                  {ticket.order ? (
+                    <InfoRow label="Order"><Link to={`/admin/orders/${ticket.order.orderId}`} className="text-leaf-fg hover:underline">{ticket.order.orderId}</Link></InfoRow>
+                  ) : (
+                    <>
+                      <InfoRow label="Order">Not a SolarCare installation</InfoRow>
+                      <InfoRow label="Address">{[ticket.address?.line1, ticket.address?.area, ticket.address?.city].filter(Boolean).join(', ') || '—'}</InfoRow>
+                    </>
+                  )}
                   <InfoRow label="Warranty">
                     <span className={`inline-flex items-center gap-1.5 ${ticket.warranty?.underWarranty ? 'text-leaf-fg' : 'text-mist-300'}`}>
                       {ticket.warranty?.underWarranty ? <ShieldCheck className="h-4 w-4" /> : <ShieldX className="h-4 w-4" />} {ticket.warranty?.note}

@@ -99,7 +99,7 @@ export default function CustomerTicketDetail() {
           <PageHeader
             label="Support ticket"
             title={`${ticket.ticketId} · ${TICKET_CATEGORY_LABELS[ticket.category]}`}
-            subtitle={`Order ${ticket.order?.orderId} · opened ${formatDate(ticket.createdAt)}`}
+            subtitle={`${ticket.order ? `Order ${ticket.order.orderId}` : 'System not installed by SolarCare'} · opened ${formatDate(ticket.createdAt)}`}
             actions={<TicketStatusBadge status={ticket.status} />}
           />
           {notice && <Alert type={notice.type} className="mb-5">{notice.text}</Alert>}

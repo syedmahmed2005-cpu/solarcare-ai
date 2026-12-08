@@ -435,7 +435,7 @@ export async function notifyTicketCreated({ ticket, customer, order, categoryLab
     : undefined;
   const rows = [
     ['Ticket', ticket.ticketId],
-    ['Order', order.orderId],
+    ['Order', order?.orderId || 'Not a SolarCare installation'],
     ['Category', categoryLabel],
     ['Priority', ticket.priority === 'high' ? 'High' : 'Normal'],
     ['Warranty', ticket.warranty?.note || '—'],
@@ -492,8 +492,10 @@ export async function notifyTicketCreated({ ticket, customer, order, categoryLab
 
 // Service visit booked or moved -> customer (confirm or ask for another time in the portal) +
 // technician, and the admin when the visit was booked automatically (safety / bot escalation).
-export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel, auto = false, moved = false }) {
+// confirmed = the customer chose this time on WhatsApp, so the email does not ask to confirm it.
+export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel, auto = false, moved = false, confirmed = false }) {
   const when = formatDateTime(appointment.scheduledAt);
+  const address = appointment.location?.address || fullAddress(order?.address);
   const ticketUrl = `${clientUrl()}/customer/tickets/${ticket.ticketId}`;
   const toCustomer = sendTemplated({
     to: customer.email,
@@ -503,25 +505,27 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
     subject: `${moved ? 'New time for your' : 'Technician'} visit on ${when} — ${ticket.ticketId}`,
     payload: { ticketId: ticket.ticketId, appointmentId: appointment._id, auto, moved },
     content: {
-      preheader: `${technician.name} will visit for ${ticket.ticketId}. Please confirm the time.`,
+      preheader: `${technician.name} will visit for ${ticket.ticketId}.${confirmed ? '' : ' Please confirm the time.'}`,
       label: 'Service visit',
       title: moved ? 'Your technician visit has a new time' : 'Your technician visit is booked',
       paragraphs: [
         auto
           ? `Because your complaint may be a safety risk, we booked the earliest technician visit for you. ${technician.name} will contact you before arriving.`
           : `${technician.name} will visit to look at your complaint. The technician will contact you before arriving.`,
-        'Please open your ticket to confirm this time, or ask for another time that suits you better.',
+        confirmed
+          ? 'You chose this time on WhatsApp. If it no longer suits you, open your ticket or reply to us on WhatsApp.'
+          : 'Please open your ticket to confirm this time, or ask for another time that suits you better.',
       ],
       rows: [
         ['Ticket', ticket.ticketId],
         ['Problem', categoryLabel],
         ['Date & time', when],
         ['Technician', `${technician.name}${technician.phone ? ` · +${technician.phone}` : ''}`],
-        ['Address', fullAddress(order.address)],
+        ['Address', address],
         ['Warranty', ticket.warranty?.note || '—'],
       ],
       highlight: ticket.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : undefined,
-      cta: { text: 'Confirm or change the time', url: ticketUrl },
+      cta: { text: confirmed ? 'View your ticket' : 'Confirm or change the time', url: ticketUrl },
     },
   });
 
@@ -533,17 +537,17 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
     subject: `${ticket.safetyRelated ? '[SAFETY] ' : ''}Service visit ${ticket.ticketId} on ${when}`,
     payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
     content: {
-      preheader: `${categoryLabel} at ${fullAddress(order.address)}.`,
+      preheader: `${categoryLabel} at ${address}.`,
       label: moved ? 'Service visit moved' : 'New service visit',
       title: `Service visit for ${customer.name}`,
       paragraphs: [ticket.aiSummary || ticket.description],
       rows: [
         ['Ticket', ticket.ticketId],
-        ['Order', order.orderId],
+        ['Order', order?.orderId || 'Not a SolarCare installation'],
         ['Problem', categoryLabel],
         ['Date & time', when],
         ['Customer', `${customer.name}${customer.phone ? ` · +${customer.phone}` : ''}`],
-        ['Address', fullAddress(order.address)],
+        ['Address', address],
         ['Warranty', ticket.warranty?.note || '—'],
       ],
       highlight: ticket.safetyRelated ? `Safety-related: ${ticket.safetyReason || 'treat the system as live and unsafe.'}` : undefined,

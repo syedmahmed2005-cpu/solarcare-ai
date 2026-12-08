@@ -34,7 +34,8 @@ const MENU_ORDER = ['order', 'booking', 'assistant'];
 
 const FLOWS = {};
 
-// Registers the steps of one flow: { steps: [{ key, expects, skip?, ask, read }] }.
+// Registers the steps of one flow: { steps: [{ key, expects, skip?, ask, read }] }. Step options:
+// acceptsAnyText (every text is an answer), handlesSafety (the step reads safety reports itself).
 // ask(ctx) returns the question; read(ctx, input) returns one of:
 //   { error }                       stay on the step and send the hint
 //   { value, goto?, note? }         save the answer and go to the next step (or to `goto`)
@@ -187,7 +188,7 @@ async function runStep(ctx) {
   if (!ctx.text && !ctx.image) return { handled: 'flow_invalid', texts: await askAgain(say(ctx.lang, 'textExpected')) };
 
   // A safety report always goes to the assistant (it escalates at once); the flow stays open.
-  if (ctx.text && !step.acceptsAnyText && SAFETY_KEYWORDS.test(ctx.text)) {
+  if (ctx.text && !step.acceptsAnyText && !step.handlesSafety && SAFETY_KEYWORDS.test(ctx.text)) {
     return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n') };
   }
 
@@ -243,6 +244,7 @@ export async function routeFlow(ctx) {
     clearFlow(session);
   }
   const flow = activeFlow(session);
+  if (flow && !flow.answers) flow.answers = {}; // Mongoose does not store an empty object
   ctx.flow = flow;
   ctx.answers = flow?.answers;
   const inSteps = Boolean(flow && STEP_FLOWS.includes(flow.name));

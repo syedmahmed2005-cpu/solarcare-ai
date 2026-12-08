@@ -198,9 +198,10 @@ export function emitBotEscalation({ ticket, customer, categoryLabel, channel }) 
 }
 
 // Visit booked or moved -> customer (confirm in the portal) and technician.
-export function emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel, moved = false }) {
+// A time the customer chose on WhatsApp (confirmed) was already confirmed in that chat, so only the technician is told.
+export function emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel, moved = false, confirmed = false }) {
   fire(moved ? 'visit_moved' : 'visit_scheduled', () => ({
-    recipients: [person('customer', customer), person('technician', technician)],
+    recipients: [...(confirmed ? [] : [person('customer', customer)]), person('technician', technician)],
     ticketId: ticket.ticketId,
     category: categoryLabel,
     safetyRelated: Boolean(ticket.safetyRelated),
