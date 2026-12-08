@@ -165,8 +165,15 @@ export default function PublicLayout() {
             <p className="text-sm text-mist-400">Residential and commercial solar installation, maintenance and support across Lahore.</p>
           </div>
         </div>
-        <p className="border-t border-white/5 py-5 text-center text-xs text-mist-500">
-          © {new Date().getFullYear()} SolarCare AI · Web Technologies project, COMSATS Lahore
+        <p className="border-t border-white/5 px-16 py-5 text-center text-xs text-mist-500">
+          © {new Date().getFullYear()} SolarCare AI · Web Technologies project, COMSATS Lahore ·{' '}
+          <Link to="/privacy" className="hover:text-white">
+            Privacy Policy
+          </Link>{' '}
+          ·{' '}
+          <Link to="/terms" className="hover:text-white">
+            Terms of Service
+          </Link>
         </p>
       </footer>
 

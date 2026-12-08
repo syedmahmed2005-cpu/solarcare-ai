@@ -91,6 +91,7 @@ solarcare-ai/
 - Smart Requirement Form → recommended system capacity, package specs and approximate price, clearly labelled "Preliminary — subject to site inspection"
 - Chat on every page through the Chatwoot website widget (Gemini RAG bot as Agent Bot, human handoff in Chatwoot); postponed until WAHA/Chatwoot are set up
 - Login / Register
+- Privacy Policy (`/privacy`) and Terms of Service (`/terms`), both in `pages/public/Legal.jsx` and linked in the footer. Their contact line shows `contactEmail` (the `adminNotificationEmail` setting, published by `GET /api/settings/public`) and the support WhatsApp number. The wording is plain project content; deletion deadlines and refund terms need the owner's exact wording before a real deployment
 
 **Customer (role: customer)**
 - Save quote and place order (installation address, preferred date) → unique order ID

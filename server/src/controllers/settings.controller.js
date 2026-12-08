@@ -3,9 +3,11 @@
 import Setting, { PUBLIC_SETTING_KEYS, ADMIN_SETTING_KEYS } from '../models/Setting.js';
 import Package from '../models/Package.js';
 
-// GET /api/settings/public — settings that guests and customers may see.
+// GET /api/settings/public — settings that guests and customers may see, plus `contactEmail`
+// (the admin notification address from Settings) for the privacy and terms pages.
 export async function getPublicSettings(req, res) {
-  res.json({ success: true, settings: await Setting.getMany(PUBLIC_SETTING_KEYS) });
+  const { adminNotificationEmail, ...settings } = await Setting.getMany([...PUBLIC_SETTING_KEYS, 'adminNotificationEmail']);
+  res.json({ success: true, settings: { ...settings, contactEmail: adminNotificationEmail || '' } });
 }
 
 // GET /api/admin/settings — editable settings plus all packages for the price table (admin).

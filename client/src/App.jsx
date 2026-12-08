@@ -9,6 +9,7 @@ import Home from './pages/public/Home.jsx';
 import Packages from './pages/public/Packages.jsx';
 import Estimate from './pages/public/Estimate.jsx';
 import NotFound from './pages/public/NotFound.jsx';
+import { Privacy, Terms } from './pages/public/Legal.jsx';
 import { Login, Register } from './pages/auth/AuthPages.jsx';
 import Placeholder from './pages/Placeholder.jsx';
 import CustomerOverview from './pages/customer/Overview.jsx';
@@ -191,6 +192,8 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="packages" element={<Packages />} />
         <Route path="estimate" element={<Estimate />} />
+        <Route path="privacy" element={<Privacy />} />
+        <Route path="terms" element={<Terms />} />
         {/* About, FAQ and Contact are home page sections now; old URLs jump to them */}
         <Route path="about" element={<Navigate to="/#about" replace />} />
         <Route path="faq" element={<Navigate to="/#faq" replace />} />
