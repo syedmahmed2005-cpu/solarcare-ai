@@ -563,6 +563,10 @@ export async function processChatwootWebhook(payload) {
   if (payload?.event !== 'message_created') return;
   if (payload.message_type !== 'incoming' || payload.private) return;
   if (payload.sender?.type !== 'contact') return;
+  const inboxId = payload.conversation?.inbox_id || payload.inbox?.id || payload.conversation?.meta?.channel?.id;
+  // The WhatsApp API Inbox is only a mirror of the existing WAHA assistant. Running the
+  // Website Agent Bot here as well would create a second answer for the same phone message.
+  if (config.chatwoot.whatsappInboxId && String(inboxId || '') === String(config.chatwoot.whatsappInboxId)) return;
   // Once a human agent opens the conversation, stop auto-replying so the bot does not talk over staff.
   if (payload.conversation?.status && payload.conversation.status !== 'pending') return;
 

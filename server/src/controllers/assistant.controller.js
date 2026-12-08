@@ -7,6 +7,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { runInBackground } from '../utils/helpers.js';
 import { createTicketFromBot } from '../services/tickets.js';
 import { verifyChatwootWebhook } from '../utils/chatwootWebhook.js';
+import { processChatwootWhatsAppWebhook } from '../services/chatwootWhatsapp.js';
 import {
   MAX_CHAT_MESSAGES,
   buildCustomerContext,
@@ -137,5 +138,6 @@ export function chatwootWebhook(req, res) {
   });
   if (!verification.ok) throw ApiError.unauthorized('Invalid Chatwoot webhook signature');
   runInBackground(processChatwootWebhook(req.body), 'chatwoot agent bot');
+  runInBackground(processChatwootWhatsAppWebhook(req.body), 'chatwoot WhatsApp bridge');
   res.json({ success: true });
 }

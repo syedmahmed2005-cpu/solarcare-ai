@@ -13,8 +13,9 @@ import ChatSession from '../models/ChatSession.js';
 import Setting from '../models/Setting.js';
 import { config } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
-import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex } from '../utils/helpers.js';
+import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { generateAssistantReply, MAX_CHAT_MESSAGES } from '../services/assistant.js';
+import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
 import { pkWhen } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
@@ -457,6 +458,13 @@ export async function handleInbound(req, res) {
     if (received) received.handled = handled; // shown by the admin WhatsApp Simulator
     if (session.messages.length > MAX_CHAT_MESSAGES) session.messages = session.messages.slice(-MAX_CHAT_MESSAGES);
     await session.save();
+    runInBackground(mirrorWhatsAppExchange({
+      sessionId: session._id,
+      messageId,
+      incomingText: shown.slice(0, 4096),
+      replyTexts: replies.filter((r) => r.to === phone).map((r) => r.text),
+      user: user ? { name: user.name, email: user.email } : null,
+    }), 'Chatwoot WhatsApp mirror');
     res.json({
       success: true,
       handled,

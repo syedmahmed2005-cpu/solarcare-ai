@@ -1,0 +1,95 @@
+{
+  "id": "ScCwWaOutbound01",
+  "name": "Chatwoot - WhatsApp Human Reply",
+  "active": true,
+  "nodes": [
+    {
+      "id": "d635dc8c-74ea-4ea5-89d3-5d61ce7167c1",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, -300],
+      "parameters": {
+        "content": "## Chatwoot → WhatsApp human reply\nReceives a support agent's reply from the SolarCare API at `/webhook/chatwoot-whatsapp-outbound`. The webhook requires the shared **SolarCare internal key**. It validates the number and text, then calls the same **Send WhatsApp** sub-workflow used everywhere else.\n\nChatwoot never sends to WAHA directly. The API deduplicates Chatwoot message ids before this workflow is called.",
+        "width": 620,
+        "height": 260
+      }
+    },
+    {
+      "id": "8d07c8cb-589e-4db4-b6c1-bc4c42f3d805",
+      "name": "Human reply",
+      "webhookId": "98ea0c27-b9d5-47a7-a935-3e9f216640ba",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 120],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatwoot-whatsapp-outbound",
+        "responseMode": "onReceived",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XC7n4Xx4OKgLtU19",
+          "name": "SolarCare internal key"
+        }
+      }
+    },
+    {
+      "id": "ad724a74-d05b-42bd-83e8-e09aa2541da4",
+      "name": "Validate reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 120],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body || {};\nconst to = String(body.to || '').replace(/\\D/g, '');\nconst text = String(body.text || '').trim();\nif (!/^923\\d{9}$/.test(to) || !text) return [];\nreturn [{ json: { to, text: text.slice(0, 4096), mediaUrl: '', event: 'chatwoot_human_reply', sourceWorkflow: 'Chatwoot WhatsApp Inbox' } }];\n"
+      }
+    },
+    {
+      "id": "fed2673a-bfaa-440b-8bb6-76cd3b6e68af",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [520, 120],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Bdh6T6Ja9SVCeDWo",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "to": "={{ $json.to }}",
+            "text": "={{ $json.text }}",
+            "mediaUrl": "={{ $json.mediaUrl }}",
+            "event": "={{ $json.event }}",
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "to", "displayName": "to", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "text", "displayName": "text", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "mediaUrl", "displayName": "mediaUrl", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "event", "displayName": "event", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "sourceWorkflow", "displayName": "sourceWorkflow", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": { "waitForSubWorkflow": true }
+      }
+    }
+  ],
+  "connections": {
+    "Human reply": { "main": [[{ "node": "Validate reply", "type": "main", "index": 0 }]] },
+    "Validate reply": { "main": [[{ "node": "Send WhatsApp", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "timezone": "Asia/Karachi",
+    "executionOrder": "v1"
+  }
+}

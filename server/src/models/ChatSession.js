@@ -18,6 +18,7 @@ const chatSessionSchema = new mongoose.Schema(
     channel: { type: String, enum: ['web', 'whatsapp', 'chatwoot'], required: true },
     phone: { type: String, index: true }, // WhatsApp identity
     externalConversationId: { type: String, index: true }, // Chatwoot conversation id
+    externalContactId: String, // Chatwoot API-inbox source id for this WhatsApp contact
     messages: [messageSchema],
     escalated: { type: Boolean, default: false },
     escalationReason: String,
@@ -35,6 +36,7 @@ const chatSessionSchema = new mongoose.Schema(
     // The last 100 incoming provider message ids. WhatsApp also uses these timestamps for its
     // 20-per-hour rate limit; Chatwoot uses the ids to make webhook retries idempotent.
     recentInbound: [{ _id: false, id: String, at: Date, handled: String }],
+    recentOutbound: [{ _id: false, id: String, at: Date, handled: String }],
     whatsappOptOut: { type: Boolean, default: false },
   },
   { timestamps: true },

@@ -66,6 +66,10 @@ export const config = {
     identitySecret: env.CHATWOOT_IDENTITY_SECRET?.trim(),
     webhookSecret: env.CHATWOOT_WEBHOOK_SECRET?.trim(),
     webhookToleranceSeconds: Math.max(30, Math.min(Number(env.CHATWOOT_WEBHOOK_TOLERANCE_SECONDS) || 300, 900)),
+    accountId: env.CHATWOOT_ACCOUNT_ID?.trim(),
+    whatsappInboxId: env.CHATWOOT_WHATSAPP_INBOX_ID?.trim(),
+    whatsappInboxIdentifier: env.CHATWOOT_WHATSAPP_INBOX_IDENTIFIER?.trim(),
+    whatsappAccessToken: env.CHATWOOT_WHATSAPP_ACCESS_TOKEN?.trim(),
   },
   waha: {
     url: env.WAHA_URL,

@@ -7,7 +7,7 @@
 | `solarcares.tech`, `www.solarcares.tech` | Cloudflare Worker `solarcare-web` | React/Vite SPA and CDN |
 | `admin.solarcares.tech` | Same Cloudflare Worker `solarcare-web` | Admin-only login and portal; separate browser session |
 | `api.solarcares.tech` | Railway now; Oracle VM later | Express, MongoDB, Gemini, email and webhooks |
-| `chat.solarcares.tech` | Railway Chatwoot stack | Website widget and human agent inbox |
+| Railway-generated Chatwoot URL | Railway Chatwoot stack | Website widget plus website and WhatsApp support inboxes |
 | `n8n.solarcares.tech` | Oracle VM later | Admin-only workflow editor |
 | WAHA | Oracle private Docker network later | WhatsApp transport |
 
@@ -16,14 +16,17 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
 ## What the user must do
 
 1. In Railway, deploy the self-hosted Chatwoot template and create the first admin account. Do not share the admin password in chat or commit it.
-2. Give the Chatwoot service a public domain. Use `chat.solarcares.tech` once Railway shows the exact DNS target.
+2. Keep the Railway-generated public Chatwoot URL for now. A `chat.solarcares.tech` custom domain is optional and can be added later without changing the bridge design.
 3. In Chatwoot, create a **Website Inbox** named `SolarCare Website`. Copy:
    - website token → Cloudflare `VITE_CHATWOOT_WEBSITE_TOKEN`
-   - base URL `https://chat.solarcares.tech` → Cloudflare `VITE_CHATWOOT_BASE_URL`
+   - Railway Chatwoot URL → Cloudflare `VITE_CHATWOOT_BASE_URL`
    - identity validation secret → Railway API `CHATWOOT_IDENTITY_SECRET`
 4. Create an **Agent Bot**, point it to `https://api.solarcares.tech/api/webhooks/chatwoot`, attach it to the Website Inbox, then copy its API access token and webhook secret to Railway as `CHATWOOT_BOT_TOKEN` and `CHATWOOT_WEBHOOK_SECRET`.
 5. If the installed Chatwoot version signs Agent Bot callbacks, use the clean webhook URL above. If it does not, configure the explicit `X-Chatwoot-Webhook-Secret` header at a reverse proxy; the `?secret=` compatibility form works but is discouraged because URLs appear in logs.
-6. Move the `solarcares.tech` zone from get.tech/Namify to Cloudflare only after all current records have been copied, especially the four Brevo records. Changing nameservers before that can interrupt email authentication and the live Vercel/Railway records.
+6. Create an **API Inbox** named `SolarCare WhatsApp`. Do not attach the Agent Bot to this inbox: the existing WhatsApp backend already generates the automated answer. Copy the account id, numeric inbox id, API inbox identifier and a self-hosted Chatwoot user access token into the four Railway variables below.
+7. Add an account webhook for `message_created` pointing to the same signed API callback. Human outgoing replies from only the WhatsApp inbox are forwarded to n8n; mirrored bot replies and private notes are ignored.
+8. Deploy the n8n workflow `Chatwoot - WhatsApp Human Reply`. It receives the API handoff and calls the existing `Send WhatsApp` workflow, so Chatwoot never connects to WAHA directly.
+9. Move the `solarcares.tech` zone from get.tech/Namify to Cloudflare only after all current records have been copied, especially the four Brevo records. Changing nameservers before that can interrupt email authentication and the live Vercel/Railway records.
 
 ## Cloudflare Worker build settings
 
@@ -37,7 +40,7 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
   - `VITE_PUBLIC_URL=https://solarcares.tech`
   - `VITE_ADMIN_URL=https://admin.solarcares.tech`
   - `VITE_GOOGLE_CLIENT_ID=<Google Web client ID>`
-  - `VITE_CHATWOOT_BASE_URL=https://chat.solarcares.tech`
+  - `VITE_CHATWOOT_BASE_URL=<Railway Chatwoot URL>`
   - `VITE_CHATWOOT_WEBSITE_TOKEN=<website inbox token>`
 
 `client/wrangler.jsonc` serves `dist` and returns `index.html` for React Router paths. `client/public/_headers` supplies the security and cache headers.
@@ -47,11 +50,15 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
 ```text
 CLIENT_URL=https://solarcares.tech,https://www.solarcares.tech,https://admin.solarcares.tech
 GOOGLE_CLIENT_ID=<Google Web client ID>
-CHATWOOT_URL=https://chat.solarcares.tech
+CHATWOOT_URL=<Railway Chatwoot URL>
 CHATWOOT_BOT_TOKEN=<agent bot access token>
 CHATWOOT_IDENTITY_SECRET=<website inbox identity secret>
 CHATWOOT_WEBHOOK_SECRET=<agent bot or API inbox webhook secret>
 CHATWOOT_WEBHOOK_TOLERANCE_SECONDS=300
+CHATWOOT_ACCOUNT_ID=<numeric Chatwoot account id>
+CHATWOOT_WHATSAPP_INBOX_ID=<numeric API inbox id>
+CHATWOOT_WHATSAPP_INBOX_IDENTIFIER=<API inbox identifier>
+CHATWOOT_WHATSAPP_ACCESS_TOKEN=<self-hosted Chatwoot user access token>
 ```
 
 The browser receives only the Website Inbox token, which is intentionally public. Bot, identity and webhook secrets stay only in Railway.
@@ -67,3 +74,4 @@ The browser receives only the Website Inbox token, which is intentionally public
 7. A signed-in customer is identified in Chatwoot without exposing account data to another contact.
 8. Invalid or expired webhook signatures receive HTTP 401.
 9. Cloudflare, Railway and later Oracle logs contain no secret values.
+10. A WhatsApp message appears in `SolarCare WhatsApp` with the bot response, and one human agent reply reaches the same phone exactly once through n8n/WAHA.
