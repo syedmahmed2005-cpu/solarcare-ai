@@ -1,5 +1,6 @@
 // ChatSession model (customer assistant): one conversation on the web portal or WhatsApp,
-// with messages, escalation flag and linked ticket.
+// with messages, escalation flag and linked ticket. A WhatsApp conversation also keeps its
+// menu / flow state.
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema(
@@ -38,6 +39,21 @@ const chatSessionSchema = new mongoose.Schema(
     recentInbound: [{ _id: false, id: String, at: Date, handled: String }],
     recentOutbound: [{ _id: false, id: String, at: Date, handled: String }],
     whatsappOptOut: { type: Boolean, default: false },
+    // WhatsApp only: language of the chat (en, roman or ur), kept when an answer is just a number.
+    language: String,
+    // WhatsApp only: where the conversation is in the menu or a step-by-step flow
+    // (services/whatsappFlows.js). Empty = no flow; a flow untouched for 24 hours is closed.
+    flow: {
+      name: String, // menu | assistant | booking | rating
+      step: String,
+      expects: String, // input the step waits for: choice, text, number, date, image, confirm, rating, review
+      answers: mongoose.Schema.Types.Mixed, // answers collected so far
+      order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+      ticket: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket' },
+      appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+      startedAt: Date,
+      updatedAt: Date,
+    },
   },
   { timestamps: true },
 );

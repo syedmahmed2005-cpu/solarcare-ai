@@ -1,7 +1,8 @@
 // Admin interface WhatsApp Simulator (/admin/whatsapp-simulator): sends a WAHA-shaped incoming
-// message (text, a location pin, STOP / START, "1" / "2") from a customer or any number to the n8n
-// "WhatsApp Inbound" webhook, so the whole real path runs without a phone, then shows the bot's
-// replies, every WhatsApp outbox entry and email it caused (dry-run), and how the backend handled it.
+// message (text, menu choices and commands, a location pin, STOP / START) from a customer or any
+// number to the n8n "WhatsApp Inbound" webhook, so the whole real path runs without a phone, then
+// shows the bot's replies, every WhatsApp outbox entry and email it caused (dry-run), how the
+// backend handled it and the conversation state (flow, step, answers).
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Ban, Bot, MapPin, MessageSquare, Play, Send, Smartphone } from 'lucide-react';
@@ -26,7 +27,39 @@ const HANDLED_LABELS = {
   media: 'Media without text',
   rate_limited: 'Rate limited (over 20 messages in an hour)',
   duplicate: 'Duplicate message id (ignored)',
+  menu: 'Main menu shown',
+  menu_link: 'Menu choice answered with a website link',
+  assistant_mode: 'AI assistant mode opened (menu option 3)',
+  flow_step: 'Answer accepted, next step asked',
+  flow_invalid: 'Answer not valid for this step',
+  flow_back: 'Back to the previous step',
+  flow_cancelled: 'Flow cancelled, menu shown',
+  flow_restarted: 'Flow started again',
+  flow_expired: 'Unfinished flow closed after 24 hours',
 };
+
+// Names of the conversation flows for the state panel.
+const FLOW_LABELS = { menu: 'Main menu', assistant: 'AI assistant', booking: 'Book a technician', rating: 'Rating' };
+
+// Where the conversation is after the last message: language, flow, step and the answers so far.
+function StatePanel({ state }) {
+  const flow = state?.flow;
+  const answers = Object.entries(flow?.answers || {});
+  return (
+    <div className="rounded-xl border border-white/8 bg-navy-900 p-3">
+      <p className="mb-2 text-sm font-semibold text-white">Conversation state</p>
+      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-mist-500">Language</dt><dd className="text-mist-100">{state?.language || '—'}</dd>
+        <dt className="text-mist-500">Flow</dt><dd className="text-mist-100">{flow ? FLOW_LABELS[flow.name] || flow.name : 'None (assistant answers)'}</dd>
+        {flow && <><dt className="text-mist-500">Step</dt><dd className="text-mist-100">{flow.step} <span className="text-mist-500">· expects {flow.expects}</span></dd></>}
+        {flow && <><dt className="text-mist-500">Updated</dt><dd className="text-mist-100">{formatDateTime(flow.updatedAt)}</dd></>}
+        {answers.map(([key, value]) => (
+          <div key={key} className="contents"><dt className="text-mist-500">{key}</dt><dd className="break-words text-mist-100">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 // Johar Town, Lahore: default pin for location tests.
 const DEFAULT_PIN = { latitude: '31.4697', longitude: '74.2728', name: 'Home', address: 'Johar Town, Lahore' };
@@ -230,8 +263,9 @@ export default function AdminWhatsAppSimulator() {
 
             <div className="space-y-2 border-t border-white/8 p-3">
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => sendText('1')}>1 · confirm visit</button>
-                <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => sendText('2')}>2 · another time</button>
+                {['menu', '1', '2', '3', 'back', 'cancel', 'agent'].map((word) => (
+                  <button key={word} type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => sendText(word)}>{word}</button>
+                ))}
                 <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => setShowPin(!showPin)} aria-expanded={showPin}><MapPin className="h-3.5 w-3.5" /> Location</button>
                 <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => sendText('STOP')}><Ban className="h-3.5 w-3.5" /> STOP</button>
                 <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => sendText('START')}><Play className="h-3.5 w-3.5" /> START</button>
@@ -270,6 +304,7 @@ export default function AdminWhatsAppSimulator() {
                   {result.outbox.length ? '✓' : '…'} {result.outbox.length} WhatsApp outbox entr{result.outbox.length === 1 ? 'y' : 'ies'}, {result.emails.length} email{result.emails.length === 1 ? '' : 's'}
                 </li>
               </ol>
+              {result.received && <StatePanel state={result.state} />}
               {result.ticketId && (
                 <p className="text-sm text-mist-300">Ticket of this chat: <Link to={`/admin/tickets/${result.ticketId}`} className="font-semibold text-leaf-fg hover:underline">{result.ticketId}</Link></p>
               )}

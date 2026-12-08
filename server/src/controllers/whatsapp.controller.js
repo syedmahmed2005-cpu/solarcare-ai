@@ -1,8 +1,9 @@
 // WhatsApp module controller. All WhatsApp is sent by n8n (shared "Send WhatsApp" sub-workflow);
 // the backend only answers "may this number get a message?" (can-send) and keeps the log of
 // every message in Notification (channel "whatsapp"), shown on the admin WhatsApp Outbox page.
-// Incoming WhatsApp (n8n "WhatsApp Inbound"): the same Gemini bot as the web assistant, plus
-// STOP / START, location pins for the technician, visit confirmation and escalation to a ticket.
+// Incoming WhatsApp (n8n "WhatsApp Inbound"): the menu and step-by-step flows
+// (services/whatsappFlows.js), the same Gemini bot as the web assistant, plus STOP / START,
+// location pins for the technician, visit confirmation and escalation to a ticket.
 // Admin: the WhatsApp Simulator sends WAHA-shaped messages through the same n8n path.
 import crypto from 'node:crypto';
 import Notification from '../models/Notification.js';
@@ -14,10 +15,12 @@ import Setting from '../models/Setting.js';
 import { config } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex, runInBackground } from '../utils/helpers.js';
-import { generateAssistantReply, MAX_CHAT_MESSAGES } from '../services/assistant.js';
+import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES } from '../services/assistant.js';
 import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
-import { pkWhen } from '../services/events.js';
+import { routeFlow, pickLanguage, activeFlow, normalizeInput } from '../services/whatsappFlows.js';
+import { say } from '../services/whatsappMessages.js';
+import { pkWhen, emitBotEscalation } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
 
 const STATUSES = ['queued', 'sent', 'failed', 'skipped'];
@@ -203,14 +206,7 @@ const START_PATTERN = /^(start|subscribe|unstop|resume|shuru karo|شروع کر�
 const CONFIRM_PATTERN = /^(1|confirm|confirmed|i confirm|confirm visit|confirm the visit|ok confirm|yes confirm|haan confirm|تصدیق|تصدیق کریں)$/i;
 const CHANGE_PATTERN = /^(2|another time|other time|change|change time|change the time|reschedule|dusra time|doosra time|dusra waqt|time change|وقت تبدیل کریں|دوسرا وقت)\b/i;
 const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative|customer care|talk to (someone|support|staff)|speak to (someone|support|staff)|call me|kisi (insaan|banday|bande) se|insaan se baat)\b|انسان سے بات|کسی سے بات/i;
-const ROMAN_URDU_PATTERN = /\b(hai|hain|nahi|nahin|kya|kia|mera|meri|mere|mujhe|aap|ap ka|karo|karein|kijiye|raha|rahi|kab|kyun|kaise|theek|shukriya|haan|bijli|chal raha|band hai|masla|kaam nahi|chahiye|kitn[ai]|karn[ai]|salam|assalam|lekin|abhi|bhi|mein|aur|ki|ka|ke|se)\b/i;
 const ACCOUNT_QUESTION_PATTERN = /\b(order|warranty|payment|paid|ticket|visit|installation|receipt|my system|mera|meri)\b/i;
-
-// Language of a message: Urdu script, Roman Urdu or English (for our fixed replies).
-function detectLanguage(text) {
-  if (/[\u0600-\u06FF]/.test(text)) return 'ur';
-  return ROMAN_URDU_PATTERN.test(text) ? 'roman' : 'en';
-}
 
 // Fixed WhatsApp replies in English, Roman Urdu and Urdu (the Gemini answers follow the customer's language by themselves).
 const REPLIES = {
@@ -283,6 +279,11 @@ const REPLIES = {
     en: (support) => `I could not find an order to open a support ticket for.${support ? ` Please contact SolarCare support at +${support}.` : ''}`,
     roman: (support) => `Mujhe ticket kholne ke liye koi order nahi mila.${support ? ` Meharbani kar ke SolarCare support se +${support} par rabta karein.` : ''}`,
     ur: (support) => `مجھے ٹکٹ کھولنے کے لیے کوئی آرڈر نہیں ملا۔${support ? ` براہ کرم سولر کیئر سپورٹ سے +${support} پر رابطہ کریں۔` : ''}`,
+  },
+  handoff: {
+    en: 'Sure, I am passing you to our support team.',
+    roman: 'Theek hai, main aap ko hamari support team ke hawale kar raha hoon.',
+    ur: 'ٹھیک ہے، میں آپ کو ہماری سپورٹ ٹیم کے حوالے کر رہا ہوں۔',
   },
   guestSupport: {
     en: (support) => (support ? `For urgent help, please contact SolarCare support at +${support}.` : ''),
@@ -390,11 +391,12 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
 
   const category = CATEGORY_LABELS[answer.category] ? answer.category : answer.safetyRelated ? 'wiring' : 'other';
 
-  // Asking again for a person (or about the same problem) while this chat's ticket is open does not
-  // open or alert again; a different problem, or a safety report, goes through createTicketFromBot.
+  // The same problem again while this chat's ticket is open does not open a second ticket; asking for
+  // a person alerts support again. A different problem, or a safety report, goes through createTicketFromBot.
   if (session.ticket && !answer.safetyRelated) {
-    const open = await Ticket.findOne({ _id: session.ticket, status: { $in: OPEN_TICKET_STATUSES } }, 'ticketId category');
+    const open = await Ticket.findOne({ _id: session.ticket, status: { $in: OPEN_TICKET_STATUSES } });
     if (open && (open.category === category || category === 'other')) {
+      if (wantsHuman) emitBotEscalation({ ticket: open, customer: user, categoryLabel: CATEGORY_LABELS[open.category], channel: 'whatsapp' });
       return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
     }
   }
@@ -442,7 +444,9 @@ export async function handleInbound(req, res) {
 
   const user = await User.findOne({ phone, role: 'customer', isActive: true });
   if (user && !session.customer) session.customer = user._id;
-  const lang = detectLanguage(text);
+  const lang = pickLanguage(text, session.language);
+  session.language = lang;
+  const isNewChat = !session.messages.some((m) => m.role === 'bot');
   const { supportWhatsapp } = await Setting.getMany(['supportWhatsapp']);
   const support = normalizePkPhone(String(supportWhatsapp || '')) || '';
   const replies = [];
@@ -507,19 +511,54 @@ export async function handleInbound(req, res) {
     return finish(await handleLocation({ user, phone, location, lang, replies }));
   }
 
-  // 4. A photo / voice note / file without a caption: the bot reads text only.
+  // 4. Menu, global commands (menu / back / cancel / restart / agent) and the step-by-step flows.
+  // At the menu a digit answers the newest prompt, so a visit booked after the menu still gets "1" / "2".
+  let otherPromptAt = null;
+  if (user && session.flow?.name === 'menu' && /^[1-5]$/.test(normalizeInput(text))) {
+    const waiting = await visitsAwaitingAnswer(user._id);
+    otherPromptAt = waiting.reduce((latest, t) => (t.visitConfirmation?.at > latest ? t.visitConfirmation.at : latest), null);
+  }
+  const routed = await routeFlow({ session, user, phone, lang, text, image: type === 'image' ? media : null, now, link: clientLink, isNewChat, otherPromptAt });
+  if (routed?.texts) {
+    replies.push({ to: phone, text: routed.texts.filter(Boolean).join('\n\n'), event: 'flow_reply' });
+    return finish(routed.handled, { flow: activeFlow(session) ? { name: session.flow.name, step: session.flow.step } : null });
+  }
+
+  // 5. A photo / voice note / file without a caption: the bot reads text only.
   if (!text) {
     replies.push({ to: phone, text: REPLIES.media[lang](clientLink(user ? '/customer/tickets/new' : '/register')), event: 'bot_reply' });
     return finish('media');
   }
 
-  // 5. Reply to a booked visit: confirm it or ask for another time.
+  // 6. Reply to a booked visit: confirm it or ask for another time.
   if (user) {
     const handled = await handleVisitAnswer({ user, phone, text, lang, replies });
     if (handled) return finish(handled);
   }
 
-  // 6. The Gemini bot (RAG over the knowledge base; customer data only for a known customer).
+  // 7. "agent" as the whole message: a direct handoff to the support team. It does not wait for
+  // Gemini, so it also works when Gemini is slow or down.
+  if (routed?.wantsHuman) {
+    const lines = [];
+    let result = {};
+    if (user) {
+      const { orders } = await buildCustomerContext(user);
+      result = await escalateFromWhatsapp({ user, session, answer: {}, text: 'The customer asked on WhatsApp to talk to a person.', orders, wantsHuman: true, lang, support });
+      lines.push(...(result.ticketId ? [REPLIES.handoff[lang]] : []), ...result.lines);
+    } else {
+      lines.push(...[REPLIES.guestSupport[lang](support), REPLIES.guestInvite[lang](clientLink('/register'))].filter(Boolean));
+    }
+    if (routed.resumeText) lines.push('', routed.resumeText);
+    replies.push({ to: phone, text: lines.join('\n').trim(), event: result.ticketId ? 'bot_escalation_reply' : 'bot_reply' });
+    return finish(result.ticketId ? 'escalated' : user ? 'bot' : 'guest_bot', {
+      ticketId: result.ticketId || null,
+      duplicateTicket: Boolean(result.duplicate || result.existing),
+      visitBooked: Boolean(result.visitBooked),
+      bot: { wantsHuman: true },
+    });
+  }
+
+  // 8. The Gemini bot (RAG over the knowledge base; customer data only for a known customer).
   const history = session.messages.slice(-11, -1).map((m) => ({ role: m.role, text: m.text }));
   const { answer, orders, knownOrder, storedQuestion } = await generateAssistantReply({ user, question: text, history });
   session.messages[session.messages.length - 1].text = storedQuestion.slice(0, 2000);
@@ -539,6 +578,9 @@ export async function handleInbound(req, res) {
     const firstReply = !session.messages.some((m) => m.role === 'bot');
     if (firstReply || ACCOUNT_QUESTION_PATTERN.test(text)) lines.push('', REPLIES.guestInvite[lang](clientLink('/register')));
   }
+  // After a question in the middle of a flow, the open step is asked again; a new chat learns about the menu.
+  if (routed?.resumeText) lines.push('', routed.resumeText);
+  else if (isNewChat) lines.push('', say(lang, 'menuHint'));
   replies.push({ to: phone, text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), event: escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
   return finish(user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
     ...extra,
@@ -631,7 +673,7 @@ export async function simulateResult(req, res) {
   const from = Number.isNaN(since.getTime()) ? new Date(Date.now() - 120000) : since;
 
   const [session, outbox, emails] = await Promise.all([
-    ChatSession.findOne({ channel: 'whatsapp', phone }, 'recentInbound messages ticket').populate('ticket', 'ticketId').lean(),
+    ChatSession.findOne({ channel: 'whatsapp', phone }, 'recentInbound messages ticket flow language').populate('ticket', 'ticketId').lean(),
     Notification.find({ channel: 'whatsapp', createdAt: { $gte: from } }).sort({ createdAt: 1 }).populate('user', 'name role').lean(),
     Notification.find({ channel: 'email', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
   ]);
@@ -641,6 +683,13 @@ export async function simulateResult(req, res) {
     received: Boolean(inbound),
     handled: inbound?.handled || null,
     ticketId: session?.ticket?.ticketId || null,
+    // Where the conversation is now (menu or a step flow), for the state panel.
+    state: {
+      language: session?.language || null,
+      flow: session?.flow?.name
+        ? { name: session.flow.name, step: session.flow.step, expects: session.flow.expects, answers: session.flow.answers || {}, updatedAt: session.flow.updatedAt }
+        : null,
+    },
     conversation: (session?.messages || []).filter((m) => m.at >= from).map((m) => ({ role: m.role, text: m.text, at: m.at })),
     outbox: outbox.map((m) => ({
       _id: m._id,
