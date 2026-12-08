@@ -18,7 +18,7 @@ SolarCare AI runs the customer journey and daily operations of a solar installat
 5. A **scheduling engine** suggests the best technician and the earliest free slot, after checking stock.
 6. The customer follows every step on a **timeline**, and gets an **email** at each step.
 
-There are four interfaces: **public** (no login), **customer**, **technician** and **admin**, each protected by role.
+There are four interfaces: **public** (no login), **customer**, **technician** and **admin**, each protected by role. Production serves public/customer/technician on `solarcares.tech` and admin-only routes on `admin.solarcares.tech`; separate origins keep both sessions logged in simultaneously.
 
 ---
 
@@ -80,7 +80,8 @@ solarcare-ai/
 | `src/main.jsx` | Entry point: wraps the app in the theme, router and auth providers |
 | `src/App.jsx` | Every page route, grouped by interface, with role protection |
 | `src/index.css` | Theme colours (dark + light) and shared classes (`btn-primary`, `card`, …) |
-| `src/lib/api.js` | `api()` fetch wrapper (adds the JWT, readable errors) and the `useApiData` hook |
+| `src/lib/api.js` | `api()` fetch wrapper (adds the origin-scoped JWT, readable errors) and the `useApiData` hook |
+| `src/lib/portal.js` | Detects the customer/admin hostname, enforces allowed roles and builds cross-portal links |
 | `src/lib/format.js` | Money, date, phone and status-label helpers; estimate options (`estimateOptions`, `chosenOption`) and order system names (`systemName`) |
 | `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
 | `src/context/AuthContext.jsx` | Current user, email or Google customer login, register / logout, and refreshing account details after profile edits |
@@ -245,7 +246,7 @@ The customer fills in the order form and clicks **Place order**.
    - The client sends it in the `Authorization: Bearer` header, and `protect` verifies it on every protected route.
 3. **How are the four interfaces protected?**
    - **On the server:** every route uses `allow('admin' | 'customer' | 'technician')`, which checks the JWT and the role (401 / 403). This is the real protection.
-   - **In React:** `ProtectedRoute` hides pages from the wrong role, which is for user experience only.
+   - **In React:** `ProtectedRoute` hides pages from the wrong role. In production the main hostname mounts no admin routes and the admin hostname mounts no public/customer routes. Because browser storage is origin-scoped, admin and customer tokens do not overwrite each other.
 4. **Where is input validated?**
    - Twice. First in the browser, for quick feedback. Then on the server with **zod** schemas in each `*.routes.js` file, through `validate()`.
    - The server never trusts the browser.

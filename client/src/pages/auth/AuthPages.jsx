@@ -8,6 +8,7 @@ import FormField from '../../components/FormField.jsx';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
 import { useAuth, dashboardPathFor } from '../../context/AuthContext.jsx';
+import { isAdminPortal, publicSiteUrl } from '../../lib/portal.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 let googleScriptPromise;
@@ -126,7 +127,9 @@ export function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
+  const [portalLink, setPortalLink] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const adminPortal = isAdminPortal();
 
   const onChange = (e) => {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -137,6 +140,7 @@ export function Login() {
   async function onSubmit(e) {
     e.preventDefault();
     setMessage('');
+    setPortalLink(null);
     const clientErrors = {};
     if (!form.email.trim()) clientErrors.email = 'Email is required';
     if (!form.password) clientErrors.password = 'Password is required';
@@ -149,6 +153,7 @@ export function Login() {
     } catch (err) {
       setErrors(err.fieldErrors || {});
       setMessage(err.message);
+      if (err.portalUrl) setPortalLink({ href: err.portalUrl, label: err.portalLabel });
     } finally {
       setSubmitting(false);
     }
@@ -170,11 +175,13 @@ export function Login() {
 
   return (
     <AuthShell
-      label="Welcome back"
-      title="Log in to SolarCare"
-      subtitle="Customers, technicians and admins all log in here."
+      label={adminPortal ? 'SolarCare administration' : 'Welcome back'}
+      title={adminPortal ? 'Admin login' : 'Log in to SolarCare'}
+      subtitle={adminPortal ? 'Sign in with an administrator account to manage SolarCare.' : 'Customers and technicians can access their portal here.'}
       footer={
-        <>
+        adminPortal ? (
+          <a href={publicSiteUrl('/')} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">Return to customer website</a>
+        ) : <>
           New customer?{' '}
           <Link to="/register" state={location.state} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">
             Create an account
@@ -182,13 +189,14 @@ export function Login() {
         </>
       }
     >
-      <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />
-      <EmailDivider />
+      {!adminPortal && <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />}
+      {!adminPortal && <EmailDivider />}
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {location.state?.reason === 'save-quote' && !message && (
           <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
         )}
         {message && <Alert type="error">{message}</Alert>}
+        {portalLink && <a href={portalLink.href} className="btn-ghost w-full justify-center">{portalLink.label}</a>}
         <FormField label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={onChange} error={errors.email} />
         <FormField label="Password" name="password" type="password" autoComplete="current-password" placeholder="Your password" value={form.password} onChange={onChange} error={errors.password} />
         <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>

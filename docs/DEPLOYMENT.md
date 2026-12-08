@@ -5,6 +5,7 @@
 | Public name | Runs on | Purpose |
 |---|---|---|
 | `solarcares.tech`, `www.solarcares.tech` | Cloudflare Worker `solarcare-web` | React/Vite SPA and CDN |
+| `admin.solarcares.tech` | Same Cloudflare Worker `solarcare-web` | Admin-only login and portal; separate browser session |
 | `api.solarcares.tech` | Railway now; Oracle VM later | Express, MongoDB, Gemini, email and webhooks |
 | `chat.solarcares.tech` | Railway Chatwoot stack | Website widget and human agent inbox |
 | `n8n.solarcares.tech` | Oracle VM later | Admin-only workflow editor |
@@ -33,6 +34,9 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
 - Deploy command: `npx wrangler deploy`
 - Build variables:
   - `VITE_API_URL=https://api.solarcares.tech/api`
+  - `VITE_PUBLIC_URL=https://solarcares.tech`
+  - `VITE_ADMIN_URL=https://admin.solarcares.tech`
+  - `VITE_GOOGLE_CLIENT_ID=<Google Web client ID>`
   - `VITE_CHATWOOT_BASE_URL=https://chat.solarcares.tech`
   - `VITE_CHATWOOT_WEBSITE_TOKEN=<website inbox token>`
 
@@ -41,7 +45,8 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
 ## Railway API variables for Chatwoot
 
 ```text
-CLIENT_URL=https://solarcares.tech,https://www.solarcares.tech
+CLIENT_URL=https://solarcares.tech,https://www.solarcares.tech,https://admin.solarcares.tech
+GOOGLE_CLIENT_ID=<Google Web client ID>
 CHATWOOT_URL=https://chat.solarcares.tech
 CHATWOOT_BOT_TOKEN=<agent bot access token>
 CHATWOOT_IDENTITY_SECRET=<website inbox identity secret>
@@ -55,9 +60,10 @@ The browser receives only the Website Inbox token, which is intentionally public
 
 1. `https://api.solarcares.tech/api/health` reports `status: ok` and `db: connected`.
 2. `https://solarcares.tech` loads, and refreshing a nested route still opens the SPA.
-3. The Chatwoot launcher appears and a guest can send a message.
-4. A normal solar question receives one bot reply; retrying the same webhook does not produce a duplicate.
-5. “Talk to a person” opens the Chatwoot conversation and adds a private triage note.
-6. A signed-in customer is identified in Chatwoot without exposing account data to another contact.
-7. Invalid or expired webhook signatures receive HTTP 401.
-8. Cloudflare, Railway and later Oracle logs contain no secret values.
+3. `https://admin.solarcares.tech` opens the admin login; an admin and customer remain logged in simultaneously in two tabs, and wrong-role logins link to the correct portal.
+4. The Chatwoot launcher appears and a guest can send a message.
+5. A normal solar question receives one bot reply; retrying the same webhook does not produce a duplicate.
+6. “Talk to a person” opens the Chatwoot conversation and adds a private triage note.
+7. A signed-in customer is identified in Chatwoot without exposing account data to another contact.
+8. Invalid or expired webhook signatures receive HTTP 401.
+9. Cloudflare, Railway and later Oracle logs contain no secret values.

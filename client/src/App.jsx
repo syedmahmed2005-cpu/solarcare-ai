@@ -1,7 +1,7 @@
 // All page routes of the React app: public pages, and the customer, technician and admin
 // interfaces (each protected by role). Sidebar pages without a built page show a placeholder.
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import PublicLayout from './layouts/PublicLayout.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import ProtectedRoute, { GuestOnly } from './components/ProtectedRoute.jsx';
@@ -54,6 +54,8 @@ import TechnicianAvailability from './pages/technician/Availability.jsx';
 import TechnicianRatings from './pages/technician/Ratings.jsx';
 import Profile from './pages/Profile.jsx';
 import { AREAS } from './config/navigation.js';
+import { adminPortalUrl, hasDedicatedAdminPortal, isAdminPortal } from './lib/portal.js';
+import { Spinner } from './components/ui.jsx';
 
 // Recharts is only needed on the admin dashboard, so load that page on demand instead of
 // adding the chart library to every visitor's initial bundle.
@@ -160,8 +162,29 @@ function areaRoutes(area) {
   );
 }
 
+// Moves old /admin bookmarks on the customer domain to the dedicated admin origin.
+function AdminPortalRedirect() {
+  const location = useLocation();
+  useEffect(() => {
+    window.location.replace(adminPortalUrl(`${location.pathname}${location.search}${location.hash}`));
+  }, [location.hash, location.pathname, location.search]);
+  return <Spinner fullScreen label="Opening the Admin Portal…" />;
+}
+
 // All routes of the app: public pages first, then the three logged-in interfaces.
 export default function App() {
+  // The admin origin intentionally mounts no public/customer routes. Its localStorage is
+  // therefore isolated from the customer session on the main domain.
+  if (isAdminPortal()) {
+    return (
+      <Routes>
+        <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+        {areaRoutes('admin')}
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route element={<PublicLayout />}>
@@ -181,7 +204,9 @@ export default function App() {
       <Route path="/customer/receipts/:receiptNo/print" element={<ProtectedRoute roles={['customer']}><PrintReceipt /></ProtectedRoute>} />
       {areaRoutes('customer')}
       {areaRoutes('technician')}
-      {areaRoutes('admin')}
+      {hasDedicatedAdminPortal()
+        ? <Route path="/admin/*" element={<AdminPortalRedirect />} />
+        : areaRoutes('admin')}
     </Routes>
   );
 }

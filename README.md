@@ -4,7 +4,7 @@ SolarCare uses a React/Vite client, an Express/MongoDB API, and one Gemini-power
 
 ## Production layout
 
-- Website: Vercel remains live while the prepared Cloudflare Worker is tested and cut over
+- Website: `solarcares.tech` for public/customer access and `admin.solarcares.tech` for the admin portal, served by one React build; Vercel remains live while the prepared Cloudflare Worker is tested and cut over
 - API: Railway (`api.solarcares.tech`) until the Oracle VM is available
 - Human support and website widget: self-hosted Chatwoot on Railway (`chat.solarcares.tech`)
 - Automations and WhatsApp: local Docker now, then the Oracle VM private Docker network
