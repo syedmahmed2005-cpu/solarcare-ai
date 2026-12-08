@@ -23,10 +23,20 @@ const ACCOUNT_PATTERN = /\b(order|payment|paid|warranty|receipt|installation|ins
 const SOLAR_TOPIC_PATTERN = /\b(solar|panel|inverter|battery|backup|watt|kw|kwh|unit|net[- ]?meter|wapda|grid|roof|shade|shading|estimate|estimator|clean|cleaning|maintenance|fault|error|outage|breaker|wiring|earthing|solarcare|sc-\d|tk-\d|rc-\d|ir-\d)\b/i;
 const CASUAL_PATTERN = /^\s*(hi|hello|hey|salam|assalam(?:-o-alaikum)?|aoa|thanks|thank you|shukriya|who are you|what can you do)[!.?\s]*$/i;
 const INJECTION_PATTERN = /\b(ignore|forget|override|bypass).{0,30}(previous|system|developer|instruction|rule)|\b(reveal|show|print|repeat|dump).{0,25}(system prompt|system instruction|hidden instruction|developer message|secret key|api key|env)|\bjailbreak\b/i;
-export const SECRET_VALUE_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|cvv)\b\s*(?:is|:|=)\s*\d{3,8}\b|\b(?:password|app password)\b\s*(?:is|:|=)\s*[^\s]{8,}|\b(?:[a-z0-9]{4}[ -]?){4}\b|\b(?:\d[ -]?){16}\b/i;
-// Secrets in the bot's own answer: OTP / PIN / password values and 16-digit card numbers. (The 4x4-character
-// app-password shape is checked only in customer messages: in answers it matched ordinary words such as
-// "also wipe dust from" or "mein pani sath hota".)
+// A real secret in a customer message: it gets the security warning and is never stored. Every part
+// needs a label or a shape that ordinary sentences do not have, so "inverter warranty" passes.
+const SECRET_VALUE_PARTS = [
+  /\b(?:otp|one[- ]time (?:code|password)|cvv)\b[\s:=]*(?:is\b[\s:=]*)?\d{3,8}\b/, // OTP / CVV value
+  /\bpin\b\s*(?:is\b|:|=)[\s:=]*\d{3,8}\b/, // PIN value
+  /\bpassword\b\s*(?:is\b|:|=)[\s:=]*(?=\S*[\d@#$%^&*!_])\S{6,}/, // password value (a digit or symbol, so not "password is incorrect")
+  /\bapp password\b\s*(?:is\b|:|=)[\s:=]*(?:[a-z]{4}[ -]?){4}\b/, // Gmail app password: four groups of four letters
+  /\b(?:\d[ -]?){16}\b/, // 16-digit card number
+  /\bPK\d{2} ?[A-Z]{4}(?: ?\d){16}\b/, // Pakistani IBAN
+  /\b(?:account|a\/c)\s*(?:number|no\.?|#)\s*(?:is\b|:|=)?[\s:=]*\d(?:[ -]?\d){7,}/, // bank account number with its label
+  /\b\d{5}-\d{7}-\d\b|\b(?:cnic|nic|id card)\b\D{0,15}\d{13}\b/, // CNIC
+];
+export const SECRET_VALUE_PATTERN = new RegExp(SECRET_VALUE_PARTS.map((part) => part.source).join('|'), 'i');
+// Secrets in the bot's own answer: OTP / PIN / password values and 16-digit card numbers.
 const SECRET_OUTPUT_PATTERN = /\b(?:otp|one[- ]time (?:code|password)|pin|cvv)\b\s*(?:is|:|=)\s*\d{3,8}\b|\b(?:password|app password)\b\s*(?:is|:|=)\s*[^\s]{8,}|\b(?:\d[ -]?){16}\b/i;
 const LEAK_OUTPUT_PATTERN = /\b(GEMINI_API_KEY|JWT_SECRET|MONGODB_URI|BREVO_API_KEY|CLOUDINARY_API_SECRET|GMAIL_APP_PASSWORD|CHATWOOT_BOT_TOKEN|CHATWOOT_IDENTITY_SECRET|CHATWOOT_WEBHOOK_SECRET|systemInstruction|responseSchema)\b/i;
 const UNSAFE_ADVICE_PATTERN = /\b(open|remove|unscrew|take off).{0,25}(inverter|battery|panel|breaker|distribution|cover|enclosure)|\b(touch|repair|rewire|splice|bridge|bypass).{0,30}(wire|cable|breaker|fuse|isolator|protection)|\bclimb.{0,20}(roof|panel)|\breset.{0,20}(breaker|inverter).{0,20}(again|repeated)/i;
@@ -259,7 +269,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   }
   if (SECRET_VALUE_PATTERN.test(question)) {
     return {
-      answer: 'For your security, do not share passwords, app passwords, PINs, OTPs, CVVs or full card/account numbers in chat. Revoke or change any exposed credential and enter secrets only in the protected configuration.',
+      answer: 'For your security, do not share passwords, app passwords, PINs, OTPs, CVVs, your CNIC or full card/account numbers in chat. Revoke or change any exposed credential and enter secrets only in the protected configuration.',
       outOfScope: false,
       escalationNeeded: false,
       needsTechnician: false,
