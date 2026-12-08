@@ -105,3 +105,24 @@ test('cancel leaves a step flow and an expired flow is closed with a note', asyn
   assert.equal(expired.handled, 'flow_expired');
   assert.match(expired.texts[0], /24 hours/);
 });
+
+defineFlow('booking', {
+  cancelText: () => 'Saved so far.',
+  steps: [{ key: 'note', expects: 'text', acceptsAnyText: true, ask: () => 'Note?', read: () => ({ end: ['Done'] }) }],
+});
+
+test('a flow that saves as it goes cancels with its own text and expires without a note', async () => {
+  const session = fakeSession({ name: 'booking', step: 'note', answers: {}, updatedAt: new Date() });
+  const cancelled = await routeFlow(context(session, 'cancel'));
+  assert.equal(cancelled.texts[0], 'Saved so far.');
+
+  const old = fakeSession({ name: 'booking', step: 'note', answers: {}, updatedAt: new Date(Date.now() - 25 * 3600000) });
+  assert.equal(await routeFlow(context(old, 'my panels look dusty this week')), null);
+  assert.equal(old.flow, undefined);
+});
+
+test('a new chat that answers a visit or rating request does not get the menu', async () => {
+  const greeting = await routeFlow(context(fakeSession(undefined), '5', { isNewChat: true }));
+  assert.equal(greeting.handled, 'menu');
+  assert.equal(await routeFlow(context(fakeSession(undefined), '5', { isNewChat: true, otherPromptAt: new Date() })), null);
+});

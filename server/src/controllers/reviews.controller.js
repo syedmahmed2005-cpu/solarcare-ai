@@ -1,63 +1,20 @@
 // Reviews module controller. Customer: jobs waiting for a review and the customer's reviews;
-// rate a completed installation or service visit (1-5 stars + text). Gemini adds sentiment and
-// themes (keyword rule only if Gemini fails); the stars are stored as given. Technician: own
-// reviews and average rating. Admin: reviews with filters and a per-technician summary of
-// recurring issues (Gemini). Internal (n8n): jobs due a rating request, and marking one as sent.
+// rate a completed installation or service visit (1-5 stars + text, saved by services/reviews.js).
+// Technician: own reviews and average rating. Admin: reviews with filters and a per-technician
+// summary of recurring issues (Gemini). Internal (n8n): jobs due a rating request, and marking
+// one as sent.
 import mongoose from 'mongoose';
 import Review, { SENTIMENTS } from '../models/Review.js';
 import Appointment from '../models/Appointment.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import User from '../models/User.js';
+import ChatSession from '../models/ChatSession.js';
 import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
-import { analyzeReview, summarizeTechnicianReviews } from '../services/ai.js';
-import { CATEGORY_LABELS } from '../services/tickets.js';
+import { summarizeTechnicianReviews } from '../services/ai.js';
+import { saveReview, jobLabel } from '../services/reviews.js';
+import { STEP_FLOWS, FLOW_EXPIRY_HOURS } from '../services/whatsappFlows.js';
 import { followUpMessagesToSend } from './notifications.controller.js';
-
-// ---- Keyword fallback (used only when Gemini fails) ----
-const POSITIVE_WORDS = /\b(great|excellent|good|professional|clean|quick|fast|on time|punctual|polite|helpful|recommend|satisfied|happy|neat|friendly|thank\w*)\b/gi;
-const NEGATIVE_WORDS = /\b(late|delay\w*|slow|rude|dirty|mess\w*|broke\w*|damage\w*|poor|bad|worst|unprofessional|not working|problem\w*|issue\w*|expensive|overcharg\w*|disappoint\w*)\b/gi;
-const THEME_WORDS = {
-  punctuality: /on time|late|delay|punctual/i,
-  'clean work': /clean|mess|dirty|neat/i,
-  communication: /explain|call|inform|communicat|polite|rude/i,
-  'technical skill': /professional|skill|expert|fixed|wiring|working/i,
-  price: /price|cost|expensive|cheap|charge/i,
-  speed: /quick|fast|slow/i,
-};
-
-// Sentiment and themes from keywords (and the stars when the words are balanced).
-function keywordAnalysis(stars, text = '') {
-  const positive = (text.match(POSITIVE_WORDS) || []).length;
-  const negative = (text.match(NEGATIVE_WORDS) || []).length;
-  let sentiment;
-  if (positive > negative) sentiment = 'positive';
-  else if (negative > positive) sentiment = 'negative';
-  else sentiment = stars >= 4 ? 'positive' : stars === 3 ? 'neutral' : 'negative';
-  const themes = Object.entries(THEME_WORDS)
-    .filter(([, re]) => re.test(text))
-    .map(([theme]) => theme)
-    .slice(0, 4);
-  return { sentiment, themes };
-}
-
-// Recalculates a technician's average rating and review count from all their reviews.
-async function refreshTechnicianRating(technicianId) {
-  const [stats] = await Review.aggregate([
-    { $match: { technician: new mongoose.Types.ObjectId(String(technicianId)) } },
-    { $group: { _id: null, avg: { $avg: '$stars' }, count: { $sum: 1 } } },
-  ]);
-  await TechnicianProfile.updateOne(
-    { user: technicianId },
-    { $set: { ratingAvg: stats ? Math.round(stats.avg * 100) / 100 : 0, ratingCount: stats?.count || 0 } },
-  );
-}
-
-// Short description of a job for lists ("Installation · SC-2026-0001" or "Service visit · TK-…").
-function jobLabel(appt) {
-  if (appt.type === 'service') return `Service visit${appt.ticket ? ` · ${appt.ticket.ticketId} (${CATEGORY_LABELS[appt.ticket.category]})` : ''}`;
-  return `Installation${appt.order ? ` · ${appt.order.orderId}` : ''}`;
-}
 
 // =====================================================================
 // Customer interface
@@ -89,32 +46,7 @@ export async function listMyReviews(req, res) {
 // POST /api/customer/reviews — rates one completed job (once).
 export async function createReview(req, res) {
   const { appointmentId, stars, text } = req.body;
-  const job = await Appointment.findOne({ _id: appointmentId, customer: req.user._id });
-  if (!job) throw ApiError.notFound('This job was not found in your account');
-  if (job.status !== 'completed') throw ApiError.conflict('You can review a job once it is completed');
-  if (await Review.exists({ appointment: job._id })) throw ApiError.conflict('You have already reviewed this job');
-
-  // Gemini: sentiment + themes; keyword rule only if Gemini fails.
-  let analysis;
-  try {
-    analysis = { ...(await analyzeReview({ stars, text, jobType: job.type })), analyzedBy: 'gemini' };
-  } catch (err) {
-    console.warn('[reviews] Gemini analysis failed, using keywords:', err.message);
-    analysis = { ...keywordAnalysis(stars, text), analyzedBy: 'keywords' };
-  }
-
-  const review = await Review.create({
-    customer: req.user._id,
-    technician: job.technician,
-    appointment: job._id,
-    jobType: job.type,
-    order: job.order,
-    ticket: job.ticket,
-    stars,
-    text,
-    ...analysis,
-  });
-  await refreshTechnicianRating(job.technician);
+  const review = await saveReview({ customerId: req.user._id, appointmentId, stars, text, source: 'web' });
   res.status(201).json({ success: true, review: { _id: review._id, stars: review.stars, text: review.text, createdAt: review.createdAt } });
 }
 
@@ -249,7 +181,8 @@ export async function generateTechnicianSummary(req, res) {
 // =====================================================================
 
 // GET /api/internal/reviews/requests-due?days=14 — completed jobs in the last N days with no
-// review and no rating request sent yet, with what the request message needs.
+// review and no rating request sent yet, with what the request message needs. The customer can
+// answer the WhatsApp request with 1 to 5 in the chat (see the WhatsApp controller).
 export async function listRatingRequestsDue(req, res) {
   const days = Math.min(60, Math.max(1, Number(req.query.days) || 14));
   const since = new Date(Date.now() - days * 86400000);
@@ -260,9 +193,18 @@ export async function listRatingRequestsDue(req, res) {
     .populate('ticket', 'ticketId category')
     .lean();
   const reviewed = new Set((await Review.find({ appointment: { $in: jobs.map((j) => j._id) } }, 'appointment').lean()).map((r) => String(r.appointment)));
+  // A customer in the middle of a WhatsApp step flow (for example a technician booking) is asked
+  // on a later run, so the "reply 1 to 5" request never lands inside another question.
+  const busySessions = await ChatSession.find({
+    channel: 'whatsapp',
+    phone: { $in: jobs.map((j) => j.customer?.phone).filter(Boolean) },
+    'flow.name': { $in: STEP_FLOWS },
+    'flow.updatedAt': { $gte: new Date(Date.now() - FLOW_EXPIRY_HOURS * 3600000) },
+  }, 'phone').lean();
+  const busy = new Set(busySessions.map((s) => s.phone));
   const base = config.clientUrl;
   const due = jobs
-    .filter((j) => !reviewed.has(String(j._id)))
+    .filter((j) => !reviewed.has(String(j._id)) && !busy.has(j.customer?.phone))
     .map((j) => ({
       appointmentId: j._id,
       jobType: j.type,

@@ -1,14 +1,16 @@
-// WhatsApp service flows (tickets module): the step-by-step technician booking behind menu
-// option 2. The steps are fixed and run on the flow engine (whatsappFlows.js). Nothing is saved
-// until the customer replies "confirm"; then the ticket is created by the tickets service and the
-// visit is booked by the scheduling engine, only on a slot that is really free.
+// WhatsApp service flows (tickets and reviews modules), run on the flow engine (whatsappFlows.js).
+// Technician booking (menu option 2): fixed steps; nothing is saved until the customer replies
+// "confirm", then the tickets service creates the ticket and the scheduling engine books a slot
+// that is really free. Ratings: a reply of 1 to 5 to the rating request, then a short review.
 import crypto from 'node:crypto';
 import User from '../models/User.js';
 import Order from '../models/Order.js';
 import Appointment from '../models/Appointment.js';
+import Review from '../models/Review.js';
 import '../models/Package.js'; // registers the model used by populate('package')
 import { pkDateString, pkDateFromString } from '../utils/helpers.js';
-import { defineFlow, parseChoice, normalizeInput, looksLikeQuestion } from './whatsappFlows.js';
+import { defineFlow, setFlow, parseChoice, normalizeInput, looksLikeQuestion } from './whatsappFlows.js';
+import { saveReview, addReviewText, jobLabel, LOW_RATING_STARS } from './reviews.js';
 import { say } from './whatsappMessages.js';
 import { createTicket, bookServiceVisit, CATEGORY_LABELS, SAFETY_KEYWORDS, VISIT_SKILLS } from './tickets.js';
 import { findFreeSlots, checkSlotFree, addDays, weekday, VISIT_WINDOWS, SERVICE_VISIT_HOURS } from './scheduling.js';
@@ -353,6 +355,86 @@ defineFlow('booking', {
         const n = parseChoice(input, slots.length + 1);
         if (!n) return { error: say(ctx.lang, 'bookChoiceHint', slots.length + 1) };
         return n <= slots.length ? completeBooking(ctx, slots[n - 1]) : completeBooking(ctx, null, true);
+      },
+    },
+  ],
+});
+
+// =====================================================================
+// Ratings in the chat
+// =====================================================================
+// The n8n "Rating Requests" workflow asks for a reply of 1 to 5. The WhatsApp controller sends
+// that reply to answerRating(); the words that follow are the one step of the `rating` flow.
+
+const RATING_REPLY_DAYS = 14; // a rating request can be answered in the chat for this long
+const SKIP_WORDS = /^(skip|no|no thanks|nahi|nahin|nothing|kuch nahi)$/i;
+
+/**
+ * Reads a rating from a short reply: "4", "4 stars", "4/5" or star emojis.
+ * @returns 1 to 5, 0 for a number outside 1 to 5, or null when the message is not a rating
+ */
+export function parseStars(text) {
+  const input = normalizeInput(text);
+  const emojis = input.replace(/[\s\uFE0F]/g, '');
+  if (/^[⭐★🌟]+$/u.test(emojis)) return [...emojis].length <= 5 ? [...emojis].length : 0;
+  const match = /^(\d{1,2})(?:\s*(?:stars?|sitare|\/\s*5|out of 5))?$/i.exec(input);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return n >= 1 && n <= 5 ? n : 0;
+}
+
+// The customer's newest completed job that got a rating request and has no review yet, or null.
+export async function ratingAwaitingAnswer(customerId, now = new Date()) {
+  const jobs = await Appointment.find({
+    customer: customerId,
+    status: 'completed',
+    ratingRequestSentAt: { $gte: new Date(now - RATING_REPLY_DAYS * 86400000) },
+  })
+    .sort({ ratingRequestSentAt: -1 })
+    .populate('order', 'orderId')
+    .populate('ticket', 'ticketId category')
+    .lean();
+  if (!jobs.length) return null;
+  const reviews = await Review.find({ appointment: { $in: jobs.map((j) => j._id) } }, 'appointment').lean();
+  const reviewed = new Set(reviews.map((r) => String(r.appointment)));
+  return jobs.find((j) => !reviewed.has(String(j._id))) || null;
+}
+
+/**
+ * A reply to the rating request. The stars are saved at once (so the rating is kept even when the
+ * customer never writes a review); then the chat asks for a short review or "skip".
+ * ctx: { session, user, lang, now }. Returns { handled, texts }.
+ */
+export async function answerRating(ctx, job, stars) {
+  if (!stars) return { handled: 'rating_invalid', texts: [say(ctx.lang, 'rateHint')] };
+  try {
+    await saveReview({ customerId: ctx.user._id, appointmentId: job._id, stars, source: 'whatsapp' });
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    return { handled: 'rating_done', texts: [say(ctx.lang, 'rateAlready')] };
+  }
+  setFlow(ctx.session, 'rating', 'review', { answers: { stars }, refs: { appointment: job._id } }, ctx.now);
+  const low = stars <= LOW_RATING_STARS;
+  return {
+    handled: 'rating_saved',
+    texts: [say(ctx.lang, low ? 'rateSorry' : 'rateSaved', stars, jobLabel(job)), say(ctx.lang, low ? 'rateReviewAskLow' : 'rateReviewAsk')],
+  };
+}
+
+defineFlow('rating', {
+  // The stars are already saved, so "cancel" says that instead of "Nothing was saved".
+  cancelText: (ctx) => say(ctx.lang, 'rateSkipped'),
+  steps: [
+    {
+      // The customer's words about the job, or "skip".
+      key: 'review',
+      expects: 'text',
+      acceptsAnyText: true,
+      ask: (ctx) => say(ctx.lang, ctx.answers.stars <= LOW_RATING_STARS ? 'rateReviewAskLow' : 'rateReviewAsk'),
+      read: async (ctx, input) => {
+        if (SKIP_WORDS.test(normalizeInput(input))) return { end: [say(ctx.lang, 'rateSkipped')] };
+        await addReviewText({ customerId: ctx.user?._id, appointmentId: ctx.flow.appointment, text: input });
+        return { end: [say(ctx.lang, 'rateDone'), ...(SAFETY_KEYWORDS.test(input) ? [say(ctx.lang, 'rateSafety')] : [])] };
       },
     },
   ],

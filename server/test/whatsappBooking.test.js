@@ -1,12 +1,13 @@
-// Tests for the WhatsApp technician booking helpers: reading a visit date from the customer's
-// words, guessing the complaint category, and picking free visit slots from technician calendars.
+// Tests for the WhatsApp service flow helpers: reading a visit date from the customer's words,
+// guessing the complaint category, picking free visit slots from technician calendars, and
+// reading a rating of 1 to 5 from a reply.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.JWT_SECRET ||= 'test-secret';
 process.env.MONGODB_URI ||= 'mongodb://localhost:27017/solarcare-test';
 
-const { parseVisitDate, guessCategory } = await import('../src/services/whatsappServiceFlows.js');
+const { parseVisitDate, guessCategory, parseStars } = await import('../src/services/whatsappServiceFlows.js');
 const { pickFreeSlots, VISIT_WINDOWS } = await import('../src/services/scheduling.js');
 
 const TODAY = '2026-12-08'; // a Tuesday
@@ -78,4 +79,17 @@ test('free slots: skills, service area, days off and the daily limit are respect
   // One job a day at most: a day with a job has no free slot.
   const oneJobADay = calendar('Ali', { availability: { maxJobsPerDay: 1 }, jobs: [{ ymd: '2026-12-09', time: '15:00' }] });
   assert.equal(pkTime(pickFreeSlots([oneJobADay], { ...options, limit: 1 })[0].start), 'Thu 09:00');
+});
+
+test('ratings: a reply of 1 to 5 in digits, words or stars', () => {
+  assert.equal(parseStars('5'), 5);
+  assert.equal(parseStars(' 4. '), 4);
+  assert.equal(parseStars('3 stars'), 3);
+  assert.equal(parseStars('2/5'), 2);
+  assert.equal(parseStars('⭐⭐⭐⭐'), 4);
+  assert.equal(parseStars('0'), 0); // a number outside 1 to 5 gets the hint
+  assert.equal(parseStars('6'), 0);
+  assert.equal(parseStars('10'), 0);
+  assert.equal(parseStars('5 panels are dirty'), null); // a sentence is not a rating
+  assert.equal(parseStars('confirm'), null);
 });

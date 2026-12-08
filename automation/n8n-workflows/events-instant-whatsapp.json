@@ -302,6 +302,30 @@
               },
               "renameOutput": true,
               "outputKey": "ticket_resolved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1d24153c-243a-4697-8c60-aee103ff3e62",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "low_rating",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "low_rating"
             }
           ]
         },
@@ -460,6 +484,20 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('customer').map((r) => msg(r,\n  `Hi ${first(r.name)}, your complaint *${d.ticketId}* (${d.category}) is resolved.\\n` +\n  `What we did: ${d.resolution || '-'}\\nIf the problem comes back, reply on your ticket: ${d.ticketLink}`));\n"
+      }
+    },
+    {
+      "id": "2d98afc1-b398-4340-83fb-f49fa5d26ec6",
+      "name": "Message: low_rating",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        1320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the WhatsApp message(s) for this event: one item per recipient for \"Send WhatsApp\".\nconst e = $input.first().json.body;\nconst d = e.data || {};\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst rs = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');\nconst phone = (p) => (p ? ` (+${p})` : '');\nconst of = (role) => (d.recipients || []).filter((r) => r.role === role);\nconst msg = (r, text) => ({ json: { to: r.phone || '', text, mediaUrl: '', event: e.event, sourceWorkflow: 'Events - Instant WhatsApp' } });\n// The support alert required by the proposal (customer, order, warranty, system, history, steps, AI reason).\nconst supportText = (title) => {\n  const a = d.supportAlert || {};\n  return [\n    `*${title}* ${d.ticketId} (${d.category}${d.safetyRelated ? ', SAFETY' : ''})`,\n    `Customer: ${a.customer?.name || '-'}${phone(a.customer?.phone)}`,\n    `Order: ${a.orderId || '-'}`,\n    `System: ${a.installedSystem || '-'}`,\n    `Warranty: ${a.warrantyStatus || '-'}`,\n    `Service history: ${a.serviceHistory || '-'}`,\n    `Steps tried: ${(a.stepsTried || []).length ? a.stepsTried.join('; ') : 'none reported'}`,\n    `AI escalation reason: ${a.escalationReason || '-'}`,\n    `Open: ${a.adminTicketLink || ''}`,\n  ].join('\\n');\n};\nreturn of('admin').map((r) => msg(r,\n  `*Low rating: ${d.stars} out of 5* (${d.job})\\n` +\n  `Customer: ${d.customer?.name || '-'}${phone(d.customer?.phone)}\\nTechnician: ${d.technician?.name || '-'}\\n` +\n  `Rated on ${d.ratedOn}.\\n` +\n  (d.text ? `The customer wrote: \"${d.text}\"\\n` : 'Stars only, no comment yet.\\n') +\n  `Please contact the customer. Reviews: ${d.adminReviewsLink}`));\n"
       }
     },
     {
@@ -757,6 +795,24 @@
         [
           {
             "node": "Message: ticket_resolved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message: low_rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message: low_rating": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
             "type": "main",
             "index": 0
           }

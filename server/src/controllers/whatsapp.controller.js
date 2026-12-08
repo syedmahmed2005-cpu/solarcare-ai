@@ -3,7 +3,7 @@
 // every message in Notification (channel "whatsapp"), shown on the admin WhatsApp Outbox page.
 // Incoming WhatsApp (n8n "WhatsApp Inbound"): the menu and step-by-step flows
 // (services/whatsappFlows.js), the same Gemini bot as the web assistant, plus STOP / START,
-// location pins for the technician, visit confirmation and escalation to a ticket.
+// location pins for the technician, visit confirmation, ratings (reply 1 to 5) and escalation to a ticket.
 // Admin: the WhatsApp Simulator sends WAHA-shaped messages through the same n8n path.
 import crypto from 'node:crypto';
 import Notification from '../models/Notification.js';
@@ -18,9 +18,10 @@ import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex, runInBack
 import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES } from '../services/assistant.js';
 import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
-import { routeFlow, pickLanguage, activeFlow, normalizeInput } from '../services/whatsappFlows.js';
+import { routeFlow, pickLanguage, activeFlow, isFlowExpired, STEP_FLOWS } from '../services/whatsappFlows.js';
 import { say } from '../services/whatsappMessages.js';
-import '../services/whatsappServiceFlows.js'; // registers the technician booking flow
+// Importing this file also registers the technician booking and rating flows.
+import { parseStars, ratingAwaitingAnswer, answerRating } from '../services/whatsappServiceFlows.js';
 import { pkWhen, emitBotEscalation } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
 
@@ -312,6 +313,9 @@ const mapsLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 // Message text for "Reply 1 / 2": the customer's lower-case words without the ticket id and end punctuation.
 const answerWords = (text) => text.replace(/\bTK-\d{4}-\d{4}\b/gi, ' ').replace(/[.!?،۔]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+// True when the message reads like an answer to a booked visit ("1", "confirm", "2", "another time").
+const isVisitAnswer = (text) => CONFIRM_PATTERN.test(answerWords(text)) || CHANGE_PATTERN.test(answerWords(text));
+
 // Booked visits of this customer that wait for a confirmation, soonest first.
 async function visitsAwaitingAnswer(customerId) {
   const tickets = await Ticket.find({ customer: customerId, status: 'visit_scheduled', 'visitConfirmation.status': 'pending' })
@@ -513,11 +517,19 @@ export async function handleInbound(req, res) {
   }
 
   // 4. Menu, global commands (menu / back / cancel / restart / agent) and the step-by-step flows.
-  // At the menu a digit answers the newest prompt, so a visit booked after the menu still gets "1" / "2".
+  // Outside a step flow a short answer belongs to the newest prompt: the menu, a booked visit
+  // waiting for "1" / "2", or a rating request waiting for 1 to 5.
   let otherPromptAt = null;
-  if (user && session.flow?.name === 'menu' && /^[1-5]$/.test(normalizeInput(text))) {
+  let ratingJob = null;
+  const stars = parseStars(text);
+  const inStepFlow = STEP_FLOWS.includes(session.flow?.name) && !isFlowExpired(session.flow, now);
+  if (user && !inStepFlow && (stars !== null || isVisitAnswer(text))) {
     const waiting = await visitsAwaitingAnswer(user._id);
-    otherPromptAt = waiting.reduce((latest, t) => (t.visitConfirmation?.at > latest ? t.visitConfirmation.at : latest), null);
+    const visitAskedAt = waiting.reduce((latest, t) => (t.visitConfirmation?.at > latest ? t.visitConfirmation.at : latest), null);
+    const job = stars === null ? null : await ratingAwaitingAnswer(user._id, now);
+    // The rating request wins when it is the newer prompt, or when the number cannot be a visit answer.
+    if (job && (!visitAskedAt || job.ratingRequestSentAt > visitAskedAt || stars === 0 || stars > 2)) ratingJob = job;
+    otherPromptAt = job && (!visitAskedAt || job.ratingRequestSentAt > visitAskedAt) ? job.ratingRequestSentAt : visitAskedAt;
   }
   const routed = await routeFlow({ session, user, phone, lang, text, image: type === 'image' ? media : null, now, link: clientLink, isNewChat, otherPromptAt });
   if (routed?.texts) {
@@ -531,7 +543,12 @@ export async function handleInbound(req, res) {
     return finish('media');
   }
 
-  // 6. Reply to a booked visit: confirm it or ask for another time.
+  // 6. Reply to a prompt: a rating request (1 to 5), or a booked visit (confirm / another time).
+  if (ratingJob) {
+    const rated = await answerRating({ session, user, lang, now }, ratingJob, stars);
+    replies.push({ to: phone, text: rated.texts.join('\n\n'), event: 'rating_reply' });
+    return finish(rated.handled, { flow: activeFlow(session) ? { name: session.flow.name, step: session.flow.step } : null });
+  }
   if (user) {
     const handled = await handleVisitAnswer({ user, phone, text, lang, replies });
     if (handled) return finish(handled);

@@ -242,3 +242,21 @@ export function emitTicketResolved({ ticket, customer, resolution, categoryLabel
     ticketLink: link(`/customer/tickets/${ticket.ticketId}`),
   }));
 }
+
+// =====================================================================
+// Reviews
+// =====================================================================
+
+// A 1 or 2 star rating (website or WhatsApp) -> admin.
+export function emitLowRating({ review, customer, technician, jobName }) {
+  fire('low_rating', async () => ({
+    recipients: [(await staffNumbers()).admin],
+    stars: review.stars,
+    text: review.text || '',
+    ratedOn: review.source === 'whatsapp' ? 'WhatsApp' : 'the website',
+    job: jobName,
+    customer: { name: customer?.name || null, phone: customer?.phone || null },
+    technician: { name: technician?.name || null },
+    adminReviewsLink: link('/admin/reviews'),
+  }));
+}

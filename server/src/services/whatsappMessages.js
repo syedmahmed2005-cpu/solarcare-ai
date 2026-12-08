@@ -241,6 +241,44 @@ const TEXTS = {
     roman: (link) => `Ticket yahan dekhein: ${link}`,
   },
 
+  // ----- Rating in the chat (the request itself is sent by the n8n "Rating Requests" workflow) -----
+  rateHint: {
+    en: 'Please reply with a number from 1 (poor) to 5 (excellent) to rate the service.',
+    roman: 'Service ki rating ke liye 1 (kharab) se 5 (behtareen) tak koi number bhejein.',
+  },
+  rateSaved: {
+    en: (stars, job) => `Thank you! Your rating of ${stars} out of 5 is saved (${job}).`,
+    roman: (stars, job) => `Shukriya! Aap ki rating 5 mein se ${stars} save ho gayi hai (${job}).`,
+  },
+  rateSorry: {
+    en: (stars, job) => `Thank you for telling us. Your rating of ${stars} out of 5 is saved (${job}). We are sorry the service was not good; our team has been informed and will contact you.`,
+    roman: (stars, job) => `Batane ka shukriya. Aap ki rating 5 mein se ${stars} save ho gayi hai (${job}). Humein afsos hai ke service achi nahi rahi; hamari team ko ittila de di gayi hai aur woh aap se rabta karegi.`,
+  },
+  rateReviewAsk: {
+    en: 'Would you like to add a short review? Write a few words, or reply *skip*.',
+    roman: 'Kya aap chand alfaaz mein review dena chahenge? Likh kar bhejein, ya *skip* bhejein.',
+  },
+  rateReviewAskLow: {
+    en: 'Please tell us in a few words what went wrong, or reply *skip*.',
+    roman: 'Baraye meherbani chand alfaaz mein batayein ke kya masla hua, ya *skip* bhejein.',
+  },
+  rateDone: {
+    en: 'Your review is saved. Thank you for helping us improve!',
+    roman: 'Aap ka review save ho gaya hai. Behtari mein madad ka shukriya!',
+  },
+  rateSkipped: {
+    en: 'No problem. Your rating is saved without a review. Thank you!',
+    roman: 'Koi baat nahi. Aap ki rating review ke baghair save hai. Shukriya!',
+  },
+  rateSafety: {
+    en: 'If your system is unsafe right now, keep it switched off, do not touch it, and reply *agent* so our team contacts you.',
+    roman: 'Agar system is waqt ghair mehfooz hai to usay band rakhein, haath na lagayein, aur *agent* bhejein taake hamari team aap se rabta kare.',
+  },
+  rateAlready: {
+    en: 'You have already rated this job. Thank you!',
+    roman: 'Aap is kaam ki rating pehle de chuke hain. Shukriya!',
+  },
+
   // ----- Names of the flows inside other sentences -----
   flowBooking: { en: 'your technician booking', roman: 'aap ki technician booking' },
   flowRating: { en: 'your rating', roman: 'aap ki rating' },

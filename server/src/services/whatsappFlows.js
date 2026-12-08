@@ -36,6 +36,8 @@ const FLOWS = {};
 
 // Registers the steps of one flow: { steps: [{ key, expects, skip?, ask, read }] }. Step options:
 // acceptsAnyText (every text is an answer), handlesSafety (the step reads safety reports itself).
+// Flow option cancelText(ctx): for a flow that saves as it goes; "cancel" then sends this text
+// instead of "Nothing was saved", and an unfinished flow is closed without a message.
 // ask(ctx) returns the question; read(ctx, input) returns one of:
 //   { error }                       stay on the step and send the hint
 //   { value, goto?, note? }         save the answer and go to the next step (or to `goto`)
@@ -231,6 +233,7 @@ async function runStep(ctx) {
 /**
  * Decides what one incoming WhatsApp message does to the conversation state.
  * ctx: { session, user, phone, lang, text, image, now, link(path), isNewChat, otherPromptAt }
+ * (otherPromptAt: when the newest visit or rating request this message could answer was sent)
  * @returns null (not a flow message: the assistant answers), { handled, texts } (replies to send),
  *   or { pass: true, wantsHuman?, resumeText? } (the assistant answers; the flow stays open).
  */
@@ -240,7 +243,8 @@ export async function routeFlow(ctx) {
 
   // 1. An unfinished flow is closed after 24 hours.
   if (isFlowExpired(session.flow, ctx.now)) {
-    if (STEP_FLOWS.includes(session.flow.name)) before.push(say(ctx.lang, 'expired', flowLabel(ctx, session.flow.name)));
+    const savesAsItGoes = Boolean(FLOWS[session.flow.name]?.cancelText);
+    if (STEP_FLOWS.includes(session.flow.name) && !savesAsItGoes) before.push(say(ctx.lang, 'expired', flowLabel(ctx, session.flow.name)));
     clearFlow(session);
   }
   const flow = activeFlow(session);
@@ -255,7 +259,7 @@ export async function routeFlow(ctx) {
     return { handled: 'menu', texts: showMenu(ctx, { welcome: command === 'greeting', before }) };
   }
   if (command === 'cancel') {
-    const cancelled = inSteps ? say(ctx.lang, 'cancelled', flowLabel(ctx, flow.name)) : null;
+    const cancelled = inSteps ? FLOWS[flow.name]?.cancelText?.(ctx) || say(ctx.lang, 'cancelled', flowLabel(ctx, flow.name)) : null;
     return { handled: inSteps ? 'flow_cancelled' : 'menu', texts: showMenu(ctx, { before: [...before, ...(cancelled ? [cancelled] : [])] }) };
   }
   if (command === 'restart') {
@@ -295,9 +299,10 @@ export async function routeFlow(ctx) {
     return { pass: true };
   }
 
-  // 7. No flow: a new chat that opens with a few words gets the welcome and the menu.
+  // 7. No flow: a new chat that opens with a few words gets the welcome and the menu, unless the
+  // words answer a visit or rating request (the first WhatsApp message of many customers).
   if (before.length) return { handled: 'flow_expired', texts: showMenu(ctx, { before }) };
-  if (ctx.isNewChat && ctx.text.split(/\s+/).length <= 3 && !ctx.text.includes('?') && !SAFETY_KEYWORDS.test(ctx.text)) {
+  if (ctx.isNewChat && !ctx.otherPromptAt && ctx.text.split(/\s+/).length <= 3 && !ctx.text.includes('?') && !SAFETY_KEYWORDS.test(ctx.text)) {
     return { handled: 'menu', texts: showMenu(ctx, { welcome: true }) };
   }
   return null;

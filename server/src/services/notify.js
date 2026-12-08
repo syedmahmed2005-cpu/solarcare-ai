@@ -715,6 +715,34 @@ export async function notifyRatingRequest({ job, jobName }) {
   });
 }
 
+// A 1 or 2 star rating (given on the website or on WhatsApp) -> admin, so someone calls the customer.
+export async function notifyLowRating({ review, customer, technician, jobName }) {
+  const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  const stars = `${review.stars} out of 5`;
+  return sendTemplated({
+    to: adminNotificationEmail,
+    toName: 'SolarCare Admin',
+    type: 'low_rating_alert',
+    subject: `Low rating: ${stars} stars from ${customer?.name || 'a customer'}`,
+    payload: { reviewId: review._id, stars: review.stars },
+    content: {
+      preheader: `${customer?.name || 'A customer'} rated ${technician?.name || 'a technician'} ${stars}.`,
+      label: 'Low rating',
+      title: `A customer gave ${stars} stars`,
+      paragraphs: ['Please contact the customer, find out what went wrong and put it right.'],
+      rows: [
+        ['Customer', `${customer?.name || '—'}${customer?.phone ? ` · +${customer.phone}` : ''}`],
+        ['Job', jobName],
+        ['Technician', technician?.name || '—'],
+        ['Rating', `${stars} stars`],
+        ['Rated on', review.source === 'whatsapp' ? 'WhatsApp' : 'Website'],
+      ],
+      highlight: review.text ? `The customer wrote: "${review.text}"` : 'The customer gave stars only (no comment yet).',
+      cta: { text: 'Open reviews', url: `${clientUrl()}/admin/reviews` },
+    },
+  });
+}
+
 // ---------- Admin alerts sent by n8n (POST /api/internal/email/send) ----------
 
 // Overdue tickets and visits -> admin, one row per item with a link to it.
