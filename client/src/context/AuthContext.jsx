@@ -61,6 +61,11 @@ export function AuthProvider({ children }) {
     [startSession],
   );
 
+  const googleLogin = useCallback(
+    async (credential) => startSession(await api('/auth/google', { method: 'POST', body: { credential } })),
+    [startSession],
+  );
+
   // Reloads the current account after profile changes so the whole dashboard stays in sync.
   const refreshUser = useCallback(async () => {
     const data = await api('/auth/me');
@@ -69,8 +74,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refreshUser }),
-    [user, loading, login, register, logout, refreshUser],
+    () => ({ user, loading, login, register, googleLogin, logout, refreshUser }),
+    [user, loading, login, register, googleLogin, logout, refreshUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

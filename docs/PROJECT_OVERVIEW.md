@@ -83,7 +83,7 @@ solarcare-ai/
 | `src/lib/api.js` | `api()` fetch wrapper (adds the JWT, readable errors) and the `useApiData` hook |
 | `src/lib/format.js` | Money, date, phone and status-label helpers; estimate options (`estimateOptions`, `chosenOption`) and order system names (`systemName`) |
 | `src/lib/pendingQuote.js` | Keeps a guest's estimate until they log in, then it is saved |
-| `src/context/AuthContext.jsx` | Current user, login / register / logout, and refreshing account details after profile edits |
+| `src/context/AuthContext.jsx` | Current user, email or Google customer login, register / logout, and refreshing account details after profile edits |
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
 | `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
 | `src/layouts/PublicLayout.jsx` | Rounded glass public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
@@ -103,7 +103,7 @@ solarcare-ai/
 | `src/components/StarRating.jsx` | 1–5 stars, read-only or as a picker |
 | `src/components/PrintSheet.jsx` | Printable "paper" page with letterhead and a Print button (warranty, receipts); light in both themes |
 | `src/pages/public/` | `Home` (image-free, theme-aware inline SVG/HTML solar-home hero with dedicated high-contrast dark/light glass cards and monitoring UI + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
-| `src/pages/auth/AuthPages.jsx` | Login and Register pages |
+| `src/pages/auth/AuthPages.jsx` | Login and Register pages with Google Identity Services for customers |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
 | `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
 | `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters), `WhatsAppSimulator` (send test WhatsApp messages through n8n and see the replies) |
@@ -208,7 +208,7 @@ The customer fills in the order form and clicks **Place order**.
 
 | Module | What it does | Server files | Client pages | Interface |
 |---|---|---|---|---|
-| **Auth & profiles** | Register (customers only), login, "who am I", JWT + roles, own contact/address update and current-password-verified password change. Technician skills/service areas remain admin-controlled | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, responsive `Profile.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | Customer, technician and admin |
+| **Auth & profiles** | Email registration/login plus verified Google customer sign-in, "who am I", JWT + roles, own contact/address update and current-password-verified password change. A verified Google email links only to an existing customer; admin/technician Google login is refused. New Google customers complete their phone in Profile. Technician skills/service areas remain admin-controlled | `auth.routes.js`, `auth.controller.js`, `User.js`, `middleware/auth.js` | `AuthPages.jsx`, responsive `Profile.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx` | Customer, technician and admin |
 | **Packages** | List/detail of solar packages; admin changes price and visibility | `packages.routes.js`, `packages.controller.js`, `Package.js` | `Packages.jsx`, `PackageCard.jsx`, admin `Settings.jsx` | Public, admin |
 | **Settings** | Advance %, estimator pricing (panel wattage, max DC/AC ratio, Best value minimum saving, panel rate per kW, inverter prices, installation fee, electricity rate), bank details, WhatsApp numbers, admin email | `settings.routes.js`, `settings.controller.js`, `Setting.js` | admin `Settings.jsx` (public pages read them) | Public, admin |
 | **Quotes / estimator** | Compact Smart Requirement Form with appliance icon cards and 500 ms debounced real-time preview → visual recommendation dashboard with seasonal generation-vs-usage graph and component-based "Full coverage" / budget-aware options (panels + inverter + installation), savings and payback. Live previews do not save; customers explicitly save or order an option, which is recalculated server-side | `quotes.routes.js`, `quotes.controller.js`, `Quote.js`, `services/estimator.js` | `Estimate.jsx`, `EstimateResult.jsx`, customer `QuotePage.jsx`, admin `Quotations.jsx` | Public, customer, admin |
@@ -241,6 +241,7 @@ The customer fills in the order form and clicks **Place order**.
    - React gives fast, interactive dashboards, and Express keeps the REST API simple.
 2. **How does login work?**
    - The password is hashed with **bcrypt**. Login compares the hash, then issues a **JWT** (valid 7 days) signed with `JWT_SECRET`.
+   - Customer Google login sends a short-lived Google ID token to the API. `google-auth-library` verifies its signature, audience and verified email before the API creates or links a customer and issues the same SolarCare JWT. It never grants an admin or technician session.
    - The client sends it in the `Authorization: Bearer` header, and `protect` verifies it on every protected route.
 3. **How are the four interfaces protected?**
    - **On the server:** every route uses `allow('admin' | 'customer' | 'technician')`, which checks the JWT and the role (401 / 403). This is the real protection.

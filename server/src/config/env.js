@@ -31,6 +31,7 @@ export const config = {
   mongoUri: env.MONGODB_URI,
   jwtSecret: env.JWT_SECRET,
   jwtExpiresIn: '7d',
+  googleClientId: env.GOOGLE_CLIENT_ID?.trim(),
   clientUrls,
   clientUrl: clientUrls[0],
   cloudinary: {

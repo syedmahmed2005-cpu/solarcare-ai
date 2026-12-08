@@ -2,7 +2,7 @@
 // The request body rules (zod schemas) are defined here next to the routes that use them.
 import { Router } from 'express';
 import { z } from 'zod';
-import { register, login, me, updateProfile, changePassword } from '../controllers/auth.controller.js';
+import { register, login, googleLogin, me, updateProfile, changePassword } from '../controllers/auth.controller.js';
 import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { pkPhoneField, passwordField } from '../utils/helpers.js';
@@ -19,6 +19,10 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   email: emailField,
   password: z.string({ error: 'Password is required' }).min(1, { error: 'Password is required' }),
+});
+
+const googleLoginSchema = z.object({
+  credential: z.string({ error: 'Google credential is required' }).min(100, { error: 'Google credential is invalid' }),
 });
 
 const profileSchema = z.object({
@@ -40,6 +44,7 @@ const router = Router();
 
 router.post('/auth/register', validate(registerSchema), register);
 router.post('/auth/login', validate(loginSchema), login);
+router.post('/auth/google', validate(googleLoginSchema), googleLogin);
 router.get('/auth/me', protect, me);
 router.patch('/auth/profile', protect, validate(profileSchema), updateProfile);
 router.post('/auth/password', protect, validate(passwordSchema), changePassword);

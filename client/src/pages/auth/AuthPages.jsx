@@ -1,7 +1,7 @@
 // Auth pages (public interface): Login for every role and Register for new customers.
 // After success the user goes back to the page they wanted (if it belongs to their role)
 // or to their own dashboard.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { LogIn, UserPlus } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
@@ -9,10 +9,90 @@ import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
 import { useAuth, dashboardPathFor } from '../../context/AuthContext.jsx';
 
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+let googleScriptPromise;
+
+// Loads Google Identity Services once, even when users switch between login and register.
+function loadGoogleIdentity() {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google);
+  if (googleScriptPromise) return googleScriptPromise;
+
+  googleScriptPromise = new Promise((resolve, reject) => {
+    const existing = document.getElementById('google-identity-services');
+    const script = existing || document.createElement('script');
+    if (!existing) {
+      script.id = 'google-identity-services';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+    }
+    script.addEventListener('load', () => resolve(window.google), { once: true });
+    script.addEventListener('error', () => reject(new Error('Google sign-in could not be loaded.')), { once: true });
+    if (!existing) document.head.appendChild(script);
+  });
+  return googleScriptPromise;
+}
+
+// Renders Google's official popup sign-in button when the public client ID is configured.
+function GoogleSignIn({ onCredential, disabled }) {
+  const targetRef = useRef(null);
+  const callbackRef = useRef(onCredential);
+  const [loadError, setLoadError] = useState('');
+  callbackRef.current = onCredential;
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return undefined;
+    let cancelled = false;
+    loadGoogleIdentity()
+      .then((google) => {
+        if (cancelled || !targetRef.current) return;
+        google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => response.credential && callbackRef.current(response.credential),
+          ux_mode: 'popup',
+          use_fedcm_for_prompt: true,
+        });
+        targetRef.current.replaceChildren();
+        google.accounts.id.renderButton(targetRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          shape: 'rectangular',
+          text: 'continue_with',
+          width: Math.min(targetRef.current.clientWidth || 360, 360),
+        });
+      })
+      .catch(() => !cancelled && setLoadError('Google sign-in is temporarily unavailable. You can still use email and password.'));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!GOOGLE_CLIENT_ID) return null;
+  return (
+    <div>
+      <div ref={targetRef} className={`flex min-h-11 justify-center ${disabled ? 'pointer-events-none opacity-60' : ''}`} />
+      {loadError && <p className="mt-2 text-center text-xs text-danger-fg">{loadError}</p>}
+    </div>
+  );
+}
+
+function EmailDivider() {
+  if (!GOOGLE_CLIENT_ID) return null;
+  return (
+    <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-[0.18em] text-mist-500">
+      <span className="h-px flex-1 bg-white/8" />
+      Or continue with email
+      <span className="h-px flex-1 bg-white/8" />
+    </div>
+  );
+}
+
 // Where to go after login/register: the requested page if it is in the user's area, else the dashboard.
 function pathAfterAuth(user, location) {
   const home = dashboardPathFor(user.role);
   const from = location.state?.from;
+  if (user.role === 'customer' && !user.phone) return '/customer/profile';
   return from && from.startsWith(home) ? from : home;
 }
 
@@ -40,7 +120,7 @@ function AuthShell({ label, title, subtitle, children, footer }) {
 
 // /login — email + password for customers, technicians and admins.
 export function Login() {
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [form, setForm] = useState({ email: '', password: '' });
@@ -74,6 +154,20 @@ export function Login() {
     }
   }
 
+  // Exchanges Google's short-lived ID credential for the normal SolarCare customer session.
+  async function onGoogleCredential(credential) {
+    setMessage('');
+    setSubmitting(true);
+    try {
+      const user = await googleLogin(credential);
+      navigate(pathAfterAuth(user, location), { replace: true });
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <AuthShell
       label="Welcome back"
@@ -88,6 +182,8 @@ export function Login() {
         </>
       }
     >
+      <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />
+      <EmailDivider />
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {location.state?.reason === 'save-quote' && !message && (
           <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
@@ -119,7 +215,7 @@ function validateRegisterForm(form) {
 
 // /register — creates a customer account and logs it in.
 export function Register() {
-  const { register } = useAuth();
+  const { register, googleLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [form, setForm] = useState(EMPTY_REGISTER_FORM);
@@ -152,6 +248,20 @@ export function Register() {
     }
   }
 
+  // Creates or links a customer account from Google's verified identity.
+  async function onGoogleCredential(credential) {
+    setMessage('');
+    setSubmitting(true);
+    try {
+      const user = await googleLogin(credential);
+      navigate(pathAfterAuth(user, location), { replace: true });
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <AuthShell
       label="Get started"
@@ -166,6 +276,8 @@ export function Register() {
         </>
       }
     >
+      <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />
+      <EmailDivider />
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {message && <Alert type="error">{message}</Alert>}
         <FormField label="Full name" name="name" autoComplete="name" placeholder="e.g. Ahmed Ali" value={form.name} onChange={onChange} error={errors.name} />

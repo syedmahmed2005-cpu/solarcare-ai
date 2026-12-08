@@ -19,7 +19,8 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, select: false },
+    googleId: { type: String, unique: true, sparse: true, select: false },
     role: { type: String, enum: ROLES, default: 'customer', index: true },
     address: addressSchema,
     avatarUrl: String,
@@ -43,6 +44,7 @@ userSchema.methods.setPassword = async function setPassword(plain) {
 
 // Checks a plain password against the stored hash.
 userSchema.methods.comparePassword = function comparePassword(plain) {
+  if (!this.passwordHash) return false;
   return bcrypt.compare(plain, this.passwordHash);
 };
 
@@ -50,6 +52,7 @@ userSchema.methods.comparePassword = function comparePassword(plain) {
 userSchema.set('toJSON', {
   transform(doc, ret) {
     delete ret.passwordHash;
+    delete ret.googleId;
     delete ret.__v;
     return ret;
   },
