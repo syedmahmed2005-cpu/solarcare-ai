@@ -142,6 +142,7 @@ solarcare-ai/
 | `src/utils/ApiError.js` | Error class for expected failures (404, 409, …) |
 | `src/utils/helpers.js` | Phone numbers, Pakistan-time dates, password/phone rules, background tasks |
 | `src/seed/seed.js` | `npm run seed`: demo accounts, packages, inventory, settings |
+| `src/seed/demoData.js` | `npm run seed:demo`: fake customers, a third technician, orders in every status, warranties, tickets, reviews, quotes (only on an empty order list) |
 | `src/assets/logo-mark.svg` | Logo used in emails |
 | `src/routes/whatsapp.routes.js`, `src/controllers/whatsapp.controller.js` | WhatsApp module: n8n logs messages (`/api/internal/whatsapp/outbox`), asks `/api/internal/whatsapp/can-send` and `/api/internal/whatsapp/awaiting-location`; `POST /api/internal/whatsapp/inbound` answers an incoming message (customer by phone or guest, STOP / START, location pin → technician, visit confirm / change, escalation to a ticket, 20 per hour) and returns the replies for n8n; admin outbox list and WhatsApp Simulator (`/api/admin/whatsapp/simulate*`). The backend never calls WAHA |
 | `src/services/whatsappFlows.js`, `src/services/whatsappMessages.js` | WhatsApp menu and step flows: the per-number state machine (state in `ChatSession.flow`), global commands (menu, back, cancel, restart, agent), 24-hour expiry, and the fixed flow texts in English and Roman Urdu |

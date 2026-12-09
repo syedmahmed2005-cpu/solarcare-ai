@@ -291,6 +291,7 @@ The backend's `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION` are not used by back
 - **Guest → customer handoff:** a guest's estimate is kept in `sessionStorage` (`lib/pendingQuote.js`) and saved by `/customer/quote` after login/register; login/register keep `location.state.from` so users return where they were.
 - **Readable IDs:** `nextReadableId('SC')` / `('TK')` in `models/Counter.js` gives `SC-2026-0001` style IDs.
 - **Seed:** `npm run seed` never deletes data; it upserts demo accounts (resetting their passwords) and only inserts missing packages, inventory and settings. Demo emails use the `solarcare.test` domain, so emails to them cannot be delivered.
+- **Demo data:** `npm run seed:demo` (after `npm run seed`) adds fake Lahore customers, a third technician, 16 orders in every status, warranties, tickets, reviews and quotes; it refuses to run while orders exist and never deletes.
 
 ## 10c. Deployment (Cloudflare/Chatwoot prepared; current live services preserved during migration)
 - **Decision (8 Dec 2026):** an **Oracle Cloud Always Free VM** will host the backend, n8n and WAHA together. The VM is **not created yet** (Oracle is out of capacity; the user keeps retrying). **Until it exists the backend stays on Railway** and n8n + WAHA keep running only in local Docker. n8n on Railway was dropped: n8n 3.4.4 needs about 478 MiB while starting, over the trial's 0.5 GB (476.8 MiB) per-service limit, so Railway killed it for running out of memory on every start.
