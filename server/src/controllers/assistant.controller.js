@@ -133,7 +133,7 @@ export function chatwootWebhook(req, res) {
     rawBody: req.rawBody,
     headers: req.headers,
     query: req.query,
-    secret: config.chatwoot.webhookSecret,
+    secret: config.chatwoot.webhookSecrets,
     toleranceSeconds: config.chatwoot.webhookToleranceSeconds,
   });
   if (!verification.ok) throw ApiError.unauthorized('Invalid Chatwoot webhook signature');

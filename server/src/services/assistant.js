@@ -572,7 +572,8 @@ async function chatwootRequest(pathname, body) {
 export async function processChatwootWebhook(payload) {
   if (payload?.event !== 'message_created') return;
   if (payload.message_type !== 'incoming' || payload.private) return;
-  if (payload.sender?.type !== 'contact') return;
+  // Chatwoot 4.x sends contacts without a sender type (users and agent bots carry one).
+  if (payload.sender?.type && payload.sender.type !== 'contact') return;
   const inboxId = payload.conversation?.inbox_id || payload.inbox?.id || payload.conversation?.meta?.channel?.id;
   // The WhatsApp API Inbox is only a mirror of the existing WAHA assistant. Running the
   // Website Agent Bot here as well would create a second answer for the same phone message.

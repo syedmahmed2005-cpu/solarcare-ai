@@ -64,7 +64,8 @@ export const config = {
     url: env.CHATWOOT_URL?.trim().replace(/\/$/, ''),
     botToken: env.CHATWOOT_BOT_TOKEN?.trim(),
     identitySecret: env.CHATWOOT_IDENTITY_SECRET?.trim(),
-    webhookSecret: env.CHATWOOT_WEBHOOK_SECRET?.trim(),
+    // Comma-separated: Chatwoot 4.x gives the Agent Bot and the account webhook different secrets.
+    webhookSecrets: (env.CHATWOOT_WEBHOOK_SECRET || '').split(',').map((value) => value.trim()).filter(Boolean),
     webhookToleranceSeconds: Math.max(30, Math.min(Number(env.CHATWOOT_WEBHOOK_TOLERANCE_SECONDS) || 300, 900)),
     accountId: env.CHATWOOT_ACCOUNT_ID?.trim(),
     whatsappInboxId: env.CHATWOOT_WHATSAPP_INBOX_ID?.trim(),

@@ -1,7 +1,7 @@
-# SolarCare automation stack for LOCAL DEVELOPMENT: WAHA Core (WhatsApp HTTP API) + n8n on one network.
-# Production runs the same two images as Railway services (CLAUDE.md section 10c).
+# SolarCare automation stack for LOCAL DEVELOPMENT and the local demo: WAHA Core (WhatsApp HTTP API),
+# n8n and self-hosted Chatwoot (web + Sidekiq worker + Postgres/pgvector + Redis) on one network.
 # All WhatsApp goes through n8n; the backend never calls WAHA (CLAUDE.md section 3).
-# Chatwoot runs live on Chatwoot Cloud (https://app.chatwoot.com), not in Docker.
+# Chatwoot UI: http://localhost:3001. Its webhooks reach the local API at host.docker.internal:5000.
 # Secrets come from automation/.env (gitignored); see automation/.env.example for the names.
 # Start: docker compose -f automation/docker-compose.yml up -d   Stop: ... down
 name: solarcare-automation
@@ -67,10 +67,117 @@ services:
     networks:
       - solarcare
 
+  # ---- Chatwoot (support workspace: Website Inbox + WhatsApp API Inbox) ----
+  chatwoot-postgres:
+    image: pgvector/pgvector:pg16 # Chatwoot 4.x needs the pgvector extension
+    container_name: solarcare-chatwoot-postgres
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: chatwoot_production
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
+    volumes:
+      - chatwoot_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot_production"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - solarcare
+
+  chatwoot-redis:
+    image: redis:7-alpine
+    container_name: solarcare-chatwoot-redis
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
+      REDISCLI_AUTH: ${CHATWOOT_REDIS_PASSWORD} # lets the health check authenticate without a CLI flag
+    volumes:
+      - chatwoot_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - solarcare
+
+  # Creates or migrates the Chatwoot database once, then exits; web and worker wait for it.
+  chatwoot-init:
+    image: chatwoot/chatwoot:latest
+    container_name: solarcare-chatwoot-init
+    restart: "no"
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails db:chatwoot_prepare
+    env_file: chatwoot.env
+    environment: &chatwoot-secrets
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
+      REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
+    depends_on:
+      chatwoot-postgres:
+        condition: service_healthy
+      chatwoot-redis:
+        condition: service_healthy
+    networks:
+      - solarcare
+
+  chatwoot-web:
+    image: chatwoot/chatwoot:latest
+    container_name: solarcare-chatwoot-web
+    restart: unless-stopped
+    mem_limit: 1536m
+    ports:
+      - "3001:3000"
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails s -p 3000 -b 0.0.0.0
+    env_file: chatwoot.env
+    environment: *chatwoot-secrets
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    sysctls: &ipv4-only
+      # Docker Desktop also maps host.docker.internal to an unreachable IPv6 address and Chatwoot
+      # picks a resolved address at random, so IPv6 is off here to keep webhooks on IPv4.
+      net.ipv6.conf.all.disable_ipv6: 1
+    volumes:
+      - chatwoot_storage:/app/storage
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+    networks:
+      - solarcare
+
+  chatwoot-worker:
+    image: chatwoot/chatwoot:latest
+    container_name: solarcare-chatwoot-worker
+    restart: unless-stopped
+    mem_limit: 1g
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec sidekiq -C config/sidekiq.yml
+    env_file: chatwoot.env
+    environment: *chatwoot-secrets
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # webhooks and the Agent Bot call the local API from here
+    sysctls: *ipv4-only
+    volumes:
+      - chatwoot_storage:/app/storage
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+    networks:
+      - solarcare
+
 volumes:
   waha_sessions:
   waha_media:
   n8n_data:
+  chatwoot_postgres:
+  chatwoot_redis:
+  chatwoot_storage:
 
 networks:
   solarcare:

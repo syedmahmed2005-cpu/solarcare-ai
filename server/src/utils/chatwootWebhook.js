@@ -1,6 +1,7 @@
 // Authenticates Chatwoot webhook deliveries. Self-hosted Chatwoot 4.x signs the exact
 // bytes as HMAC-SHA256("<unix timestamp>.<raw body>"). A constant-time shared-secret
 // header is retained for manual connectivity tests and older Agent Bot installations.
+// `secret` may be one string or a list (the Agent Bot and the account webhook each have their own).
 import crypto from 'node:crypto';
 
 function constantTimeEqual(left, right) {
@@ -17,7 +18,8 @@ export function verifyChatwootWebhook({
   toleranceSeconds = 300,
   now = Date.now(),
 }) {
-  if (!secret) return { ok: false, reason: 'not_configured' };
+  const secrets = (Array.isArray(secret) ? secret : [secret]).filter(Boolean);
+  if (!secrets.length) return { ok: false, reason: 'not_configured' };
 
   const signatureHeader = headers['x-chatwoot-signature'];
   const timestampHeader = headers['x-chatwoot-timestamp'];
@@ -33,8 +35,11 @@ export function verifyChatwootWebhook({
       Buffer.from(`${timestampHeader}.`),
       Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody),
     ]);
-    const expected = `sha256=${crypto.createHmac('sha256', secret).update(signedPayload).digest('hex')}`;
-    return constantTimeEqual(signatureHeader, expected)
+    const matches = secrets.some((value) => constantTimeEqual(
+      signatureHeader,
+      `sha256=${crypto.createHmac('sha256', value).update(signedPayload).digest('hex')}`,
+    ));
+    return matches
       ? { ok: true, method: 'signature' }
       : { ok: false, reason: 'invalid_signature' };
   }
@@ -42,7 +47,7 @@ export function verifyChatwootWebhook({
   // Useful for a manual curl test and for Chatwoot versions that do not sign Agent Bot
   // callbacks. Prefer the header; query-string secrets can appear in proxy access logs.
   const provided = headers['x-chatwoot-webhook-secret'] || headers['x-chatwoot-secret'] || query.secret;
-  return constantTimeEqual(provided, secret)
+  return secrets.some((value) => constantTimeEqual(provided, value))
     ? { ok: true, method: provided === query.secret ? 'query_secret' : 'header_secret' }
     : { ok: false, reason: 'missing_or_invalid_secret' };
 }

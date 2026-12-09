@@ -160,6 +160,9 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 |---|---|
 | `docker-compose.yml` | WAHA Core (port 3000) and n8n (port 5678) on one Docker network with saved volumes; n8n runs with `WHATSAPP_DRY_RUN=true`; WAHA posts incoming `message` events to the n8n webhook `/webhook/waha-inbound` with the `X-Internal-Key` header |
 | `.env.example` | Names of the automation secrets (real values in the gitignored `automation/.env`) |
+| `chatwoot.env` | Non-secret settings of the local Chatwoot containers (`chatwoot-web` on port 3001, `chatwoot-worker`, `chatwoot-postgres` with pgvector, `chatwoot-redis`, one-off `chatwoot-init`) defined in `docker-compose.yml` for the local demo |
+| `chatwoot-setup.mjs` | `node automation/chatwoot-setup.mjs`: creates or reuses the "SolarCare Website" inbox + Agent Bot and the "SolarCare WhatsApp" API inbox (its own signed webhook URL) in the local Chatwoot, then writes the `CHATWOOT_*` values into `server/.env` and `VITE_CHATWOOT_*` into `client/.env` without printing them |
+| `n8n-workflows/chatwoot-whatsapp-outbound.json` | "Chatwoot - WhatsApp Human Reply": webhook `/webhook/chatwoot-whatsapp-outbound` (Header Auth) → validate number and text → "Send WhatsApp" |
 | `n8n-api.mjs` | `node automation/n8n-api.mjs list / push <file> / activate <id> / deactivate <id> / export / deploy`: manages workflows through the n8n public API (`N8N_API_KEY`); the legacy-named `deploy --railway` target can copy every workflow to the configured remote n8n (including Oracle), recreate the internal-key credential and remap the Send WhatsApp sub-workflow id |
 | `n8n-workflows/send-whatsapp.json` | Shared "Send WhatsApp" sub-workflow: can-send check → dry-run log, or delay + WAHA send + result log |
 | `n8n-workflows/test-send-whatsapp.json` | Webhook that calls "Send WhatsApp"; activated only while testing |

@@ -24,7 +24,7 @@ Vercel and Railway remain live during migration. Chatwoot requires a persistent 
 4. Create an **Agent Bot**, point it to `https://api.solarcares.tech/api/webhooks/chatwoot`, attach it to the Website Inbox, then copy its API access token and webhook secret to Railway as `CHATWOOT_BOT_TOKEN` and `CHATWOOT_WEBHOOK_SECRET`.
 5. If the installed Chatwoot version signs Agent Bot callbacks, use the clean webhook URL above. If it does not, configure the explicit `X-Chatwoot-Webhook-Secret` header at a reverse proxy; the `?secret=` compatibility form works but is discouraged because URLs appear in logs.
 6. Create an **API Inbox** named `SolarCare WhatsApp`. Do not attach the Agent Bot to this inbox: the existing WhatsApp backend already generates the automated answer. Copy the account id, numeric inbox id, API inbox identifier and a self-hosted Chatwoot user access token into the four Railway variables below.
-7. Add an account webhook for `message_created` pointing to the same signed API callback. Human outgoing replies from only the WhatsApp inbox are forwarded to n8n; mirrored bot replies and private notes are ignored.
+7. Set the **API inbox's own webhook URL** (Inbox settings → Webhook URL) to the same signed API callback, and add its secret after the Agent Bot secret in `CHATWOOT_WEBHOOK_SECRET` (comma-separated). Do not use an account webhook: in Chatwoot 4.x it fires for every inbox, so each website message would reach the API twice. Human outgoing replies from only the WhatsApp inbox are forwarded to n8n; mirrored bot replies and private notes are ignored.
 8. Deploy the n8n workflow `Chatwoot - WhatsApp Human Reply`. It receives the API handoff and calls the existing `Send WhatsApp` workflow, so Chatwoot never connects to WAHA directly.
 9. Move the `solarcares.tech` zone from get.tech/Namify to Cloudflare only after all current records have been copied, especially the four Brevo records. Changing nameservers before that can interrupt email authentication and the live Vercel/Railway records.
 
@@ -53,7 +53,7 @@ GOOGLE_CLIENT_ID=<Google Web client ID>
 CHATWOOT_URL=<Railway Chatwoot URL>
 CHATWOOT_BOT_TOKEN=<agent bot access token>
 CHATWOOT_IDENTITY_SECRET=<website inbox identity secret>
-CHATWOOT_WEBHOOK_SECRET=<agent bot or API inbox webhook secret>
+CHATWOOT_WEBHOOK_SECRET=<agent bot secret>,<WhatsApp API inbox secret>
 CHATWOOT_WEBHOOK_TOLERANCE_SECONDS=300
 CHATWOOT_ACCOUNT_ID=<numeric Chatwoot account id>
 CHATWOOT_WHATSAPP_INBOX_ID=<numeric API inbox id>

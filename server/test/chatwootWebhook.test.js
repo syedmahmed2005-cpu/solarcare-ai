@@ -42,3 +42,19 @@ test('supports a constant-time shared-secret header for connectivity tests', () 
   }), { ok: true, method: 'header_secret' });
   assert.equal(verifyChatwootWebhook({ headers: {}, secret }).ok, false);
 });
+
+test('accepts a signature from any of several configured secrets', () => {
+  const result = verifyChatwootWebhook({
+    rawBody: body,
+    headers: { 'x-chatwoot-timestamp': String(timestamp), 'x-chatwoot-signature': signature },
+    secret: ['agent-bot-secret', secret],
+    now: timestamp * 1000,
+  });
+  assert.deepEqual(result, { ok: true, method: 'signature' });
+  assert.equal(verifyChatwootWebhook({
+    rawBody: body,
+    headers: { 'x-chatwoot-timestamp': String(timestamp), 'x-chatwoot-signature': signature },
+    secret: ['agent-bot-secret', 'other-secret'],
+    now: timestamp * 1000,
+  }).reason, 'invalid_signature');
+});
