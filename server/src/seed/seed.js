@@ -24,7 +24,7 @@ const DEMO_USERS = [
     role: 'technician',
     name: 'Ali Raza',
     email: 'ali.tech@solarcare.test',
-    phone: '923000000002',
+    phone: '923451140101',
     password: 'Tech@12345',
     address: { line1: 'House 12, Street 4', area: 'Model Town', city: 'Lahore' },
     profile: {
@@ -36,7 +36,7 @@ const DEMO_USERS = [
     role: 'technician',
     name: 'Usman Tariq',
     email: 'usman.tech@solarcare.test',
-    phone: '923000000003',
+    phone: '923451140102',
     password: 'Tech@12345',
     address: { line1: 'House 7, Block C', area: 'Johar Town', city: 'Lahore' },
     profile: {
