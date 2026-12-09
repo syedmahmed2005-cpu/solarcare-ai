@@ -3,6 +3,8 @@
 // API inbox with its own signed webhook (human replies), then writes the CHATWOOT_* values into server/.env and
 // the VITE_CHATWOOT_* values into client/.env. Secrets are never printed.
 // Usage (repo root): node automation/chatwoot-setup.mjs   (needs CHATWOOT_WHATSAPP_ACCESS_TOKEN in server/.env)
+// Live demo:          node automation/chatwoot-setup.mjs --live   (webhooks -> https://api.solarcares.tech;
+//                     the widget may also be embedded on solarcares.tech; used by start-demo.ps1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,12 +13,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_ENV = path.join(ROOT, 'server', '.env');
 const CLIENT_ENV = path.join(ROOT, 'client', '.env');
 
-// Local addresses: the browser and the API reach Chatwoot on localhost; Chatwoot's containers
-// reach the API through host.docker.internal.
+// Local mode: the browser and the local API reach Chatwoot on localhost and Chatwoot's containers
+// reach the local API through host.docker.internal. Live mode: Chatwoot calls the live API.
+const LIVE = process.argv.includes('--live');
 const CHATWOOT_URL = 'http://localhost:3001';
-const API_FROM_DOCKER = 'http://host.docker.internal:5000';
-const WEBHOOK_URL = `${API_FROM_DOCKER}/api/webhooks/chatwoot`;
-const WEBSITE_URL = 'http://localhost:5173';
+const API_BASE = LIVE ? 'https://api.solarcares.tech' : 'http://host.docker.internal:5000';
+const WEBHOOK_URL = `${API_BASE}/api/webhooks/chatwoot`;
+const WEBSITE_URL = LIVE ? 'https://solarcares.tech' : 'http://localhost:5173';
+// Sites allowed to embed the website widget (both modes, so local testing keeps working).
+const ALLOWED_DOMAINS = 'https://solarcares.tech, https://www.solarcares.tech, http://localhost:5173';
 const WEBSITE_INBOX = 'SolarCare Website';
 const WHATSAPP_INBOX = 'SolarCare WhatsApp';
 const BOT_NAME = 'SolarCare Assistant';
@@ -97,6 +102,11 @@ if (!website) {
   });
   console.log(`Created inbox "${WEBSITE_INBOX}" (#${website.id})`);
 } else console.log(`Reusing inbox "${WEBSITE_INBOX}" (#${website.id})`);
+await api(`${base}/inboxes/${website.id}`, {
+  method: 'PATCH',
+  body: { channel: { website_url: WEBSITE_URL, allowed_domains: ALLOWED_DOMAINS } },
+});
+console.log(`Website inbox: site ${WEBSITE_URL}, allowed domains set`);
 
 // 2. WhatsApp API inbox (mirror of the WAHA conversations; no Agent Bot). Its own webhook URL is set in step 4.
 let whatsapp = inboxes.find((inbox) => inbox.name === WHATSAPP_INBOX);
@@ -161,5 +171,6 @@ writeEnv(CLIENT_ENV, {
   VITE_CHATWOOT_BASE_URL: CHATWOOT_URL,
   VITE_CHATWOOT_WEBSITE_TOKEN: website.website_token,
 });
+console.log(`Webhooks -> ${WEBHOOK_URL}`);
 console.log('server/.env: CHATWOOT_* values written. client/.env: VITE_CHATWOOT_* values written.');
 console.log('Restart the API and the Vite dev server so they read the new values.');

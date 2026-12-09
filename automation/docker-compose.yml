@@ -53,7 +53,9 @@ services:
       # Values the workflows use ($env.NAME)
       WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
       WHATSAPP_DELAY_SECONDS: "8" # live mode: pause before each WhatsApp send (protects the number)
-      BACKEND_URL: http://host.docker.internal:5000 # the local SolarCare API (npm run dev in server/)
+      # The SolarCare API n8n calls: the local API (npm run dev in server/) by default, or the live API
+      # (https://api.solarcares.tech) in the live demo (N8N_BACKEND_URL in automation/.env, set by start-demo.ps1).
+      BACKEND_URL: ${N8N_BACKEND_URL:-http://host.docker.internal:5000}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY}
@@ -118,6 +120,11 @@ services:
       SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
       POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
       REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
+      # Public address of this Chatwoot: localhost, or the Cloudflare quick tunnel in the live demo.
+      FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://localhost:3001}
+      # true only in local mode, where webhooks go to host.docker.internal (a private address).
+      # The live demo sends them to https://api.solarcares.tech, so it stays false there.
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: ${CHATWOOT_ALLOW_PRIVATE_NETWORK:-false}
     depends_on:
       chatwoot-postgres:
         condition: service_healthy
