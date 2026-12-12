@@ -88,7 +88,7 @@ export function emitPaymentVerified({ order, customer, method }) {
     recipients: [person('customer', customer)],
     orderId: order.orderId,
     receiptNo: order.payment?.receiptNo,
-    amount: order.advanceAmount,
+    amount: order.payment?.receivedAmount ?? order.advanceAmount,
     verifiedBy: method || 'admin',
     receiptLink: link(`/customer/receipts/${order.payment?.receiptNo}/print`),
     orderLink: link(`/customer/orders/${order.orderId}`),

@@ -4,8 +4,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
-import { sendInternalEmail, recordFollowUpResult, INTERNAL_EMAIL_TYPES, FOLLOW_UP_KINDS, FOLLOW_UP_MESSAGES } from '../controllers/notifications.controller.js';
-import { internalOnly } from '../middleware/auth.js';
+import {
+  sendInternalEmail, recordFollowUpResult, INTERNAL_EMAIL_TYPES, FOLLOW_UP_KINDS, FOLLOW_UP_MESSAGES,
+  listInAppNotifications, markInAppNotificationRead, markAllInAppNotificationsRead,
+} from '../controllers/notifications.controller.js';
+import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 // n8n: which email to send and for which job.
@@ -34,6 +37,10 @@ const followUpResultSchema = z.object({
 });
 
 const router = Router();
+
+router.get('/notifications', allow('customer', 'admin', 'technician'), listInAppNotifications);
+router.patch('/notifications/read-all', allow('customer', 'admin', 'technician'), markAllInAppNotificationsRead);
+router.patch('/notifications/:id/read', allow('customer', 'admin', 'technician'), markInAppNotificationRead);
 
 router.post('/internal/email/send', internalOnly, validate(sendEmailSchema), sendInternalEmail);
 router.post('/internal/followups/result', internalOnly, validate(followUpResultSchema), recordFollowUpResult);

@@ -5,7 +5,7 @@ import { nextReadableId } from './Counter.js';
 
 // Tracking timeline: Pending -> Payment Verified -> Scheduled -> In Progress -> Completed
 export const ORDER_STATUSES = ['pending', 'payment_verified', 'scheduled', 'in_progress', 'completed', 'cancelled'];
-export const PAYMENT_STATUSES = ['not_submitted', 'submitted', 'verified', 'rejected'];
+export const PAYMENT_STATUSES = ['not_submitted', 'submitted', 'partially_paid', 'verified', 'rejected'];
 
 const orderSchema = new mongoose.Schema(
   {
@@ -49,6 +49,9 @@ const orderSchema = new mongoose.Schema(
     payment: {
       reference: String,
       amount: Number,
+      // Sum of all approved bank credits for this order. A customer may settle the
+      // required advance in more than one transaction.
+      receivedAmount: { type: Number, default: 0, min: 0 },
       proofUrl: String,
       status: { type: String, enum: PAYMENT_STATUSES, default: 'not_submitted' },
       submittedAt: Date,
@@ -76,6 +79,9 @@ const orderSchema = new mongoose.Schema(
         amount: Number,
         proofUrl: String,
         note: String,
+        receivedTotal: Number,
+        remainingAmount: Number,
+        emailFingerprint: String,
         by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         at: { type: Date, default: Date.now },
       },
@@ -119,5 +125,9 @@ orderSchema.pre('validate', async function assignOrderId() {
     this.advanceAmount = Math.round((this.totalAmount * this.advancePercent) / 100);
   }
 });
+
+// Keep every approved bank alert reserved even after a later instalment replaces
+// payment.verification on the order.
+orderSchema.index({ 'paymentHistory.emailFingerprint': 1 }, { unique: true, sparse: true });
 
 export default mongoose.model('Order', orderSchema);

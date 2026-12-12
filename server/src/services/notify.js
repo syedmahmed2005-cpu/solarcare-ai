@@ -144,35 +144,40 @@ const formatDateTime = (d) =>
     : '—';
 
 // Payment verified -> customer, with a digital receipt
-export async function notifyPaymentVerified({ order, customer, pkg }) {
+export async function notifyPaymentVerified({ order, customer, pkg, progress }) {
   const paidAmount = order.payment?.amount ?? order.advanceAmount;
-  const balance = order.totalAmount - paidAmount;
+  const received = progress?.received ?? order.payment?.receivedAmount ?? paidAmount;
+  const remaining = progress?.remaining ?? Math.max(0, order.advanceAmount - received);
+  const complete = progress?.complete ?? remaining === 0;
   return sendTemplated({
     to: customer.email,
     toName: customer.name,
     userId: customer._id,
-    type: 'payment_verified',
-    subject: `Payment verified — receipt ${order.payment.receiptNo} for ${order.orderId}`,
-    payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo },
+    type: complete ? 'payment_verified' : 'payment_partially_verified',
+    subject: complete ? `Payment complete — receipt ${order.payment.receiptNo} for ${order.orderId}` : `Payment approved — ${formatPKR(remaining)} remains for ${order.orderId}`,
+    payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo, received, remaining },
     content: {
       preheader: `Your advance of ${formatPKR(paidAmount)} for ${order.orderId} is verified.`,
       label: 'Payment receipt',
-      title: 'Your advance payment is verified',
+      title: complete ? 'Your required payment is complete' : 'Your payment was approved',
       paragraphs: [
-        `Thank you, ${customer.name.split(' ')[0]}! We have verified your advance payment. Your order is confirmed and we will now schedule your installation — you will get the date and technician details shortly.`,
+        complete
+          ? `Thank you, ${customer.name.split(' ')[0]}! Your required payment is complete. Your order is confirmed and we will now schedule your installation.`
+          : `Thank you, ${customer.name.split(' ')[0]}! We approved this payment, but the required amount is not complete yet. Pay ${formatPKR(remaining)} more to proceed with your order.`,
       ],
       rows: [
-        ['Receipt no.', order.payment.receiptNo],
+        ...(order.payment.receiptNo ? [['Receipt no.', order.payment.receiptNo]] : []),
         ['Order ID', order.orderId],
         ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
-        ['Amount received', formatPKR(paidAmount)],
+        ['This payment', formatPKR(paidAmount)],
+        ['Already received (total)', formatPKR(received)],
+        ['Remaining to proceed', formatPKR(remaining)],
         ['Transaction reference', order.payment.reference],
         ['Verified on', formatDate(order.payment.verifiedAt)],
-        ['Total price', formatPKR(order.totalAmount)],
-        ['Balance due after installation', formatPKR(balance)],
+        ['Order total', formatPKR(order.totalAmount)],
       ],
-      cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
-      footerLines: ['Keep this email as your receipt for the advance payment.'],
+      cta: { text: complete ? 'Track your order' : 'Pay remaining amount', url: `${clientUrl()}/customer/orders/${order.orderId}${complete ? '' : '/payment'}` },
+      footerLines: [complete ? 'Keep this email as your receipt for the advance payment.' : 'Your order will proceed only after the required payment is complete.'],
     },
   });
 }
@@ -289,7 +294,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
       paragraphs: [
         notifyAdmin
           ? 'Thank you! Our team will verify your advance payment shortly. You will get another message as soon as it is verified, and then we will schedule your installation.'
-          : 'We could not find a matching Meezan credit email yet. Return to your order after 30 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
+          : 'We could not find a matching Meezan credit email yet. Return to your order after 60 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
       ],
       rows,
       cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
@@ -321,7 +326,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
 // The rating request is sent later by n8n (CLAUDE.md 8a).
 export async function notifyInstallationCompleted({ order, customer, technician, warranty, photos = [], workNotes = '' }) {
   const system = order.system?.name || order.package?.name;
-  const advancePaid = order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0;
+  const advancePaid = order.payment?.receivedAmount ?? (order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0);
   const balance = order.totalAmount - advancePaid;
   const warrantyLines = (warranty?.equipment || []).map(
     (e) => [`Warranty: ${e.item}`, `${e.warrantyYears} year${e.warrantyYears === 1 ? '' : 's'} (until ${formatDate(e.endDate)})`],

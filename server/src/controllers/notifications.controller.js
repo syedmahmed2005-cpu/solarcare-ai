@@ -3,6 +3,7 @@
 // address or writes email content), and records each follow-up message's result: a failed message
 // unmarks its job so the next run resends only that message.
 import Appointment from '../models/Appointment.js';
+import Notification from '../models/Notification.js';
 import { ApiError } from '../utils/ApiError.js';
 import { notifyAppointmentReminder, notifyRatingRequest, notifyOverdueAlert, notifyTicketFollowUp, notifyStaleTicketsNudge,
   notifyWarrantyExpiry, notifyMaintenanceReminder, notifyLowStockAlert, notifyDailySummary,
@@ -29,6 +30,31 @@ export const FOLLOW_UP_KINDS = {
 };
 export const FOLLOW_UP_MESSAGES = ['customer_whatsapp', 'technician_whatsapp', 'customer_email'];
 const MAX_FOLLOW_UP_ATTEMPTS = 3;
+
+// GET /api/notifications — the signed-in user's newest in-app notifications.
+export async function listInAppNotifications(req, res) {
+  const [notifications, unread] = await Promise.all([
+    Notification.find({ user: req.user._id, channel: 'in_app' }).sort({ createdAt: -1 }).limit(50).lean(),
+    Notification.countDocuments({ user: req.user._id, channel: 'in_app', read: false }),
+  ]);
+  res.json({ success: true, notifications, unread });
+}
+
+// PATCH /api/notifications/:id/read and /api/notifications/read-all.
+export async function markInAppNotificationRead(req, res) {
+  const notification = await Notification.findOneAndUpdate(
+    { _id: req.params.id, user: req.user._id, channel: 'in_app' },
+    { $set: { read: true } },
+    { new: true },
+  );
+  if (!notification) throw ApiError.notFound('Notification not found');
+  res.json({ success: true, notification });
+}
+
+export async function markAllInAppNotificationsRead(req, res) {
+  await Notification.updateMany({ user: req.user._id, channel: 'in_app', read: false }, { $set: { read: true } });
+  res.json({ success: true });
+}
 
 // Messages of one follow-up that still have to go out: never tried, or failed with attempts left.
 // The mark-sent endpoints return this list as `send`, and n8n sends only those messages.

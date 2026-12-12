@@ -21,16 +21,27 @@ import {
   notifyInstallationScheduled, notifyTechnicianAssigned,
 } from '../services/notify.js';
 import { emitOrderPlaced, emitPaymentVerified, emitPaymentRejected, emitInstallationScheduled } from '../services/events.js';
+import { createInAppNotification, notifyAdmins } from '../services/inAppNotifications.js';
+import {
+  PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_MS, RETRYABLE_EMAIL_OUTCOMES,
+  canRetryPaymentVerification, paymentProgress,
+} from '../services/paymentFlow.js';
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
-const PAYMENT_EMAIL_ATTEMPTS = 3;
-const PAYMENT_RETRY_COOLDOWN_MS = 30_000;
-const RETRYABLE_EMAIL_OUTCOMES = ['no_match', 'unavailable'];
-
 // True while the customer still has a manual email-check attempt available.
 function canRetryEmailCheck(check = {}) {
-  return RETRYABLE_EMAIL_OUTCOMES.includes(check.outcome) && (check.attempts || 0) < PAYMENT_EMAIL_ATTEMPTS;
+  return canRetryPaymentVerification(check);
+}
+
+function notifyPaymentReviewQueue(order) {
+  return notifyAdmins({
+    type: 'payment_review_required',
+    title: 'Payment needs manual review',
+    text: `${order.orderId}: ${order.payment.amount} PKR needs approval after three unsuccessful checks.`,
+    link: `/admin/orders/${order.orderId}`,
+    payload: { orderId: order.orderId },
+  });
 }
 
 // Runs exactly one Meezan email check and records the next customer-controlled retry time.
@@ -38,18 +49,16 @@ async function runPaymentEmailCheck(order) {
   const amount = order.payment.amount;
   const reference = order.payment.reference;
   let result;
-  if (Math.round(amount * 100) !== Math.round(order.advanceAmount * 100)) {
-    result = { outcome: 'amount_mismatch', checkedAt: new Date(), attempts: 0 };
-  } else {
-    const attempts = (order.payment.verification?.attempts || 0) + 1;
-    result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts };
-  }
+  const attempts = (order.payment.verification?.attempts || 0) + 1;
+  result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts };
 
   // One bank alert can verify only one order.
   if (result.outcome === 'matched') {
     const alreadyUsed = await Order.exists({
-      _id: { $ne: order._id },
-      'payment.verification.emailFingerprint': result.emailFingerprint,
+      $or: [
+        { _id: { $ne: order._id }, 'payment.verification.emailFingerprint': result.emailFingerprint },
+        { 'paymentHistory.emailFingerprint': result.emailFingerprint },
+      ],
     });
     if (alreadyUsed) result = { outcome: 'ambiguous', checkedAt: result.checkedAt, attempts: result.attempts };
   }
@@ -69,10 +78,13 @@ async function runPaymentEmailCheck(order) {
 // Finalises a unique match, or safely converts a concurrent duplicate fingerprint to admin review.
 async function verifyMatchedPayment(order, customer, req) {
   try {
-    await verifySubmittedPayment(order, { method: 'gmail_meezan', customer });
-    return { autoVerified: true, order };
+    const progress = await verifySubmittedPayment(order, { method: 'gmail_meezan', customer });
+    return { autoVerified: true, order, progress };
   } catch (error) {
-    if (error?.code !== 11000 || !error?.keyPattern?.['payment.verification.emailFingerprint']) throw error;
+    const duplicateEmail = error?.code === 11000 && (
+      error?.keyPattern?.['payment.verification.emailFingerprint'] || error?.keyPattern?.['paymentHistory.emailFingerprint']
+    );
+    if (!duplicateEmail) throw error;
     await Order.updateOne(
       { _id: order._id },
       {
@@ -213,7 +225,18 @@ export async function submitPayment(req, res) {
   // The same bank/wallet reference cannot be used for two orders.
   const reference = req.body.reference;
   const amount = req.body.amount;
-  const usedElsewhere = await Order.exists({ _id: { $ne: order._id }, 'payment.reference': reference, 'payment.status': { $ne: 'rejected' } });
+  if (order.paymentHistory?.some((entry) => entry.action === 'verified' && entry.reference === reference)) {
+    throw ApiError.conflict('This transaction reference has already been credited to this order', [
+      { field: 'reference', message: 'Enter the new payment transaction reference' },
+    ]);
+  }
+  const usedElsewhere = await Order.exists({
+    _id: { $ne: order._id },
+    $or: [
+      { 'payment.reference': reference, 'payment.status': { $ne: 'rejected' } },
+      { paymentHistory: { $elemMatch: { reference, action: { $in: ['submitted', 'verified'] } } } },
+    ],
+  });
   if (usedElsewhere) {
     throw ApiError.conflict('This transaction reference has already been used for another order', [
       { field: 'reference', message: 'This reference has already been used' },
@@ -231,6 +254,9 @@ export async function submitPayment(req, res) {
     'payment.rejectReason': undefined,
     'payment.verification.outcome': 'checking',
     'payment.verification.attempts': 0,
+    'payment.verification.nextRetryAt': undefined,
+    'payment.verification.matchedEmailAt': undefined,
+    'payment.verification.emailFingerprint': undefined,
   });
   order.paymentHistory.push({ action: 'submitted', reference, amount, proofUrl: upload.secure_url, by: req.user._id });
   await order.save();
@@ -243,11 +269,15 @@ export async function submitPayment(req, res) {
       return res.json({
         success: true,
         autoVerified: true,
-        message: 'Payment matched a recent Meezan credit alert and was verified automatically.',
+        paymentProgress: result.progress,
+        message: result.progress.complete
+          ? 'Payment matched a recent Meezan credit alert. The required payment is complete and your order can proceed.'
+          : `Payment verified. We received ${result.progress.received} PKR in total. Pay the remaining ${result.progress.remaining} PKR to proceed with your order.`,
         order: result.order,
       });
     }
     runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package) }), 'payment_proof emails');
+    runInBackground(notifyPaymentReviewQueue(result.order), 'payment admin in-app notification');
     return res.json({ success: true, autoVerified: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
 
@@ -262,18 +292,19 @@ export async function submitPayment(req, res) {
     }),
     'payment_proof emails',
   );
+  if (!retryAvailable) runInBackground(notifyPaymentReviewQueue(order), 'payment admin in-app notification');
   return res.json({
     success: true,
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 60 seconds.`
       : 'Payment proof was sent for admin approval.',
     order,
   });
 }
 
-// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 30-second cooldown.
+// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 60-second cooldown.
 export async function retryPaymentVerification(req, res) {
   const current = await findMyOrder(req);
   const check = current.payment?.verification || {};
@@ -312,7 +343,10 @@ export async function retryPaymentVerification(req, res) {
         success: true,
         autoVerified: true,
         retryAvailable: false,
-        message: 'Payment matched a recent Meezan credit alert and was verified automatically.',
+        paymentProgress: result.progress,
+        message: result.progress.complete
+          ? 'Payment matched a recent Meezan credit alert. The required payment is complete and your order can proceed.'
+          : `Payment verified. We received ${result.progress.received} PKR in total. Pay the remaining ${result.progress.remaining} PKR to proceed with your order.`,
         order: result.order,
       });
     }
@@ -320,6 +354,7 @@ export async function retryPaymentVerification(req, res) {
       notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false }),
       'payment_proof admin email',
     );
+    runInBackground(notifyPaymentReviewQueue(result.order), 'payment admin in-app notification');
     return res.json({ success: true, autoVerified: false, retryAvailable: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
 
@@ -330,13 +365,14 @@ export async function retryPaymentVerification(req, res) {
       notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package), notifyCustomer: false }),
       'payment_proof admin email',
     );
+    runInBackground(notifyPaymentReviewQueue(order), 'payment admin in-app notification');
   }
   return res.json({
     success: true,
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 60 seconds.`
       : 'No match was found after three attempts. The payment was sent for admin approval.',
     order,
   });
@@ -353,7 +389,7 @@ export async function listMyReceipts(req, res) {
   const receipts = [];
   for (const o of orders) {
     if (o.payment?.receiptNo && o.payment.status === 'verified') {
-      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.payment.amount ?? o.advanceAmount });
+      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.payment.receivedAmount ?? o.payment.amount ?? o.advanceAmount });
     }
     if (o.installation?.receiptNo) {
       receipts.push({ type: 'installation', receiptNo: o.installation.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.installation.completedAt, amount: o.totalAmount });
@@ -375,7 +411,7 @@ export async function getMyReceipt(req, res) {
     .lean();
   if (!order || (isPayment && order.payment?.status !== 'verified')) throw ApiError.notFound('Receipt not found');
 
-  const advancePaid = order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0;
+  const advancePaid = order.payment?.receivedAmount ?? (order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0);
   const receipt = {
     type: isPayment ? 'payment' : 'installation',
     receiptNo,
@@ -458,7 +494,6 @@ export async function listOrders(req, res) {
       filter.$and = [{
         $or: [
           { 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } },
-          { 'payment.verification.outcome': { $in: ['ambiguous', 'amount_mismatch', 'not_configured'] } },
           { 'payment.verification.outcome': { $exists: false } },
         ],
       }];
@@ -513,40 +548,58 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
   requireSubmittedProof(order);
   const now = new Date();
   const automated = method === 'gmail_meezan';
+  const progress = paymentProgress(order, order.payment.amount);
   order.set({
-    'payment.status': 'verified',
+    'payment.status': progress.complete ? 'verified' : 'partially_paid',
+    'payment.receivedAmount': progress.received,
     'payment.verifiedBy': verifiedBy,
     'payment.verifiedAt': now,
     'payment.rejectReason': undefined,
-    'payment.receiptNo': `RC-${order.orderId.slice(3)}`,
+    'payment.receiptNo': progress.complete ? `RC-${order.orderId.slice(3)}` : undefined,
     'payment.verification.method': method,
-    status: 'payment_verified',
+    status: progress.complete ? 'payment_verified' : 'pending',
   });
   order.paymentHistory.push({
     action: 'verified',
     reference: order.payment.reference,
     amount: order.payment.amount,
     proofUrl: order.payment.proofUrl,
-    note: automated ? 'Auto-verified from a unique recent Meezan credit email' : undefined,
+    note: automated ? 'Auto-verified from a unique recent Meezan credit email' : 'Approved by admin',
+    receivedTotal: progress.received,
+    remainingAmount: progress.remaining,
+    emailFingerprint: automated ? order.payment.verification?.emailFingerprint : undefined,
     by: verifiedBy,
     at: now,
   });
-  order.statusHistory.push({
-    status: 'payment_verified',
-    note: automated ? `Advance auto-verified from Meezan email (ref ${order.payment.reference})` : `Advance verified (ref ${order.payment.reference})`,
-    by: verifiedBy,
-    at: now,
-  });
+  if (progress.complete) {
+    order.statusHistory.push({
+      status: 'payment_verified',
+      note: automated ? `Required payment completed from Meezan email (ref ${order.payment.reference})` : `Required payment completed (ref ${order.payment.reference})`,
+      by: verifiedBy,
+      at: now,
+    });
+  }
   await order.save();
-  runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package) }), 'payment_verified email');
-  emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
+  runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package), progress }), 'payment_verified email');
+  runInBackground(createInAppNotification({
+    userId: customer._id,
+    type: progress.complete ? 'payment_verified' : 'payment_partially_verified',
+    title: progress.complete ? 'Payment complete' : 'Payment approved — balance remaining',
+    text: progress.complete
+      ? `Your payment for ${order.orderId} is complete and the order can now proceed.`
+      : `${order.payment.amount} PKR was approved. Pay the remaining ${progress.remaining} PKR to proceed with ${order.orderId}.`,
+    link: `/customer/orders/${order.orderId}`,
+    payload: { orderId: order.orderId, received: progress.received, remaining: progress.remaining },
+  }), 'payment in-app notification');
+  if (progress.complete) emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
+  return progress;
 }
 
 // POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
 export async function approvePayment(req, res) {
   const order = await findOrder(req.params.orderId);
-  await verifySubmittedPayment(order, { method: 'admin', customer: order.customer, verifiedBy: req.user._id });
-  res.json({ success: true, order });
+  const progress = await verifySubmittedPayment(order, { method: 'admin', customer: order.customer, verifiedBy: req.user._id });
+  res.json({ success: true, order, paymentProgress: progress });
 }
 
 // POST /api/admin/orders/:orderId/payment/reject — rejects with a reason; the customer can resubmit.
@@ -560,6 +613,7 @@ export async function rejectPayment(req, res) {
   await order.save();
 
   runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_rejected email');
+  runInBackground(createInAppNotification({ userId: order.customer._id, type: 'payment_rejected', title: 'Payment proof rejected', text: `Your payment proof for ${order.orderId} was rejected: ${req.body.reason}`, link: `/customer/orders/${order.orderId}` }), 'payment rejected in-app notification');
   emitPaymentRejected({ order, customer: order.customer });
   res.json({ success: true, order });
 }

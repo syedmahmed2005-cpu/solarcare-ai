@@ -55,8 +55,10 @@ export async function matchMeezanPaymentEmail({ amount, reference }) {
     const lock = await client.getMailboxLock('INBOX', { readOnly: true });
     let messages;
     try {
-      const uids = await client.search({ since: cutoff, from: config.paymentEmail.meezanFrom }, { uid: true });
-      const recentUids = uids.slice(-50);
+      // Some Meezan alerts have a blank subject or use a different envelope/display
+      // sender. Fetch only the short lookback window, then validate the parsed sender.
+      const uids = await client.search({ since: cutoff }, { uid: true });
+      const recentUids = uids.slice(-100);
       messages = recentUids.length
         ? await client.fetchAll(recentUids, { uid: true, envelope: true, internalDate: true, source: true }, { uid: true })
         : [];
@@ -71,8 +73,14 @@ export async function matchMeezanPaymentEmail({ amount, reference }) {
       const receivedAt = message.internalDate || message.envelope?.date || parsed.date;
       if (!receivedAt || new Date(receivedAt) < cutoff) continue;
 
-      const from = (parsed.from?.value || []).map((entry) => entry.address?.toLowerCase()).filter(Boolean);
-      if (!from.includes(config.paymentEmail.meezanFrom.toLowerCase())) continue;
+      const fromEntries = parsed.from?.value || [];
+      const configuredSender = config.paymentEmail.meezanFrom.toLowerCase();
+      const isMeezan = fromEntries.some((entry) => {
+        const address = String(entry.address || '').toLowerCase();
+        const name = String(entry.name || '').toLowerCase();
+        return address === configuredSender || address.includes('meezan') || name.includes('meezan');
+      });
+      if (!isMeezan) continue;
       const subject = parsed.subject || message.envelope?.subject || '';
       const content = `${subject}\n${parsed.text || ''}`;
       if (!CREDIT_WORDS.test(content) || DEBIT_WORDS.test(content)) continue;

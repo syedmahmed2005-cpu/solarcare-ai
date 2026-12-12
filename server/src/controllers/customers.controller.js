@@ -23,7 +23,7 @@ export async function listCustomers(req, res) {
         _id: '$customer',
         orders: { $sum: 1 },
         totalValue: { $sum: '$totalAmount' },
-        paid: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] } },
+        paid: { $sum: { $ifNull: ['$payment.receivedAmount', { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] }] } },
         lastOrderAt: { $max: '$createdAt' },
       },
     },

@@ -20,11 +20,7 @@ import { findLowStockItems } from './inventory.controller.js';
 const PK_TIMEZONE = '+05:00';
 const PAYMENT_ADMIN_FILTER = {
   'payment.status': 'submitted',
-  $or: [
-    { 'payment.verification.attempts': { $gte: 3 } },
-    { 'payment.verification.outcome': { $in: ['ambiguous', 'amount_mismatch', 'not_configured'] } },
-    { 'payment.verification.outcome': { $exists: false } },
-  ],
+  $or: [{ 'payment.verification.attempts': { $gte: 3 } }, { 'payment.verification.outcome': { $exists: false } }],
 };
 
 // GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
@@ -126,7 +122,7 @@ export async function adminDashboard(req, res) {
             _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: PK_TIMEZONE } },
             orders: { $sum: 1 },
             orderValue: { $sum: '$totalAmount' },
-            advancesReceived: { $sum: { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] } },
+            advancesReceived: { $sum: { $ifNull: ['$payment.receivedAmount', { $cond: [{ $eq: ['$payment.status', 'verified'] }, { $ifNull: ['$payment.amount', '$advanceAmount'] }, 0] }] } },
           },
         },
       ]),
@@ -250,8 +246,8 @@ export async function buildDailySummary(date) {
     await Promise.all([
       Order.aggregate([{ $match: { createdAt: inDay, status: { $ne: 'cancelled' } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$totalAmount' } } }]),
       Order.aggregate([
-        { $match: { 'payment.status': 'verified', 'payment.verifiedAt': inDay } },
-        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $ifNull: ['$payment.amount', '$advanceAmount'] } } } },
+        { $match: { 'payment.verifiedAt': inDay, 'payment.status': { $in: ['verified', 'partially_paid'] } } },
+        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $ifNull: ['$payment.receivedAmount', { $ifNull: ['$payment.amount', '$advanceAmount'] }] } } } },
       ]),
       Order.countDocuments({ 'payment.status': 'submitted' }),
       Order.countDocuments(PAYMENT_ADMIN_FILTER),
