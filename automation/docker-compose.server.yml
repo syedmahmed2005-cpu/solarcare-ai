@@ -1,0 +1,218 @@
+# SolarCare automation stack for the PRODUCTION SERVER (Azure VM, /opt/solarcare/docker-compose.yml):
+# Caddy (HTTPS reverse proxy), WAHA Core, n8n and self-hosted Chatwoot (web + Sidekiq worker +
+# Postgres/pgvector + Redis) on one private Docker network. Only Caddy publishes ports (80, 443):
+#   https://n8n.solarcares.tech  -> n8n        https://chat.solarcares.tech -> chatwoot-web
+# WAHA, Postgres and Redis are never reachable from the internet. Secrets come from /opt/solarcare/.env
+# (a copy of automation/.env, never committed). How to run and back it up: docs/SERVER.md.
+# The local laptop stack is automation/docker-compose.yml; the project name is the same so the volume
+# names (solarcare-automation_*) match the laptop volumes that were migrated here.
+name: solarcare-automation
+
+# Keeps container logs small on the server disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: solarcare-caddy
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # TLS certificates (Let's Encrypt)
+      - caddy_config:/config
+    depends_on:
+      - n8n
+      - chatwoot-web
+    networks:
+      - solarcare
+
+  waha:
+    image: devlikeapro/waha:latest # free WAHA Core; private: no published port
+    container_name: solarcare-waha
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TZ: Asia/Karachi
+      WAHA_API_KEY: ${WAHA_API_KEY} # clients send it as the X-Api-Key header
+      WAHA_DASHBOARD_ENABLED: "true" # reach it only through an SSH tunnel (docs/SERVER.md)
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_DEFAULT_ENGINE: WEBJS # same engine as the migrated session folder
+      WHATSAPP_FILES_FOLDER: /app/.media
+      # Incoming messages go to the n8n "WhatsApp Inbound" workflow over the private network.
+      WHATSAPP_HOOK_URL: http://n8n:5678/webhook/waha-inbound
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_CUSTOM_HEADERS: X-Internal-Key:${INTERNAL_API_KEY}
+    ports:
+      - "127.0.0.1:3000:3000" # dashboard for SSH tunnels only, never public
+    volumes:
+      - waha_sessions:/app/.sessions
+      - waha_media:/app/.media
+    networks:
+      - solarcare
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.4.4 # pinned: same version as the migrated database
+    container_name: solarcare-n8n
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TZ: Asia/Karachi
+      GENERIC_TIMEZONE: Asia/Karachi # timezone for Schedule triggers
+      N8N_HOST: n8n.solarcares.tech
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://n8n.solarcares.tech/
+      N8N_EDITOR_BASE_URL: https://n8n.solarcares.tech
+      N8N_PROXY_HOPS: "1" # behind Caddy
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY} # same key as the laptop, so saved credentials still decrypt
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # lets workflows read the values below with $env
+      # Values the workflows use ($env.NAME)
+      WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
+      WHATSAPP_DELAY_SECONDS: "8" # live mode: pause before each WhatsApp send (protects the number)
+      BACKEND_URL: https://api.solarcares.tech
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_SESSION: default
+    ports:
+      - "127.0.0.1:5678:5678" # local scripts on the server only; the public path is Caddy
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - waha
+    networks:
+      - solarcare
+
+  # ---- Chatwoot (support workspace: Website Inbox + WhatsApp API Inbox) ----
+  chatwoot-postgres:
+    image: pgvector/pgvector:pg16 # Chatwoot 4.x needs the pgvector extension
+    container_name: solarcare-chatwoot-postgres
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
+    environment:
+      POSTGRES_DB: chatwoot_production
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
+    volumes:
+      - chatwoot_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot_production"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - solarcare
+
+  chatwoot-redis:
+    image: redis:7-alpine
+    container_name: solarcare-chatwoot-redis
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
+      REDISCLI_AUTH: ${CHATWOOT_REDIS_PASSWORD} # lets the health check authenticate without a CLI flag
+    volumes:
+      - chatwoot_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - solarcare
+
+  # Creates or migrates the Chatwoot database once, then exits; web and worker wait for it.
+  chatwoot-init:
+    image: chatwoot/chatwoot:v4.20.3 # pinned: same version as the migrated database
+    container_name: solarcare-chatwoot-init
+    restart: "no"
+    logging: *logging
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails db:chatwoot_prepare
+    env_file: chatwoot.env
+    environment: &chatwoot-env
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
+      REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
+      FRONTEND_URL: https://chat.solarcares.tech
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "false" # webhooks go to the public https://api.solarcares.tech
+    depends_on:
+      chatwoot-postgres:
+        condition: service_healthy
+      chatwoot-redis:
+        condition: service_healthy
+    networks:
+      - solarcare
+
+  chatwoot-web:
+    image: chatwoot/chatwoot:v4.20.3
+    container_name: solarcare-chatwoot-web
+    restart: unless-stopped
+    mem_limit: 1536m
+    logging: *logging
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails s -p 3000 -b 0.0.0.0
+    env_file: chatwoot.env
+    environment: *chatwoot-env
+    ports:
+      - "127.0.0.1:3001:3000" # local scripts on the server only; the public path is Caddy
+    sysctls: &ipv4-only
+      # The VM's Docker network has no IPv6 route; Chatwoot picks a resolved address at random,
+      # so IPv6 is off here to keep webhook calls on IPv4.
+      net.ipv6.conf.all.disable_ipv6: 1
+    volumes:
+      - chatwoot_storage:/app/storage
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+    networks:
+      - solarcare
+
+  chatwoot-worker:
+    image: chatwoot/chatwoot:v4.20.3
+    container_name: solarcare-chatwoot-worker
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec sidekiq -C config/sidekiq.yml
+    env_file: chatwoot.env
+    environment: *chatwoot-env
+    sysctls: *ipv4-only
+    volumes:
+      - chatwoot_storage:/app/storage
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+    networks:
+      - solarcare
+
+volumes:
+  waha_sessions:
+  waha_media:
+  n8n_data:
+  chatwoot_postgres:
+  chatwoot_redis:
+  chatwoot_storage:
+  caddy_data:
+  caddy_config:
+
+networks:
+  solarcare:
+    name: solarcare

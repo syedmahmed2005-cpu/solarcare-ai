@@ -1,4 +1,5 @@
-# SolarCare automation stack for LOCAL DEVELOPMENT and the local demo: WAHA Core (WhatsApp HTTP API),
+# SolarCare automation stack for LOCAL DEVELOPMENT (production runs on the Azure VM:
+# docker-compose.server.yml, docs/SERVER.md): WAHA Core (WhatsApp HTTP API),
 # n8n and self-hosted Chatwoot (web + Sidekiq worker + Postgres/pgvector + Redis) on one network.
 # All WhatsApp goes through n8n; the backend never calls WAHA (CLAUDE.md section 3).
 # Chatwoot UI: http://localhost:3001. Its webhooks reach the local API at host.docker.internal:5000.
@@ -54,7 +55,7 @@ services:
       WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
       WHATSAPP_DELAY_SECONDS: "8" # live mode: pause before each WhatsApp send (protects the number)
       # The SolarCare API n8n calls: the local API (npm run dev in server/) by default, or the live API
-      # (https://api.solarcares.tech) in the live demo (N8N_BACKEND_URL in automation/.env, set by start-demo.ps1).
+      # (https://api.solarcares.tech) when N8N_BACKEND_URL is set in automation/.env.
       BACKEND_URL: ${N8N_BACKEND_URL:-http://host.docker.internal:5000}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*
       WAHA_URL: http://waha:3000
@@ -120,10 +121,10 @@ services:
       SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
       POSTGRES_PASSWORD: ${CHATWOOT_PG_PASSWORD}
       REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD}
-      # Public address of this Chatwoot: localhost, or the Cloudflare quick tunnel in the live demo.
+      # Public address of this Chatwoot (CHATWOOT_FRONTEND_URL), localhost by default.
       FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://localhost:3001}
       # true only in local mode, where webhooks go to host.docker.internal (a private address).
-      # The live demo sends them to https://api.solarcares.tech, so it stays false there.
+      # Webhooks to https://api.solarcares.tech do not need it, so it stays false there.
       SAFE_FETCH_ALLOW_PRIVATE_NETWORK: ${CHATWOOT_ALLOW_PRIVATE_NETWORK:-false}
     depends_on:
       chatwoot-postgres:

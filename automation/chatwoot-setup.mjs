@@ -5,6 +5,8 @@
 // Usage (repo root): node automation/chatwoot-setup.mjs   (needs CHATWOOT_WHATSAPP_ACCESS_TOKEN in server/.env)
 // Live demo:          node automation/chatwoot-setup.mjs --live   (webhooks -> https://api.solarcares.tech;
 //                     the widget may also be embedded on solarcares.tech; used by start-demo.ps1)
+// Server:             node automation/chatwoot-setup.mjs --server (Chatwoot on the Azure VM at
+//                     https://chat.solarcares.tech; same as --live, see docs/SERVER.md)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,8 +17,9 @@ const CLIENT_ENV = path.join(ROOT, 'client', '.env');
 
 // Local mode: the browser and the local API reach Chatwoot on localhost and Chatwoot's containers
 // reach the local API through host.docker.internal. Live mode: Chatwoot calls the live API.
-const LIVE = process.argv.includes('--live');
-const CHATWOOT_URL = 'http://localhost:3001';
+const SERVER = process.argv.includes('--server');
+const LIVE = SERVER || process.argv.includes('--live');
+const CHATWOOT_URL = SERVER ? 'https://chat.solarcares.tech' : 'http://localhost:3001';
 const API_BASE = LIVE ? 'https://api.solarcares.tech' : 'http://host.docker.internal:5000';
 const WEBHOOK_URL = `${API_BASE}/api/webhooks/chatwoot`;
 const WEBSITE_URL = LIVE ? 'https://solarcares.tech' : 'http://localhost:5173';
@@ -67,7 +70,8 @@ if (!token) {
 async function api(pathname, { method = 'GET', body } = {}) {
   const res = await fetch(`${CHATWOOT_URL}${pathname}`, {
     method,
-    headers: { api_access_token: token, ...(body ? { 'content-type': 'application/json' } : {}) },
+    // Hyphenated header name: reverse proxies (Caddy on the server) drop names with underscores.
+    headers: { 'api-access-token': token, ...(body ? { 'content-type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const text = await res.text();

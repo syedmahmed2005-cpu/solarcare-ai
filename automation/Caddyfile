@@ -1,0 +1,13 @@
+# Caddy reverse proxy for the production server (automation/docker-compose.server.yml).
+# Gets and renews Let's Encrypt certificates automatically; WebSockets (Chatwoot /cable,
+# n8n editor push) are proxied without extra settings.
+
+n8n.solarcares.tech {
+	encode zstd gzip
+	reverse_proxy n8n:5678
+}
+
+chat.solarcares.tech {
+	encode zstd gzip
+	reverse_proxy chatwoot-web:3000
+}
