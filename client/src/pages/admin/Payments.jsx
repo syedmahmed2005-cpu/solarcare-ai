@@ -23,7 +23,7 @@ function ProofCard({ o }) {
         <p className="text-sm text-mist-300">{o.customer?.name} · {systemName(o)}</p>
         <p className="mt-1 text-sm text-white">
           Submitted {formatPKR(o.payment?.amount ?? o.advanceAmount)}
-          <span className="text-mist-500"> · expected {formatPKR(o.advanceAmount)}</span>
+          <span className="text-mist-500"> · already received {formatPKR(o.payment?.receivedAmount || 0)} · remaining {formatPKR(Math.max(0, o.advanceAmount - (o.payment?.receivedAmount || 0)))}</span>
         </p>
         <p className="text-xs text-mist-500">Ref {o.payment?.reference || '—'} · {formatDateTime(o.payment?.submittedAt)}</p>
         {o.payment?.status === 'rejected' && <p className="mt-1 text-xs text-danger-fg">Rejected: {o.payment.rejectReason}</p>}

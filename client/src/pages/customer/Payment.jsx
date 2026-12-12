@@ -49,11 +49,13 @@ export default function Payment() {
   const order = data?.order;
   const accounts = data?.paymentAccounts || [];
   const status = order?.payment?.status || 'not_submitted';
-  const canPay = order?.status === 'pending' && ['not_submitted', 'rejected'].includes(status);
+  const canPay = order?.status === 'pending' && ['not_submitted', 'partially_paid', 'rejected'].includes(status);
+  const receivedAmount = Number(order?.payment?.receivedAmount) || 0;
+  const remainingAmount = Math.max(0, (Number(order?.advanceAmount) || 0) - receivedAmount);
 
   useEffect(() => {
-    if (order?.advanceAmount != null) setAmount(String(order.advanceAmount));
-  }, [order?._id, order?.advanceAmount]);
+    if (order?.advanceAmount != null) setAmount(String(remainingAmount));
+  }, [order?._id, remainingAmount]);
 
   function onFile(e) {
     const f = e.target.files?.[0];
@@ -129,19 +131,21 @@ export default function Payment() {
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.2fr]">
           <aside className="card space-y-5">
             <div>
-              <p className="text-sm text-mist-400">Advance to pay ({order.advancePercent}%)</p>
-              <p className="font-display text-4xl font-bold text-gradient-solar">{formatPKR(order.advanceAmount)}</p>
+              <p className="text-sm text-mist-400">Remaining to proceed</p>
+              <p className="font-display text-4xl font-bold text-gradient-solar">{formatPKR(remainingAmount)}</p>
             </div>
             <dl className="divide-y divide-white/8">
               <InfoRow label="Order">{order.orderId}</InfoRow>
               <InfoRow label={order.system?.custom ? 'System' : 'Package'}>{systemName(order)}</InfoRow>
               <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
+              <InfoRow label="Required advance">{formatPKR(order.advanceAmount)}</InfoRow>
+              <InfoRow label="Already received">{formatPKR(receivedAmount)}</InfoRow>
               <InfoRow label="Payment status"><PaymentStatusBadge status={status} /></InfoRow>
             </dl>
             <div className="space-y-3">
               <div>
                 <p className="label-caps text-[0.65rem]">Bank transfer details</p>
-                <p className="mt-1 text-sm text-mist-400">Transfer the exact advance amount, then attach the receipt screenshot.</p>
+                <p className="mt-1 text-sm text-mist-400">You may pay all or part of the remaining amount. Each approved credit is added to your order balance.</p>
               </div>
               {accounts.length ? (
                 <ul className="space-y-3">
@@ -211,7 +215,7 @@ export default function Payment() {
                 setAmount(e.target.value);
                 setErrors((er) => ({ ...er, amount: undefined }));
               }}
-              hint={`Enter the exact amount sent. Advance due: ${formatPKR(order.advanceAmount)}.`}
+              hint={`Enter the exact amount sent. Remaining to proceed: ${formatPKR(remainingAmount)}.`}
               error={errors.amount}
             />
             <FormField

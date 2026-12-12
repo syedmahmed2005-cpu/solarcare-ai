@@ -114,7 +114,7 @@ export function Badge({ tone = 'gray', children }) {
 }
 
 const ORDER_TONE = { pending: 'orange', payment_verified: 'sky', scheduled: 'sky', in_progress: 'sky', completed: 'green', cancelled: 'red' };
-const PAYMENT_TONE = { not_submitted: 'orange', submitted: 'sky', verified: 'green', rejected: 'red' };
+const PAYMENT_TONE = { not_submitted: 'orange', submitted: 'sky', partially_paid: 'orange', verified: 'green', rejected: 'red' };
 
 // Badge for an order status (Pending, Scheduled, …).
 export const OrderStatusBadge = ({ status }) => <Badge tone={ORDER_TONE[status]}>{ORDER_STATUS_LABELS[status] || status}</Badge>;

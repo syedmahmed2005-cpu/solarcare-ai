@@ -2,7 +2,7 @@
 // with theme toggle, user name and logout, and the page content.
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Menu, X, LogOut } from 'lucide-react';
+import { Bell, CheckCheck, Menu, X, LogOut } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -44,6 +44,49 @@ export default function DashboardLayout({ area }) {
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
   const [navCounts, setNavCounts] = useState({});
+  const [notifications, setNotifications] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!['admin', 'customer'].includes(area)) return undefined;
+    let cancelled = false;
+    async function refreshNotifications() {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const result = await api('/notifications');
+        if (!cancelled) {
+          setNotifications(result.notifications || []);
+          setUnread(result.unread || 0);
+        }
+      } catch {
+        // Notification badges must never block the dashboard.
+      }
+    }
+    refreshNotifications();
+    const timer = window.setInterval(refreshNotifications, 30000);
+    window.addEventListener('focus', refreshNotifications);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshNotifications);
+    };
+  }, [area, pathname]);
+
+  async function readNotification(item) {
+    if (!item.read) {
+      await api(`/notifications/${item._id}/read`, { method: 'PATCH' }).catch(() => undefined);
+      setNotifications((items) => items.map((entry) => entry._id === item._id ? { ...entry, read: true } : entry));
+      setUnread((count) => Math.max(0, count - 1));
+    }
+    setNotificationsOpen(false);
+  }
+
+  async function readAllNotifications() {
+    await api('/notifications/read-all', { method: 'PATCH' });
+    setNotifications((items) => items.map((item) => ({ ...item, read: true })));
+    setUnread(0);
+  }
 
   // Refresh actionable admin counts on load, route changes, focus and every 15 seconds.
   useEffect(() => {
@@ -144,6 +187,39 @@ export default function DashboardLayout({ area }) {
           <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-3">
+          {['admin', 'customer'].includes(area) && (
+            <div className="relative">
+              <button type="button" className="btn-ghost relative px-2.5" onClick={() => setNotificationsOpen((value) => !value)} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+                <Bell className="h-4.5 w-4.5" />
+                {unread > 0 && <span className="absolute -right-0.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[0.6rem] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}
+              </button>
+              {notificationsOpen && (
+                <div className="absolute right-0 top-12 z-50 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/10 bg-navy-950 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+                    <p className="font-semibold text-white">Notifications</p>
+                    {unread > 0 && <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-leaf-fg" onClick={readAllNotifications}><CheckCheck className="h-3.5 w-3.5" /> Mark all read</button>}
+                  </div>
+                  <div className="max-h-96 overflow-y-auto">
+                    {notifications.length === 0 && <p className="px-4 py-8 text-center text-sm text-mist-500">No notifications yet.</p>}
+                    {notifications.map((item) => {
+                      const content = (
+                        <div className={`border-b border-white/5 px-4 py-3 transition hover:bg-white/5 ${item.read ? '' : 'bg-leaf-500/8'}`}>
+                          <div className="flex gap-2">
+                            {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-leaf-400" />}
+                            <div>
+                              <p className="text-sm font-semibold text-white">{item.payload?.title || 'Update'}</p>
+                              <p className="mt-0.5 text-xs leading-5 text-mist-400">{item.text}</p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                      return item.payload?.link ? <Link key={item._id} to={item.payload.link} onClick={() => readNotification(item)}>{content}</Link> : <button key={item._id} type="button" className="block w-full text-left" onClick={() => readNotification(item)}>{content}</button>;
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <ThemeToggle className="px-2.5 sm:px-3" />
           <div className="hidden text-right sm:block">
             <p className="text-sm font-semibold text-white">{user?.name}</p>

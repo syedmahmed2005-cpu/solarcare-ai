@@ -68,6 +68,7 @@ export const ORDER_STATUS_LABELS = {
 export const PAYMENT_STATUS_LABELS = {
   not_submitted: 'Advance due',
   submitted: 'Awaiting verification',
+  partially_paid: 'Partially paid',
   verified: 'Verified',
   rejected: 'Rejected',
 };

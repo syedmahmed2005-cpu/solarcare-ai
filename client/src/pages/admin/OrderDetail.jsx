@@ -23,8 +23,12 @@ function PaymentReview({ order, onDone }) {
     if (action === 'reject' && reason.trim().length < 5) return setError('Explain the reason in a few words (at least 5 characters)');
     setBusy(true);
     try {
-      await api(`/admin/orders/${order.orderId}/payment/${action}`, { method: 'POST', body: action === 'reject' ? { reason } : {} });
-      onDone(action === 'approve' ? 'Payment approved. The receipt email is on its way to the customer.' : 'Payment rejected. The customer has been emailed the reason and can submit again.');
+      const result = await api(`/admin/orders/${order.orderId}/payment/${action}`, { method: 'POST', body: action === 'reject' ? { reason } : {} });
+      onDone(action === 'approve'
+        ? result.paymentProgress?.complete
+          ? 'Payment approved. The required amount is complete and the order can now be scheduled.'
+          : `Payment approved. ${formatPKR(result.paymentProgress?.remaining || 0)} is still required, so the order remains pending.`
+        : 'Payment rejected. The customer has been emailed the reason and can submit again.');
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -43,6 +47,8 @@ function PaymentReview({ order, onDone }) {
       )}
       <dl className="divide-y divide-white/8">
         <InfoRow label="Amount expected">{formatPKR(order.advanceAmount)} ({order.advancePercent}%)</InfoRow>
+        <InfoRow label="Already received">{formatPKR(pay.receivedAmount || 0)}</InfoRow>
+        <InfoRow label="Remaining before this approval">{formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))}</InfoRow>
         <InfoRow label="Amount submitted">{formatPKR(pay.amount ?? order.advanceAmount)}</InfoRow>
         <InfoRow label="Transaction reference"><span className="font-mono">{pay.reference}</span></InfoRow>
         <InfoRow label="Submitted">{formatDateTime(pay.submittedAt)}</InfoRow>
@@ -113,9 +119,7 @@ export default function AdminOrderDetail() {
   const order = data?.order;
   const customer = order?.customer;
   const paymentCheck = order?.payment?.verification || {};
-  const paymentReadyForAdmin = !paymentCheck.outcome
-    || (paymentCheck.attempts || 0) >= 3
-    || ['ambiguous', 'amount_mismatch', 'not_configured'].includes(paymentCheck.outcome);
+  const paymentReadyForAdmin = !paymentCheck.outcome || (paymentCheck.attempts || 0) >= 3;
 
   // Jump to the scheduling panel when opened from the Scheduling page.
   useEffect(() => {
@@ -161,7 +165,7 @@ export default function AdminOrderDetail() {
                 <Alert type="info">
                   {paymentCheck.outcome === 'checking'
                     ? 'A customer-requested payment check is currently running.'
-                    : `The customer can request another bank-email check after the 30-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
+                    : `The customer can request another bank-email check after the 60-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
                 </Alert>
               )}
 
