@@ -22,7 +22,9 @@ export default function OrderDetail() {
   const received = Number(pay.receivedAmount) || (['verified', 'fully_paid'].includes(pay.status) ? Number(pay.amount) || 0 : 0);
   const advanceRemaining = Math.max(0, (Number(order?.advanceAmount) || 0) - received);
   const totalRemaining = Math.max(0, (Number(order?.totalAmount) || 0) - received);
-  const canPay = order?.status !== 'cancelled' && pay.status !== 'submitted' && totalRemaining > 0;
+  const pendingReviewAmount = (order?.paymentReviews || []).filter((review) => review.status === 'pending').reduce((sum, review) => sum + (Number(review.amount) || 0), 0);
+  const availableToSubmit = Math.max(0, totalRemaining - pendingReviewAmount);
+  const canPay = order?.status !== 'cancelled' && pay.status !== 'submitted' && availableToSubmit > 0;
   const attempts = pay.verification?.attempts || 0;
   const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(pay.verification?.outcome) && attempts < 3;
   const retryAt = pay.verification?.nextRetryAt ? new Date(pay.verification.nextRetryAt).getTime() : 0;
@@ -94,6 +96,7 @@ export default function OrderDetail() {
                   <InfoRow label="Already received">{formatPKR(received)}</InfoRow>
                   <InfoRow label="Advance remaining">{formatPKR(advanceRemaining)}</InfoRow>
                   <InfoRow label="Total remaining">{formatPKR(totalRemaining)}</InfoRow>
+                  {pendingReviewAmount > 0 && <InfoRow label="Waiting for admin review">{formatPKR(pendingReviewAmount)}</InfoRow>}
                   {pay.amount != null && <InfoRow label="Amount submitted">{formatPKR(pay.amount)}</InfoRow>}
                   {pay.submittedAt && <InfoRow label="Submitted">{formatDate(pay.submittedAt, true)}</InfoRow>}
                   {pay.verifiedAt && <InfoRow label="Verified">{formatDate(pay.verifiedAt, true)}</InfoRow>}
@@ -131,13 +134,23 @@ export default function OrderDetail() {
                         : `No unique recent bank-email match was found${attempts ? ` after ${attempts} attempts` : ''}, so this payment is waiting for admin verification.`}
                   </Alert>
                 )}
+                {pendingReviewAmount > 0 && (
+                  <Alert type="info" className="mt-4">
+                    {formatPKR(pendingReviewAmount)} is in manual review. You do not need to wait—you may submit another payment now.
+                  </Alert>
+                )}
                 {retryMessage && <Alert type="success" className="mt-4">{retryMessage}</Alert>}
                 {retryError && <Alert type="error" className="mt-4">{retryError}</Alert>}
                 {retryAvailable && (
-                  <button type="button" className="btn-primary mt-4 w-full" onClick={retryVerification} disabled={retrying || retrySeconds > 0}>
-                    <RotateCcw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
-                    {retrying ? 'Checking Meezan email…' : retrySeconds > 0 ? `Retry in ${retrySeconds}s` : `Retry verification (${attempts + 1} of 3)`}
-                  </button>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <button type="button" className="btn-primary w-full" onClick={retryVerification} disabled={retrying || retrySeconds > 0}>
+                      <RotateCcw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
+                      {retrying ? 'Checking…' : retrySeconds > 0 ? `Retry in ${retrySeconds}s` : `Retry check (${attempts + 1} of 3)`}
+                    </button>
+                    <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-ghost w-full">
+                      <CreditCard className="h-4 w-4" /> Edit proof
+                    </Link>
+                  </div>
                 )}
                 {canPay && (
                   <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-primary mt-5 w-full">

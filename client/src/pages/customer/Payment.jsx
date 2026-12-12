@@ -2,7 +2,7 @@
 // amount and bank details, and uploads the payment screenshot.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Banknote, Check, Copy, FileImage, Landmark, Send, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { Banknote, Check, ClipboardPaste, Copy, FileImage, Landmark, Send, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatPKR, systemName } from '../../lib/format.js';
 import { Alert, ErrorState, BackLink, PaymentStatusBadge } from '../../components/ui.jsx';
@@ -64,12 +64,16 @@ export default function Payment() {
     || (['verified', 'fully_paid'].includes(status) ? Number(order?.payment?.amount) || 0 : 0);
   const advanceRemaining = Math.max(0, (Number(order?.advanceAmount) || 0) - receivedAmount);
   const totalRemaining = Math.max(0, (Number(order?.totalAmount) || 0) - receivedAmount);
-  const remainingAmount = advanceRemaining || totalRemaining;
-  const canPay = order?.status !== 'cancelled' && status !== 'submitted' && totalRemaining > 0;
+  const pendingReviewAmount = (order?.paymentReviews || []).filter((review) => review.status === 'pending').reduce((sum, review) => sum + (Number(review.amount) || 0), 0);
+  const availableToSubmit = Math.max(0, totalRemaining - pendingReviewAmount);
+  const remainingAmount = Math.min(advanceRemaining || totalRemaining, availableToSubmit);
+  const check = order?.payment?.verification || {};
+  const editingFailedProof = status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(check.outcome) && (check.attempts || 0) < 3;
+  const canPay = order?.status !== 'cancelled' && (status !== 'submitted' || editingFailedProof) && availableToSubmit > 0;
 
   useEffect(() => {
-    if (order?.advanceAmount != null) setAmount(String(remainingAmount));
-  }, [order?._id, remainingAmount]);
+    if (order?.advanceAmount != null) setAmount(String(editingFailedProof ? order.payment.amount : remainingAmount));
+  }, [order?._id, editingFailedProof, order?.payment?.amount, remainingAmount]);
 
   function chooseFile(f) {
     setErrors((er) => ({ ...er, screenshot: undefined }));
@@ -89,6 +93,26 @@ export default function Payment() {
     chooseFile(e.dataTransfer.files?.[0]);
   }
 
+  function onPaste(e) {
+    const image = [...(e.clipboardData?.items || [])].find((item) => item.type.startsWith('image/'));
+    if (!image) return;
+    e.preventDefault();
+    chooseFile(image.getAsFile());
+  }
+
+  async function pasteScreenshot() {
+    try {
+      const items = await navigator.clipboard.read();
+      const item = items.find((entry) => entry.types.some((type) => type.startsWith('image/')));
+      const type = item?.types.find((entry) => entry.startsWith('image/'));
+      if (!item || !type) return setErrors((current) => ({ ...current, screenshot: 'Copy an image first, then try Paste screenshot' }));
+      const blob = await item.getType(type);
+      chooseFile(new File([blob], `payment-${Date.now()}.${type.split('/')[1] || 'png'}`, { type }));
+    } catch {
+      setErrors((current) => ({ ...current, screenshot: 'Press Ctrl+V inside the screenshot box, or choose an image' }));
+    }
+  }
+
   async function copyDetail(value, key) {
     try {
       await navigator.clipboard.writeText(value);
@@ -105,13 +129,13 @@ export default function Payment() {
     const clientErrors = {};
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) clientErrors.amount = 'Enter the amount you paid';
-    if (numericAmount > totalRemaining) clientErrors.amount = `Enter no more than ${formatPKR(totalRemaining)}`;
-    if (!file) clientErrors.screenshot = 'Attach a screenshot of the payment';
+    if (numericAmount > availableToSubmit) clientErrors.amount = `Enter no more than ${formatPKR(availableToSubmit)}`;
+    if (!file && !editingFailedProof) clientErrors.screenshot = 'Attach a screenshot of the payment';
     if (Object.keys(clientErrors).length) return setErrors(clientErrors);
 
     const body = new FormData();
     body.append('amount', amount);
-    body.append('screenshot', file);
+    if (file) body.append('screenshot', file);
     setSubmitting(true);
     try {
       const result = await api(`/customer/orders/${order.orderId}/payment`, { method: 'POST', body });
@@ -247,6 +271,8 @@ export default function Payment() {
             </div>
 
             <div className="mt-4 space-y-4">
+              {editingFailedProof && <Alert type="info">The last automatic check did not find a match. You can correct the amount, replace the screenshot, or keep the screenshot and submit it again.</Alert>}
+              {pendingReviewAmount > 0 && <Alert type="info">{formatPKR(pendingReviewAmount)} is waiting for admin review. You can still submit another payment, up to {formatPKR(availableToSubmit)}.</Alert>}
               {status === 'rejected' && <Alert type="error">Previous proof rejected{order.payment?.rejectReason ? `: ${order.payment.rejectReason}` : '.'}</Alert>}
               {message && <Alert type="error">{message}</Alert>}
 
@@ -254,23 +280,24 @@ export default function Payment() {
                 <label htmlFor="field-amount" className="field-label">Amount paid</label>
                 <div className={`flex min-h-11 overflow-hidden rounded-xl border bg-navy-950/60 transition focus-within:ring-2 ${errors.amount ? 'border-red-400/70 focus-within:ring-red-400/25' : 'border-white/10 focus-within:border-leaf-500 focus-within:ring-leaf-500/25'}`}>
                   <span className="flex items-center border-r border-white/8 px-3 text-sm font-semibold text-mist-400">PKR</span>
-                  <input id="field-amount" name="amount" type="number" min="1" max={totalRemaining} step="0.01" inputMode="decimal" className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-semibold text-white outline-none" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} aria-invalid={Boolean(errors.amount)} />
+                  <input id="field-amount" name="amount" type="number" min="1" max={availableToSubmit} step="0.01" inputMode="decimal" className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-semibold text-white outline-none" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} aria-invalid={Boolean(errors.amount)} />
                 </div>
                 <p className={`mt-1.5 text-xs ${errors.amount ? 'text-danger-fg' : 'text-mist-500'}`}>{errors.amount || `${advanceRemaining > 0 ? 'Advance remaining' : 'Order balance'}: ${formatPKR(remainingAmount)}`}</p>
               </div>
 
               <div>
                 <span className="field-label">Payment screenshot</span>
-                <label htmlFor="screenshot" onDragEnter={(e) => { e.preventDefault(); setDragging(true); }} onDragOver={(e) => e.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition duration-150 motion-reduce:transition-none ${errors.screenshot ? 'border-red-400/70' : dragging ? 'border-leaf-500 bg-leaf-500/8' : 'border-white/18 bg-navy-950/25 hover:border-leaf-500/60 hover:bg-leaf-500/4'}`}>
-                  {preview ? (
-                    <img src={preview} alt="Payment screenshot preview" className="max-h-40 max-w-full rounded-lg object-contain" />
+                <label htmlFor="screenshot" tabIndex={0} onPaste={onPaste} onDragEnter={(e) => { e.preventDefault(); setDragging(true); }} onDragOver={(e) => e.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition duration-150 motion-reduce:transition-none ${errors.screenshot ? 'border-red-400/70' : dragging ? 'border-leaf-500 bg-leaf-500/8' : 'border-white/18 bg-navy-950/25 hover:border-leaf-500/60 hover:bg-leaf-500/4'}`}>
+                  {(preview || (editingFailedProof && order.payment?.proofUrl)) ? (
+                    <img src={preview || order.payment.proofUrl} alt="Payment screenshot preview" className="max-h-40 max-w-full rounded-lg object-contain" />
                   ) : (
                     <div className="flex h-12 w-12 items-center justify-center rounded-full bg-leaf-500/10 text-leaf-fg"><UploadCloud className="h-6 w-6" /></div>
                   )}
                   <span className="mt-3 text-sm font-semibold text-white">{file ? 'Replace screenshot' : 'Choose an image or drag and drop'}</span>
-                  <span className="mt-1 text-xs text-mist-500">JPG, PNG or WebP · Up to {MAX_MB} MB</span>
+                  <span className="mt-1 text-xs text-mist-500">Choose, drag and drop, or press Ctrl+V · JPG, PNG or WebP · Up to {MAX_MB} MB</span>
                 </label>
                 <input id="screenshot" name="screenshot" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onClick={(e) => { e.currentTarget.value = ''; }} onChange={onFile} />
+                <button type="button" onClick={pasteScreenshot} className="btn-ghost mt-2 w-full"><ClipboardPaste className="h-4 w-4" /> Paste screenshot</button>
                 {file && (
                   <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-navy-950/30 px-3 py-2 text-xs">
                     <span className="min-w-0 truncate text-mist-300">{file.name} · {(file.size / 1024).toFixed(0)} KB</span>
