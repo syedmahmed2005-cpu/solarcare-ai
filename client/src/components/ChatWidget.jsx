@@ -3,7 +3,7 @@
 // and falls back to the built-in SolarCare customer drawer if Chatwoot is not running yet.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Bot, ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
+import { ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
@@ -27,7 +27,7 @@ function DrawerMessage({ message, streaming = false, onStreamComplete }) {
   if (message.role === 'system') return <p className="mx-auto max-w-[90%] rounded-xl bg-leaf-500/10 px-3 py-2 text-center text-xs text-leaf-fg">{message.text}</p>;
   return (
     <div className={`flex gap-2 ${mine ? 'justify-end' : 'justify-start'}`}>
-      {!mine && <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-leaf-500/12 text-leaf-fg"><Bot className="h-3.5 w-3.5" /></span>}
+      {!mine && <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-leaf-500/25 bg-navy-950/75"><LogoMark className="h-6 w-6" /></span>}
       <div className={`max-w-[82%] rounded-2xl px-3 py-2.5 text-sm leading-5 ${mine ? 'rounded-tr-sm bg-leaf-600 text-ink' : 'rounded-tl-sm bg-navy-950/65 text-mist-200 ring-1 ring-white/8'}`}>
         <StreamingText text={message.text} active={streaming} onComplete={onStreamComplete} />
         {!mine && !streaming && message.sources?.length > 0 && <p className="mt-2 border-t border-white/8 pt-1.5 text-[0.65rem] text-mist-500">Sources: {message.sources.join(', ')}</p>}
@@ -258,7 +258,7 @@ export default function ChatWidget() {
                   </div>
                 )}
                 {messages.map((message, index) => <DrawerMessage key={`${message.at || 'message'}-${index}`} message={message} streaming={message.streamKey === streamingKey} onStreamComplete={() => setStreamingKey('')} />)}
-                {busy && <div className="flex items-center gap-2 text-xs text-mist-400"><Bot className="h-4 w-4 text-leaf-fg" /><span className="animate-pulse">Checking your account and guides…</span></div>}
+                {busy && <div className="flex items-center gap-2 text-xs text-mist-400"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-leaf-500/25 bg-navy-950/75"><LogoMark className="h-6 w-6" /></span><span className="animate-pulse">Checking your account and guides…</span></div>}
                 {suggestions.length > 0 && !escalation && !streamingKey && <div className="flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => send(suggestion)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[0.68rem] text-mist-300 hover:border-leaf-500/40">{suggestion}</button>)}</div>}
                 {escalation && !streamingKey && <div className="rounded-xl border border-solar-500/30 bg-solar-500/8 p-3"><p className="text-xs leading-5 text-solar-fg-soft">{escalation.reason || 'SolarCare support should take over this case.'}</p><Link to="/customer/assistant" onClick={() => setOpen(false)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-white">Continue in full assistant <Maximize2 className="h-3.5 w-3.5" /></Link></div>}
                 <div ref={endRef} />

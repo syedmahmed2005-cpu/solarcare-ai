@@ -2,11 +2,12 @@
 // an explicit customer-confirmed handoff to the existing support-ticket workflow.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Bot, ExternalLink, LifeBuoy, MessageCircle, Plus, Send, ShieldAlert, Sparkles, UserRound } from 'lucide-react';
+import { ExternalLink, LifeBuoy, MessageCircle, Plus, Send, ShieldAlert, Sparkles, UserRound } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { ORDER_STATUS_LABELS } from '../../lib/format.js';
 import { Alert, Badge, ErrorState, LoadingState } from '../../components/ui.jsx';
 import StreamingText from '../../components/StreamingText.jsx';
+import { LogoMark } from '../../components/Logo.jsx';
 
 const STARTERS = [
   'What is the status of my latest order?',
@@ -29,7 +30,7 @@ function Message({ message, streaming = false, onStreamComplete }) {
   }
   return (
     <div className={`flex gap-2.5 sm:gap-3 ${mine ? 'justify-end' : 'justify-start'}`}>
-      {!mine && <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-leaf-500/20 bg-leaf-500/12 text-leaf-fg shadow-sm"><Bot className="h-4 w-4" /></div>}
+      {!mine && <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-leaf-500/25 bg-navy-950/75 shadow-sm"><LogoMark className="h-8 w-8" /></div>}
       <div className={`min-w-0 max-w-[88%] rounded-2xl px-4 py-3.5 text-sm leading-7 shadow-sm sm:max-w-[76%] sm:px-5 ${mine ? 'rounded-tr-md bg-linear-to-br from-leaf-500 to-leaf-600 text-ink' : 'rounded-tl-md border border-white/8 bg-navy-950/55 text-mist-200'}`}>
         <StreamingText text={message.text} active={streaming} onComplete={onStreamComplete} />
         {!mine && !streaming && message.sources?.length > 0 && (
@@ -190,7 +191,7 @@ export default function CustomerAssistant() {
                 </div>
               )}
               {messages.map((message, index) => <Message key={`${message.at || 'message'}-${index}`} message={message} streaming={message.streamKey === streamingKey} onStreamComplete={() => setStreamingKey('')} />)}
-              {busy && <div className="flex items-center gap-3 text-sm text-mist-400"><Bot className="h-4 w-4 text-leaf-fg" /><span className="animate-pulse">Checking your account and approved guides…</span></div>}
+              {busy && <div className="flex items-center gap-3 text-sm text-mist-400"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-leaf-500/25 bg-navy-950/75"><LogoMark className="h-7 w-7" /></span><span className="animate-pulse">Checking your account and approved guides…</span></div>}
               {escalation && !streamingKey && (
                 <div className={`rounded-2xl border p-4 sm:ml-11 ${escalation.needsTechnician ? 'border-solar-500/35 bg-solar-500/8' : 'border-sky-500/35 bg-sky-500/8'}`}>
                   <div className="flex items-start gap-3">
