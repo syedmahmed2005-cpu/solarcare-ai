@@ -144,8 +144,8 @@ const formatDateTime = (d) =>
     : '—';
 
 // Payment verified -> customer, with a digital receipt
-export async function notifyPaymentVerified({ order, customer, pkg, progress }) {
-  const paidAmount = order.payment?.amount ?? order.advanceAmount;
+export async function notifyPaymentVerified({ order, customer, pkg, progress, payment = order.payment }) {
+  const paidAmount = payment?.amount ?? order.advanceAmount;
   const received = progress?.received ?? order.payment?.receivedAmount ?? paidAmount;
   const advanceRemaining = progress?.remaining ?? Math.max(0, order.advanceAmount - received);
   const totalRemaining = progress?.totalRemaining ?? Math.max(0, order.totalAmount - received);
@@ -278,7 +278,7 @@ export async function notifyTechnicianAssigned({ order, customer, pkg, technicia
 }
 
 // Payment proof submitted -> customer + admin
-export async function notifyPaymentProofReceived({ order, customer, pkg, notifyCustomer = true, notifyAdmin = true }) {
+export async function notifyPaymentProofReceived({ order, customer, pkg, notifyCustomer = true, notifyAdmin = true, payment = order.payment }) {
   const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
   const alreadyReceived = Number(order.payment?.receivedAmount) || 0;
   const rows = [
@@ -287,8 +287,8 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
     ['Advance expected', formatPKR(order.advanceAmount)],
     ['Already received', formatPKR(alreadyReceived)],
     ['Total order balance', formatPKR(Math.max(0, order.totalAmount - alreadyReceived))],
-    ['Amount submitted', formatPKR(order.payment.amount ?? order.advanceAmount)],
-    ['Submitted', formatDate(order.payment.submittedAt)],
+    ['Amount submitted', formatPKR(payment?.amount ?? order.advanceAmount)],
+    ['Submitted', formatDate(payment?.submittedAt)],
   ];
 
   const tasks = [];
@@ -317,7 +317,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
     to: adminNotificationEmail,
     toName: 'SolarCare Admin',
     type: 'payment_proof_admin',
-    subject: `Verify payment: ${order.orderId} — ${formatPKR(order.payment.amount ?? order.advanceAmount)}`,
+    subject: `Verify payment: ${order.orderId} — ${formatPKR(payment?.amount ?? order.advanceAmount)}`,
     payload: { orderId: order.orderId },
     content: {
       preheader: `${customer.name} submitted a payment proof for ${order.orderId}.`,
@@ -325,7 +325,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
       title: 'New payment proof to verify',
       paragraphs: [`${customer.name} has submitted a payment proof. Please check the amount and screenshot, then approve or reject it.`],
       rows: [['Customer', `${customer.name} · ${customer.phone || ''} · ${customer.email}`], ...rows],
-      highlight: order.payment.proofUrl ? `Screenshot: ${order.payment.proofUrl}` : undefined,
+      highlight: payment?.proofUrl ? `Screenshot: ${payment.proofUrl}` : undefined,
       cta: { text: 'Open payment verification', url: `${clientUrl()}/admin/payments` },
     },
   }));

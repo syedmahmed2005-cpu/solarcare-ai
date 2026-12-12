@@ -35,11 +35,11 @@ function canRetryEmailCheck(check = {}) {
   return canRetryPaymentVerification(check);
 }
 
-function notifyPaymentReviewQueue(order) {
+function notifyPaymentReviewQueue(order, review = order.payment) {
   return notifyAdmins({
     type: 'payment_review_required',
     title: 'Payment needs manual review',
-    text: `${order.orderId}: ${order.payment.amount} PKR needs approval after three unsuccessful checks.`,
+    text: `${order.orderId}: ${review.amount} PKR needs approval after three unsuccessful checks.`,
     link: `/admin/orders/${order.orderId}`,
     payload: { orderId: order.orderId },
   });
@@ -69,6 +69,7 @@ async function runPaymentEmailCheck(order) {
       $or: [
         { _id: { $ne: order._id }, 'payment.verification.emailFingerprint': result.emailFingerprint },
         { 'paymentHistory.emailFingerprint': result.emailFingerprint },
+        { 'paymentReviews.verification.emailFingerprint': result.emailFingerprint },
       ],
     });
     if (alreadyUsed) result = { outcome: 'ambiguous', checkedAt: result.checkedAt, attempts: result.attempts };
@@ -84,6 +85,36 @@ async function runPaymentEmailCheck(order) {
     'payment.verification.emailFingerprint': result.emailFingerprint,
   });
   return result;
+}
+
+function settledPaymentStatus(order) {
+  const balance = orderWalletLine(order);
+  if (balance.paidInFull) return 'fully_paid';
+  if (balance.advanceComplete) return 'verified';
+  return balance.receivedAmount > 0 ? 'partially_paid' : 'not_submitted';
+}
+
+// Moves an exhausted proof into the independent admin queue and frees the
+// active submission slot for another customer payment.
+function queuePaymentForAdmin(order) {
+  const review = order.paymentReviews.create({
+    reference: order.payment.reference,
+    amount: order.payment.amount,
+    proofUrl: order.payment.proofUrl,
+    submittedAt: order.payment.submittedAt,
+    status: 'pending',
+    verification: order.payment.verification?.toObject?.() || order.payment.verification,
+  });
+  order.paymentReviews.push(review);
+  order.set({
+    'payment.status': settledPaymentStatus(order),
+    'payment.reference': undefined,
+    'payment.amount': undefined,
+    'payment.proofUrl': undefined,
+    'payment.submittedAt': undefined,
+    'payment.verification': {},
+  });
+  return review;
 }
 
 // Finalises a unique match, or safely converts a concurrent duplicate fingerprint to admin review.
@@ -250,8 +281,14 @@ export async function submitPayment(req, res) {
   const balance = orderWalletLine(order);
   if (order.status === 'cancelled') throw ApiError.conflict('Payments cannot be added to a cancelled order');
   if (balance.paidInFull) throw ApiError.conflict('This order has already been paid in full');
-  if (order.payment?.status === 'submitted') throw ApiError.conflict('Your payment proof is already waiting for verification');
-  if (!req.file) {
+  const currentCheck = order.payment?.verification || {};
+  const replacingFailedProof = order.payment?.status === 'submitted'
+    && RETRYABLE_EMAIL_OUTCOMES.includes(currentCheck.outcome)
+    && (currentCheck.attempts || 0) < PAYMENT_EMAIL_ATTEMPTS;
+  if (order.payment?.status === 'submitted' && !replacingFailedProof) {
+    throw ApiError.conflict('A verification check is currently in progress. Please wait for it to finish.');
+  }
+  if (!req.file && !replacingFailedProof) {
     throw ApiError.badRequest('Please attach a screenshot of the payment', [{ field: 'screenshot', message: 'Attach a screenshot of the payment' }]);
   }
 
@@ -259,18 +296,22 @@ export async function submitPayment(req, res) {
   // submission id for the audit trail without asking them to transcribe a bank reference.
   const reference = `PAY-${order.orderId}-${Date.now().toString(36).toUpperCase()}`;
   const amount = req.body.amount;
-  if (Math.round(amount * 100) > Math.round(balance.totalRemaining * 100)) {
-    throw ApiError.badRequest(`The entered amount is more than the remaining order balance of PKR ${balance.totalRemaining.toLocaleString('en-PK')}`, [
+  const maximum = balance.availableToSubmit;
+  if (Math.round(amount * 100) > Math.round(maximum * 100)) {
+    throw ApiError.badRequest(`The entered amount is more than the available order balance of PKR ${maximum.toLocaleString('en-PK')}`, [
       { field: 'amount', message: 'Enter no more than the remaining order balance' },
     ]);
   }
-  const upload = await uploadBuffer(req.file.buffer, { folder: 'solarcare/payment-proofs', public_id: `${order.orderId}-${Date.now()}` });
+  const upload = req.file
+    ? await uploadBuffer(req.file.buffer, { folder: 'solarcare/payment-proofs', public_id: `${order.orderId}-${Date.now()}` })
+    : null;
+  const proofUrl = upload?.secure_url || order.payment.proofUrl;
 
   order.set({
     'payment.receivedAmount': balance.receivedAmount,
     'payment.reference': reference,
     'payment.amount': amount,
-    'payment.proofUrl': upload.secure_url,
+    'payment.proofUrl': proofUrl,
     'payment.status': 'submitted',
     'payment.submittedAt': new Date(),
     'payment.rejectReason': undefined,
@@ -280,7 +321,10 @@ export async function submitPayment(req, res) {
     'payment.verification.matchedEmailAt': undefined,
     'payment.verification.emailFingerprint': undefined,
   });
-  order.paymentHistory.push({ action: 'submitted', reference, amount, proofUrl: upload.secure_url, by: req.user._id });
+  order.paymentHistory.push({
+    action: 'submitted', reference, amount, proofUrl, by: req.user._id,
+    note: replacingFailedProof ? 'Customer replaced the amount and screenshot after an unsuccessful check' : undefined,
+  });
   await order.save();
 
   const emailCheck = await runPaymentEmailCheck(order);
@@ -296,13 +340,17 @@ export async function submitPayment(req, res) {
         order: result.order,
       });
     }
-    runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false }), 'payment_proof admin email');
-    runInBackground(notifyPaymentReviewQueue(result.order), 'payment admin in-app notification');
+    const review = queuePaymentForAdmin(result.order);
+    await result.order.save();
+    runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false, payment: review }), 'payment_proof admin email');
+    runInBackground(notifyPaymentReviewQueue(result.order, review), 'payment admin in-app notification');
     return res.json({ success: true, autoVerified: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
 
-  await order.save();
+  let queuedReview;
   const retryAvailable = canRetryEmailCheck(emailCheck);
+  if (!retryAvailable) queuedReview = queuePaymentForAdmin(order);
+  await order.save();
   runInBackground(
     notifyPaymentProofReceived({
       order,
@@ -310,10 +358,11 @@ export async function submitPayment(req, res) {
       pkg: emailSystem(order, order.package),
       notifyCustomer: false,
       notifyAdmin: !retryAvailable,
+      payment: queuedReview || order.payment,
     }),
     'payment_proof emails',
   );
-  if (!retryAvailable) runInBackground(notifyPaymentReviewQueue(order), 'payment admin in-app notification');
+  if (!retryAvailable) runInBackground(notifyPaymentReviewQueue(order, queuedReview), 'payment admin in-app notification');
   return res.json({
     success: true,
     autoVerified: false,
@@ -369,22 +418,26 @@ export async function retryPaymentVerification(req, res) {
         order: result.order,
       });
     }
+    const review = queuePaymentForAdmin(result.order);
+    await result.order.save();
     runInBackground(
-      notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false }),
+      notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false, payment: review }),
       'payment_proof admin email',
     );
-    runInBackground(notifyPaymentReviewQueue(result.order), 'payment admin in-app notification');
+    runInBackground(notifyPaymentReviewQueue(result.order, review), 'payment admin in-app notification');
     return res.json({ success: true, autoVerified: false, retryAvailable: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
 
-  await order.save();
   const retryAvailable = canRetryEmailCheck(emailCheck);
+  let queuedReview;
+  if (!retryAvailable) queuedReview = queuePaymentForAdmin(order);
+  await order.save();
   if (!retryAvailable) {
     runInBackground(
-      notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package), notifyCustomer: false }),
+      notifyPaymentProofReceived({ order, customer: req.user, pkg: emailSystem(order, order.package), notifyCustomer: false, payment: queuedReview }),
       'payment_proof admin email',
     );
-    runInBackground(notifyPaymentReviewQueue(order), 'payment admin in-app notification');
+    runInBackground(notifyPaymentReviewQueue(order, queuedReview), 'payment admin in-app notification');
   }
   return res.json({
     success: true,
@@ -519,24 +572,31 @@ async function findOrder(param) {
 export async function listOrders(req, res) {
   const { status, payment, q } = req.query;
   const filter = {};
+  const conditions = [];
   if (status && ORDER_STATUSES.includes(status)) filter.status = status;
   if (payment && PAYMENT_STATUSES.includes(payment)) {
-    filter['payment.status'] = payment;
     if (payment === 'submitted') {
-      filter.$and = [{
+      conditions.push({
         $or: [
-          { 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } },
-          { 'payment.verification.outcome': { $exists: false } },
+          { 'paymentReviews': { $elemMatch: { status: 'pending' } } },
+          {
+            'payment.status': 'submitted',
+            $or: [
+              { 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } },
+              { 'payment.verification.outcome': { $exists: false } },
+            ],
+          },
         ],
-      }];
-    }
+      });
+    } else filter['payment.status'] = payment;
   }
 
   if (q && String(q).trim()) {
     const search = new RegExp(escapeRegex(String(q).trim()), 'i');
     const customers = await User.find({ role: 'customer', $or: [{ name: search }, { email: search }, { phone: search }] }, '_id').lean();
-    filter.$or = [{ orderId: search }, { customer: { $in: customers.map((c) => c._id) } }];
+    conditions.push({ $or: [{ orderId: search }, { customer: { $in: customers.map((c) => c._id) } }] });
   }
+  if (conditions.length) filter.$and = conditions;
 
   const [orders, counts] = await Promise.all([
     Order.find(filter)
@@ -558,6 +618,7 @@ export async function getOrder(req, res) {
     { path: 'statusHistory.by', select: 'name role' },
     { path: 'paymentHistory.by', select: 'name role' },
     { path: 'payment.verifiedBy', select: 'name' },
+    { path: 'paymentReviews.reviewedBy', select: 'name' },
     { path: 'installation.technician', select: 'name phone email' },
     { path: 'installation.appointment' },
     { path: 'quote', select: 'inputs result.recommendedKw result.requiredKw createdAt' },
@@ -576,31 +637,34 @@ function requireSubmittedProof(order) {
 }
 
 // Shared state transition for a manual approval or a unique Gmail/Meezan match.
-async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
-  requireSubmittedProof(order);
+async function verifyPayment(order, submission, { method, customer, verifiedBy, consumeCurrent = false }) {
+  if (!submission) throw ApiError.conflict('There is no payment proof waiting for verification');
   const now = new Date();
   const automated = method === 'gmail_meezan';
   const previousStatus = order.status;
-  const progress = paymentProgress(order, order.payment.amount);
-  order.set({
-    'payment.status': progress.paidInFull ? 'fully_paid' : progress.complete ? 'verified' : 'partially_paid',
+  const progress = paymentProgress(order, submission.amount);
+  const update = {
     'payment.receivedAmount': progress.received,
     'payment.verifiedBy': verifiedBy,
     'payment.verifiedAt': now,
     'payment.rejectReason': undefined,
     'payment.receiptNo': order.payment.receiptNo || `RC-${order.orderId.slice(3)}`,
-    'payment.verification.method': method,
     status: previousStatus === 'pending' && progress.complete ? 'payment_verified' : previousStatus,
-  });
+  };
+  if (consumeCurrent || order.payment?.status !== 'submitted') {
+    update['payment.status'] = progress.paidInFull ? 'fully_paid' : progress.complete ? 'verified' : 'partially_paid';
+  }
+  if (consumeCurrent) update['payment.verification.method'] = method;
+  order.set(update);
   order.paymentHistory.push({
     action: 'verified',
-    reference: order.payment.reference,
-    amount: order.payment.amount,
-    proofUrl: order.payment.proofUrl,
+    reference: submission.reference,
+    amount: submission.amount,
+    proofUrl: submission.proofUrl,
     note: automated ? 'Auto-verified from a unique recent Meezan credit email' : 'Approved by admin',
     receivedTotal: progress.received,
     remainingAmount: progress.totalRemaining,
-    emailFingerprint: automated ? order.payment.verification?.emailFingerprint : undefined,
+    emailFingerprint: automated ? submission.verification?.emailFingerprint : undefined,
     by: verifiedBy,
     at: now,
   });
@@ -613,7 +677,7 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
     });
   }
   await order.save();
-  runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package), progress }), 'payment_verified email');
+  runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package), progress, payment: submission }), 'payment_verified email');
   runInBackground(createInAppNotification({
     userId: customer._id,
     type: progress.paidInFull ? 'order_paid_in_full' : progress.advanceJustCompleted ? 'payment_verified' : 'payment_partially_verified',
@@ -621,13 +685,18 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
     text: progress.paidInFull
       ? `Your full payment for ${order.orderId} is complete.`
       : progress.complete
-        ? `${order.payment.amount} PKR was approved. Your advance is complete and ${progress.totalRemaining} PKR remains on the order.`
-        : `${order.payment.amount} PKR was approved. Pay ${progress.remaining} PKR more to complete the advance for ${order.orderId}.`,
+        ? `${submission.amount} PKR was approved. Your advance is complete and ${progress.totalRemaining} PKR remains on the order.`
+        : `${submission.amount} PKR was approved. Pay ${progress.remaining} PKR more to complete the advance for ${order.orderId}.`,
     link: '/customer/wallet',
     payload: { orderId: order.orderId, received: progress.received, advanceRemaining: progress.remaining, totalRemaining: progress.totalRemaining },
   }), 'payment in-app notification');
   if (progress.advanceJustCompleted) emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
   return progress;
+}
+
+async function verifySubmittedPayment(order, options) {
+  requireSubmittedProof(order);
+  return verifyPayment(order, order.payment, { ...options, consumeCurrent: true });
 }
 
 // POST /api/admin/orders/:orderId/payment/approve — Payment Verified + receipt email.
@@ -647,6 +716,38 @@ export async function rejectPayment(req, res) {
   order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, amount: order.payment.amount, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
   await order.save();
 
+  runInBackground(createInAppNotification({ userId: order.customer._id, type: 'payment_rejected', title: 'Payment proof rejected', text: `Your payment proof for ${order.orderId} was rejected: ${req.body.reason}`, link: `/customer/orders/${order.orderId}` }), 'payment rejected in-app notification');
+  emitPaymentRejected({ order, customer: order.customer });
+  res.json({ success: true, order });
+}
+
+function pendingReview(order, reviewId) {
+  const review = order.paymentReviews?.id(reviewId);
+  if (!review || review.status !== 'pending') throw ApiError.conflict('This payment proof is no longer waiting for verification');
+  return review;
+}
+
+// Admin decisions for queued proofs do not disturb a newer active customer attempt.
+export async function approvePaymentReview(req, res) {
+  const order = await findOrder(req.params.orderId);
+  const review = pendingReview(order, req.params.reviewId);
+  review.status = 'approved';
+  review.reviewedBy = req.user._id;
+  review.reviewedAt = new Date();
+  const progress = await verifyPayment(order, review, { method: 'admin', customer: order.customer, verifiedBy: req.user._id });
+  res.json({ success: true, order, paymentProgress: progress });
+}
+
+export async function rejectPaymentReview(req, res) {
+  const order = await findOrder(req.params.orderId);
+  const review = pendingReview(order, req.params.reviewId);
+  const now = new Date();
+  review.status = 'rejected';
+  review.reviewedBy = req.user._id;
+  review.reviewedAt = now;
+  review.rejectReason = req.body.reason;
+  order.paymentHistory.push({ action: 'rejected', reference: review.reference, amount: review.amount, proofUrl: review.proofUrl, note: req.body.reason, by: req.user._id, at: now });
+  await order.save();
   runInBackground(createInAppNotification({ userId: order.customer._id, type: 'payment_rejected', title: 'Payment proof rejected', text: `Your payment proof for ${order.orderId} was rejected: ${req.body.reason}`, link: `/customer/orders/${order.orderId}` }), 'payment rejected in-app notification');
   emitPaymentRejected({ order, customer: order.customer });
   res.json({ success: true, order });

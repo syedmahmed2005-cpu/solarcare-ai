@@ -6,7 +6,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
   createOrder, listMyOrders, getMyOrder, getMyWallet, submitPayment, retryPaymentVerification, listMyReceipts, getMyReceipt, getMyServiceHistory,
-  listOrders, getOrder, approvePayment, rejectPayment, getScheduleSuggestions, scheduleOrder,
+  listOrders, getOrder, approvePayment, rejectPayment, approvePaymentReview, rejectPaymentReview, getScheduleSuggestions, scheduleOrder,
 } from '../controllers/orders.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -85,6 +85,8 @@ router.get('/admin/orders', allow('admin'), listOrders);
 router.get('/admin/orders/:orderId', allow('admin'), getOrder);
 router.post('/admin/orders/:orderId/payment/approve', allow('admin'), approvePayment);
 router.post('/admin/orders/:orderId/payment/reject', allow('admin'), validate(rejectPaymentSchema), rejectPayment);
+router.post('/admin/orders/:orderId/payment-reviews/:reviewId/approve', allow('admin'), approvePaymentReview);
+router.post('/admin/orders/:orderId/payment-reviews/:reviewId/reject', allow('admin'), validate(rejectPaymentSchema), rejectPaymentReview);
 router.get('/admin/orders/:orderId/schedule-suggestions', allow('admin'), getScheduleSuggestions);
 router.post('/admin/orders/:orderId/schedule', allow('admin'), validate(scheduleSchema), scheduleOrder);
 

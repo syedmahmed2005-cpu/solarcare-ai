@@ -86,6 +86,28 @@ const orderSchema = new mongoose.Schema(
         at: { type: Date, default: Date.now },
       },
     ],
+    // Proofs that exhausted automatic checks wait here independently. Keeping
+    // them out of `payment` lets the customer submit another instalment while
+    // an earlier proof is awaiting an admin decision.
+    paymentReviews: [
+      {
+        reference: String,
+        amount: { type: Number, min: 0 },
+        proofUrl: String,
+        submittedAt: Date,
+        status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+        verification: {
+          outcome: String,
+          attempts: Number,
+          checkedAt: Date,
+          matchedEmailAt: Date,
+          emailFingerprint: String,
+        },
+        reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        reviewedAt: Date,
+        rejectReason: String,
+      },
+    ],
     installation: {
       technician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },

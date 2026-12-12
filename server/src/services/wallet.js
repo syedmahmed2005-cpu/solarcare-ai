@@ -16,6 +16,10 @@ export function orderWalletLine(order) {
   const receivedAmount = receivedForOrder(order);
   const advanceRemaining = Math.max(0, roundMoney(advanceAmount - receivedAmount));
   const totalRemaining = Math.max(0, roundMoney(totalAmount - receivedAmount));
+  const pendingReviewAmount = roundMoney((order.paymentReviews || [])
+    .filter((review) => review.status === 'pending')
+    .reduce((total, review) => total + (Number(review.amount) || 0), 0));
+  const availableToSubmit = Math.max(0, roundMoney(totalRemaining - pendingReviewAmount));
   return {
     orderId: order.orderId,
     totalAmount,
@@ -23,6 +27,8 @@ export function orderWalletLine(order) {
     receivedAmount,
     advanceRemaining,
     totalRemaining,
+    pendingReviewAmount,
+    availableToSubmit,
     nextPaymentAmount: advanceRemaining || totalRemaining,
     advanceComplete: advanceRemaining === 0,
     paidInFull: totalRemaining === 0,

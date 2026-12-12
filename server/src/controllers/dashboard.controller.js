@@ -20,8 +20,13 @@ import { walletSummary } from '../services/wallet.js';
 
 const PK_TIMEZONE = '+05:00';
 const PAYMENT_ADMIN_FILTER = {
-  'payment.status': 'submitted',
-  $or: [{ 'payment.verification.attempts': { $gte: 3 } }, { 'payment.verification.outcome': { $exists: false } }],
+  $or: [
+    { paymentReviews: { $elemMatch: { status: 'pending' } } },
+    {
+      'payment.status': 'submitted',
+      $or: [{ 'payment.verification.attempts': { $gte: 3 } }, { 'payment.verification.outcome': { $exists: false } }],
+    },
+  ],
 };
 
 // GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
