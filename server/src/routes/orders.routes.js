@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
-  createOrder, listMyOrders, getMyOrder, submitPayment, retryPaymentVerification, listMyReceipts, getMyReceipt, getMyServiceHistory,
+  createOrder, listMyOrders, getMyOrder, getMyWallet, submitPayment, retryPaymentVerification, listMyReceipts, getMyReceipt, getMyServiceHistory,
   listOrders, getOrder, approvePayment, rejectPayment, getScheduleSuggestions, scheduleOrder,
 } from '../controllers/orders.controller.js';
 import { allow } from '../middleware/auth.js';
@@ -48,12 +48,6 @@ const paymentSchema = z.object({
     .transform(Number)
     .refine((value) => value > 0, { error: 'Enter an amount greater than zero' })
     .refine((value) => value <= 100000000, { error: 'The payment amount is too large' }),
-  reference: z
-    .string({ error: 'Enter the transaction reference' })
-    .trim()
-    .min(4, { error: 'The transaction reference must be at least 4 characters' })
-    .max(60, { error: 'The transaction reference is too long' })
-    .regex(/^[A-Za-z0-9\-/# ]+$/, { error: 'Use only letters, numbers, spaces, - / or #' }),
 });
 
 // Admin: reject a payment proof.
@@ -79,6 +73,7 @@ const router = Router();
 router.post('/customer/orders', allow('customer'), validate(createOrderSchema), createOrder);
 router.get('/customer/orders', allow('customer'), listMyOrders);
 router.get('/customer/orders/:orderId', allow('customer'), getMyOrder);
+router.get('/customer/wallet', allow('customer'), getMyWallet);
 router.post('/customer/orders/:orderId/payment', allow('customer'), uploadImage.single('screenshot'), validate(paymentSchema), submitPayment);
 router.post('/customer/orders/:orderId/payment/retry', allow('customer'), retryPaymentVerification);
 router.get('/customer/receipts', allow('customer'), listMyReceipts);

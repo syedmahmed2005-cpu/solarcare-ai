@@ -19,9 +19,12 @@ export default function OrderDetail() {
   const [now, setNow] = useState(Date.now());
   const order = data?.order;
   const pay = order?.payment || {};
-  const canPay = order?.status === 'pending' && ['not_submitted', 'partially_paid', 'rejected'].includes(pay.status || 'not_submitted');
+  const received = Number(pay.receivedAmount) || (['verified', 'fully_paid'].includes(pay.status) ? Number(pay.amount) || 0 : 0);
+  const advanceRemaining = Math.max(0, (Number(order?.advanceAmount) || 0) - received);
+  const totalRemaining = Math.max(0, (Number(order?.totalAmount) || 0) - received);
+  const canPay = order?.status !== 'cancelled' && pay.status !== 'submitted' && totalRemaining > 0;
   const attempts = pay.verification?.attempts || 0;
-  const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable'].includes(pay.verification?.outcome) && attempts < 3;
+  const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(pay.verification?.outcome) && attempts < 3;
   const retryAt = pay.verification?.nextRetryAt ? new Date(pay.verification.nextRetryAt).getTime() : 0;
   const retrySeconds = retryAvailable ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
 
@@ -37,7 +40,7 @@ export default function OrderDetail() {
     setRetryError('');
     try {
       const result = await api(`/customer/orders/${order.orderId}/payment/retry`, { method: 'POST' });
-      setRetryMessage(result.message);
+      setRetryMessage(result.autoVerified ? result.message : '');
       setNow(Date.now());
       reload();
     } catch (requestError) {
@@ -83,15 +86,15 @@ export default function OrderDetail() {
             <div className="space-y-6">
               <div className="card">
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg font-semibold">Advance payment</h2>
+                  <h2 className="text-lg font-semibold">Order payments</h2>
                   <PaymentStatusBadge status={pay.status} />
                 </div>
                 <dl className="mt-4 divide-y divide-white/8">
                   <InfoRow label={`Advance (${order.advancePercent}%)`}>{formatPKR(order.advanceAmount)}</InfoRow>
-                  <InfoRow label="Already received">{formatPKR(pay.receivedAmount || 0)}</InfoRow>
-                  <InfoRow label="Remaining to proceed">{formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))}</InfoRow>
+                  <InfoRow label="Already received">{formatPKR(received)}</InfoRow>
+                  <InfoRow label="Advance remaining">{formatPKR(advanceRemaining)}</InfoRow>
+                  <InfoRow label="Total remaining">{formatPKR(totalRemaining)}</InfoRow>
                   {pay.amount != null && <InfoRow label="Amount submitted">{formatPKR(pay.amount)}</InfoRow>}
-                  {pay.reference && <InfoRow label="Transaction reference">{pay.reference}</InfoRow>}
                   {pay.submittedAt && <InfoRow label="Submitted">{formatDate(pay.submittedAt, true)}</InfoRow>}
                   {pay.verifiedAt && <InfoRow label="Verified">{formatDate(pay.verifiedAt, true)}</InfoRow>}
                   {pay.proofUrl && (
@@ -109,7 +112,14 @@ export default function OrderDetail() {
                 )}
                 {pay.status === 'partially_paid' && (
                   <Alert type="info" className="mt-4">
-                    Your payment was approved. Pay the remaining {formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))} to proceed with your order.
+                    Your payment was approved. {advanceRemaining > 0
+                      ? `Pay ${formatPKR(advanceRemaining)} more to complete the advance and proceed.`
+                      : `Your advance is complete. The total order balance is ${formatPKR(totalRemaining)}.`}
+                  </Alert>
+                )}
+                {pay.status === 'verified' && totalRemaining > 0 && (
+                  <Alert type="info" className="mt-4">
+                    Your advance is complete and the order can proceed. You can pay the remaining {formatPKR(totalRemaining)} from your wallet.
                   </Alert>
                 )}
                 {pay.status === 'submitted' && (
@@ -131,7 +141,7 @@ export default function OrderDetail() {
                 )}
                 {canPay && (
                   <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-primary mt-5 w-full">
-                    <CreditCard className="h-4 w-4" /> {pay.status === 'partially_paid' ? 'Pay remaining amount' : 'Submit advance payment'}
+                    <CreditCard className="h-4 w-4" /> {advanceRemaining > 0 ? 'Pay remaining advance' : 'Pay order balance'}
                   </Link>
                 )}
               </div>

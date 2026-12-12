@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Calculator, ClipboardList, CreditCard, ShieldCheck, Receipt, History,
   LifeBuoy, MessageCircle, Star, CalendarDays, CalendarClock, Briefcase, Users,
   FileText, Wrench, Boxes, UserCog, BookOpen, Settings, Sun,
-  MapPinned, MessageSquare, Smartphone,
+  MapPinned, MessageSquare, Smartphone, WalletCards,
 } from 'lucide-react';
 
 // Public navbar links. `to` = a separate page (active by route);
@@ -33,7 +33,8 @@ export const AREAS = {
       { path: '', label: 'Overview', icon: LayoutDashboard, summary: 'Your orders, payment status and next steps at a glance.', day: 1 },
       { path: 'quote', label: 'Quote & Order', icon: Calculator, summary: 'Save a quote from the requirement form and place an order with your installation address and preferred date.', day: 1 },
       { path: 'orders', label: 'My Orders', icon: ClipboardList, summary: 'Track every order: Pending → Payment Verified → Scheduled → In Progress → Completed.', day: 1 },
-      { path: 'payments', label: 'Payments', icon: CreditCard, summary: 'Submit the advance payment transaction reference and upload the screenshot.', day: 1 },
+      { path: 'payments', label: 'Payments', icon: CreditCard, summary: 'Enter the paid amount and upload a clear payment screenshot.', day: 1 },
+      { path: 'wallet', label: 'Wallet', icon: WalletCards, summary: 'See verified payments, advance due and the full remaining balance for every order.', day: 1 },
       { path: 'warranty', label: 'Warranty', icon: ShieldCheck, summary: 'Warranty cards for your panels, inverter, battery and installation.', day: 2 },
       { path: 'receipts', label: 'Receipts', icon: Receipt, summary: 'Digital receipts for payments and completed installations.', day: 2 },
       { path: 'service-history', label: 'Service History', icon: History, summary: 'Every installation and service visit on your system.', day: 2 },

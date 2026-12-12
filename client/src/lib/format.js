@@ -70,6 +70,7 @@ export const PAYMENT_STATUS_LABELS = {
   submitted: 'Awaiting verification',
   partially_paid: 'Partially paid',
   verified: 'Verified',
+  fully_paid: 'Paid in full',
   rejected: 'Rejected',
 };
 

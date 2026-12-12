@@ -19,6 +19,7 @@ import Orders from './pages/customer/Orders.jsx';
 import OrderDetail from './pages/customer/OrderDetail.jsx';
 import Payment from './pages/customer/Payment.jsx';
 import Payments from './pages/customer/Payments.jsx';
+import Wallet from './pages/customer/Wallet.jsx';
 import CustomerTickets from './pages/customer/Tickets.jsx';
 import NewTicket from './pages/customer/NewTicket.jsx';
 import CustomerTicketDetail from './pages/customer/TicketDetail.jsx';
@@ -70,6 +71,7 @@ const BUILT_PAGES = {
     quote: QuotePage,
     orders: Orders,
     payments: Payments,
+    wallet: Wallet,
     tickets: CustomerTickets,
     warranty: CustomerWarranty,
     receipts: CustomerReceipts,

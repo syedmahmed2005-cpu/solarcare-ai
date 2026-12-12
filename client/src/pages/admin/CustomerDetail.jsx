@@ -64,7 +64,7 @@ export default function AdminCustomerDetail() {
                         <span>
                           <Badge tone={ACTION_TONE[p.action]}>{p.action}</Badge>{' '}
                           <span className="text-white">{p.orderId}</span> · {formatPKR(p.amount)}
-                          <span className="block text-xs text-mist-500">{formatDateTime(p.at)}{p.reference ? ` · ref ${p.reference}` : ''}{p.note ? ` · ${p.note}` : ''}</span>
+                          <span className="block text-xs text-mist-500">{formatDateTime(p.at)}{p.note ? ` · ${p.note}` : ''}</span>
                         </span>
                         {p.proofUrl && <a className="text-xs text-leaf-fg hover:underline" href={p.proofUrl} target="_blank" rel="noreferrer">Screenshot</a>}
                       </li>

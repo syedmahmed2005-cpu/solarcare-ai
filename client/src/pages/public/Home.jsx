@@ -40,7 +40,7 @@ function faqItems(advance = 30) {
     },
     {
       q: 'How much advance payment is needed?',
-      a: `An advance of ${advance}% of the package price confirms your order. You pay by bank transfer, then submit the transaction reference and a screenshot in your account. Our team verifies it and you get an email confirmation.`,
+      a: `An advance of ${advance}% of the package price confirms your order. You pay by bank transfer, then submit the exact amount and a screenshot in your account. Our team verifies it and you get an email confirmation.`,
     },
     {
       q: 'What is the difference between on-grid and hybrid systems?',

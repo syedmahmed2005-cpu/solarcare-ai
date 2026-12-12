@@ -42,7 +42,7 @@ export default function CustomerOverview() {
         <>
           <div className="grid gap-4 sm:grid-cols-3">
             <Stat icon={ClipboardList} label="Orders" value={data.stats.orders} to="/customer/orders" />
-            <Stat icon={CreditCard} label="Awaiting your payment" value={data.stats.awaitingPayment} to="/customer/payments" />
+            <Stat icon={CreditCard} label="Wallet balance" value={formatPKR(data.stats.walletBalance)} to="/customer/wallet" />
             <Stat icon={FileText} label="Saved quotes" value={data.stats.savedQuotes} to="/customer/quote" />
           </div>
 

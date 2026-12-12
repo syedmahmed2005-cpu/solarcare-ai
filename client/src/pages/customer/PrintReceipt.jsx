@@ -1,5 +1,5 @@
 // Customer interface printable receipt (/customer/receipts/:receiptNo/print): a payment receipt
-// (RC-: advance received) or an installation receipt (IR-: equipment, installation date, payment
+// (RC-: verified payments received) or an installation receipt (IR-: equipment, installation date, payment
 // record and warranty periods).
 import { useParams } from 'react-router';
 import { useApiData } from '../../lib/api.js';
@@ -74,9 +74,8 @@ export default function PrintReceipt() {
           <table className="mt-8 ml-auto w-full max-w-sm text-sm">
             <tbody className="divide-y divide-white/10">
               <Line label="System price">{formatPKR(r.totalAmount)}</Line>
-              <Line label={`Advance paid (${r.advancePercent}%)`}>{formatPKR(r.payment.amount)}</Line>
-              {r.payment.reference && <Line label="Transaction reference">{r.payment.reference}</Line>}
-              {r.payment.verifiedAt && <Line label="Advance verified">{formatDate(r.payment.verifiedAt)}{!isPayment && r.payment.receiptNo ? ` (${r.payment.receiptNo})` : ''}</Line>}
+              <Line label="Verified payments received">{formatPKR(r.payment.amount)}</Line>
+              {r.payment.verifiedAt && <Line label="Last payment verified">{formatDate(r.payment.verifiedAt)}{!isPayment && r.payment.receiptNo ? ` (${r.payment.receiptNo})` : ''}</Line>}
               <Line label={isPayment ? 'Amount received' : 'Balance due'} strong>
                 {formatPKR(isPayment ? r.payment.amount : r.balanceDue)}
               </Line>
@@ -86,7 +85,7 @@ export default function PrintReceipt() {
 
           <p className="mt-8 text-xs text-mist-500">
             {isPayment
-              ? 'This receipt confirms the advance payment for your order. Keep it for your records.'
+              ? 'This cumulative receipt confirms the verified payments received for your order. It updates when another payment is approved.'
               : 'This receipt confirms the installation of your solar system. Your warranty is active from the installation date.'}
           </p>
         </>

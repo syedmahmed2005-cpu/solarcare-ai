@@ -16,6 +16,7 @@ import { CATEGORY_LABELS } from '../services/tickets.js';
 import { findOverdueTickets } from './tickets.controller.js';
 import { findOverdueJobs } from './technicians.controller.js';
 import { findLowStockItems } from './inventory.controller.js';
+import { walletSummary } from '../services/wallet.js';
 
 const PK_TIMEZONE = '+05:00';
 const PAYMENT_ADMIN_FILTER = {
@@ -213,12 +214,15 @@ export async function customerOverview(req, res) {
     Order.find({ customer: req.user._id }).sort({ createdAt: -1 }).populate('package', 'name capacityKw').lean(),
     Quote.countDocuments({ customer: req.user._id, status: 'saved' }),
   ]);
+  const wallet = walletSummary(orders);
   res.json({
     success: true,
     user: { id: req.user._id, name: req.user.name, role: req.user.role },
     stats: {
       orders: orders.length,
       awaitingPayment: orders.filter((o) => o.status === 'pending' && ['not_submitted', 'partially_paid', 'rejected'].includes(o.payment?.status)).length,
+      walletBalance: wallet.totalRemaining,
+      advanceRemaining: wallet.advanceRemaining,
       savedQuotes,
     },
     latestOrder: orders[0] || null,

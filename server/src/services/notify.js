@@ -118,7 +118,7 @@ export async function notifyOrderPlaced({ order, customer, pkg }) {
       label: 'Order received',
       title: `Thank you, ${customer.name.split(' ')[0]}! Your order is placed.`,
       paragraphs: [
-        `We have received your order for the ${pkg.name} solar system. To confirm it, please pay the advance and submit the transaction reference with a screenshot.`,
+        `We have received your order for the ${pkg.name} solar system. To confirm it, please pay the advance and submit a clear payment screenshot.`,
       ],
       rows: [
         ['Order ID', order.orderId],
@@ -147,23 +147,31 @@ const formatDateTime = (d) =>
 export async function notifyPaymentVerified({ order, customer, pkg, progress }) {
   const paidAmount = order.payment?.amount ?? order.advanceAmount;
   const received = progress?.received ?? order.payment?.receivedAmount ?? paidAmount;
-  const remaining = progress?.remaining ?? Math.max(0, order.advanceAmount - received);
-  const complete = progress?.complete ?? remaining === 0;
+  const advanceRemaining = progress?.remaining ?? Math.max(0, order.advanceAmount - received);
+  const totalRemaining = progress?.totalRemaining ?? Math.max(0, order.totalAmount - received);
+  const advanceComplete = progress?.complete ?? advanceRemaining === 0;
+  const paidInFull = progress?.paidInFull ?? totalRemaining === 0;
   return sendTemplated({
     to: customer.email,
     toName: customer.name,
     userId: customer._id,
-    type: complete ? 'payment_verified' : 'payment_partially_verified',
-    subject: complete ? `Payment complete — receipt ${order.payment.receiptNo} for ${order.orderId}` : `Payment approved — ${formatPKR(remaining)} remains for ${order.orderId}`,
-    payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo, received, remaining },
+    type: paidInFull ? 'order_paid_in_full' : advanceComplete ? 'payment_verified' : 'payment_partially_verified',
+    subject: paidInFull
+      ? `Order ${order.orderId} paid in full`
+      : advanceComplete
+        ? `Payment approved — ${formatPKR(totalRemaining)} remains for ${order.orderId}`
+        : `Payment approved — ${formatPKR(advanceRemaining)} advance remains for ${order.orderId}`,
+    payload: { orderId: order.orderId, receiptNo: order.payment.receiptNo, received, advanceRemaining, totalRemaining },
     content: {
-      preheader: `Your advance of ${formatPKR(paidAmount)} for ${order.orderId} is verified.`,
+      preheader: `Your payment of ${formatPKR(paidAmount)} for ${order.orderId} is verified.`,
       label: 'Payment receipt',
-      title: complete ? 'Your required payment is complete' : 'Your payment was approved',
+      title: paidInFull ? 'Your order is paid in full' : advanceComplete ? 'Your payment was approved' : 'Your partial payment was approved',
       paragraphs: [
-        complete
-          ? `Thank you, ${customer.name.split(' ')[0]}! Your required payment is complete. Your order is confirmed and we will now schedule your installation.`
-          : `Thank you, ${customer.name.split(' ')[0]}! We approved this payment, but the required amount is not complete yet. Pay ${formatPKR(remaining)} more to proceed with your order.`,
+        paidInFull
+          ? `Thank you, ${customer.name.split(' ')[0]}! Your full order payment is complete and your wallet balance for this order is now zero.`
+          : advanceComplete
+            ? `Thank you, ${customer.name.split(' ')[0]}! We approved this payment. Your advance is complete, so the order can proceed. You may pay the remaining ${formatPKR(totalRemaining)} from your wallet.`
+            : `Thank you, ${customer.name.split(' ')[0]}! We approved this payment. Pay ${formatPKR(advanceRemaining)} more to complete the advance and proceed with your order.`,
       ],
       rows: [
         ...(order.payment.receiptNo ? [['Receipt no.', order.payment.receiptNo]] : []),
@@ -171,19 +179,20 @@ export async function notifyPaymentVerified({ order, customer, pkg, progress }) 
         ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
         ['This payment', formatPKR(paidAmount)],
         ['Already received (total)', formatPKR(received)],
-        ['Remaining to proceed', formatPKR(remaining)],
-        ['Transaction reference', order.payment.reference],
+        ['Advance remaining', formatPKR(advanceRemaining)],
+        ['Total order balance', formatPKR(totalRemaining)],
         ['Verified on', formatDate(order.payment.verifiedAt)],
         ['Order total', formatPKR(order.totalAmount)],
       ],
-      cta: { text: complete ? 'Track your order' : 'Pay remaining amount', url: `${clientUrl()}/customer/orders/${order.orderId}${complete ? '' : '/payment'}` },
-      footerLines: [complete ? 'Keep this email as your receipt for the advance payment.' : 'Your order will proceed only after the required payment is complete.'],
+      cta: { text: paidInFull ? 'Track your order' : 'Open wallet', url: `${clientUrl()}${paidInFull ? `/customer/orders/${order.orderId}` : '/customer/wallet'}` },
+      footerLines: [advanceComplete ? 'Keep this email as part of your payment record.' : 'Your order will proceed after the required advance is complete.'],
     },
   });
 }
 
 // Payment rejected -> customer, with the reason and a link to submit again
 export async function notifyPaymentRejected({ order, customer, pkg }) {
+  const received = Number(order.payment?.receivedAmount) || 0;
   return sendTemplated({
     to: customer.email,
     toName: customer.name,
@@ -196,12 +205,13 @@ export async function notifyPaymentRejected({ order, customer, pkg }) {
       label: 'Action needed',
       title: 'We could not verify your payment',
       paragraphs: [
-        `We checked the payment proof you submitted for order ${order.orderId} (${pkg.name}) but could not accept it. Please check the reason below and submit the correct transaction reference and screenshot again.`,
+        `We checked the payment proof you submitted for order ${order.orderId} (${pkg.name}) but could not accept it. Please check the reason below and submit a clear screenshot again.`,
       ],
       rows: [
         ['Order ID', order.orderId],
-        ['Advance due', formatPKR(order.advanceAmount)],
-        ['Reference you submitted', order.payment.reference || '—'],
+        ['Already received', formatPKR(received)],
+        ['Advance remaining', formatPKR(Math.max(0, order.advanceAmount - received))],
+        ['Total order balance', formatPKR(Math.max(0, order.totalAmount - received))],
       ],
       highlight: `Reason: ${order.payment.rejectReason}`,
       cta: { text: 'Submit payment again', url: `${clientUrl()}/customer/orders/${order.orderId}/payment` },
@@ -270,12 +280,14 @@ export async function notifyTechnicianAssigned({ order, customer, pkg, technicia
 // Payment proof submitted -> customer + admin
 export async function notifyPaymentProofReceived({ order, customer, pkg, notifyCustomer = true, notifyAdmin = true }) {
   const { adminNotificationEmail } = await Setting.getMany(['adminNotificationEmail']);
+  const alreadyReceived = Number(order.payment?.receivedAmount) || 0;
   const rows = [
     ['Order ID', order.orderId],
     ['Package', `${pkg.name} (${pkg.capacityKw} kW)`],
     ['Advance expected', formatPKR(order.advanceAmount)],
+    ['Already received', formatPKR(alreadyReceived)],
+    ['Total order balance', formatPKR(Math.max(0, order.totalAmount - alreadyReceived))],
     ['Amount submitted', formatPKR(order.payment.amount ?? order.advanceAmount)],
-    ['Transaction reference', order.payment.reference],
     ['Submitted', formatDate(order.payment.submittedAt)],
   ];
 
@@ -294,7 +306,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
       paragraphs: [
         notifyAdmin
           ? 'Thank you! Our team will verify your advance payment shortly. You will get another message as soon as it is verified, and then we will schedule your installation.'
-          : 'We could not find a matching Meezan credit email yet. Return to your order after 60 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
+          : 'We could not find a matching Meezan credit email yet. Return to your order after 30 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
       ],
       rows,
       cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },
@@ -311,7 +323,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
       preheader: `${customer.name} submitted a payment proof for ${order.orderId}.`,
       label: 'Action needed',
       title: 'New payment proof to verify',
-      paragraphs: [`${customer.name} has submitted an advance payment proof. Please check the reference and screenshot, then approve or reject it.`],
+      paragraphs: [`${customer.name} has submitted a payment proof. Please check the amount and screenshot, then approve or reject it.`],
       rows: [['Customer', `${customer.name} · ${customer.phone || ''} · ${customer.email}`], ...rows],
       highlight: order.payment.proofUrl ? `Screenshot: ${order.payment.proofUrl}` : undefined,
       cta: { text: 'Open payment verification', url: `${clientUrl()}/admin/payments` },
@@ -326,7 +338,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
 // The rating request is sent later by n8n (CLAUDE.md 8a).
 export async function notifyInstallationCompleted({ order, customer, technician, warranty, photos = [], workNotes = '' }) {
   const system = order.system?.name || order.package?.name;
-  const advancePaid = order.payment?.receivedAmount ?? (order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0);
+  const advancePaid = order.payment?.receivedAmount ?? (['verified', 'fully_paid'].includes(order.payment?.status) ? (order.payment.amount ?? order.advanceAmount) : 0);
   const balance = order.totalAmount - advancePaid;
   const warrantyLines = (warranty?.equipment || []).map(
     (e) => [`Warranty: ${e.item}`, `${e.warrantyYears} year${e.warrantyYears === 1 ? '' : 's'} (until ${formatDate(e.endDate)})`],
@@ -384,7 +396,7 @@ export async function notifyInstallationCompleted({ order, customer, technician,
         ['Installed by', technician.name],
         ['Address', fullAddress(order.address)],
         ['Total price', formatPKR(order.totalAmount)],
-        ['Advance paid', advancePaid ? `${formatPKR(advancePaid)} (receipt ${order.payment.receiptNo}, ref ${order.payment.reference}, ${formatDate(order.payment.verifiedAt)})` : 'Not recorded'],
+        ['Advance paid', advancePaid ? `${formatPKR(advancePaid)} (receipt ${order.payment.receiptNo}, ${formatDate(order.payment.verifiedAt)})` : 'Not recorded'],
         ['Balance due', formatPKR(balance)],
         ...warrantyLines,
       ],

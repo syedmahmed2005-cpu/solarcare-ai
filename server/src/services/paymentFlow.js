@@ -1,5 +1,5 @@
 export const PAYMENT_EMAIL_ATTEMPTS = 3;
-export const PAYMENT_RETRY_COOLDOWN_MS = 60_000;
+export const PAYMENT_RETRY_COOLDOWN_MS = 30_000;
 export const RETRYABLE_EMAIL_OUTCOMES = ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'];
 
 export function canRetryPaymentVerification(check = {}) {
@@ -11,5 +11,16 @@ export function paymentProgress(order, newlyApproved = 0) {
   const alreadyReceived = Math.max(0, Number(order.payment?.receivedAmount) || 0);
   const received = Math.round((alreadyReceived + Math.max(0, Number(newlyApproved) || 0)) * 100) / 100;
   const remaining = Math.max(0, Math.round((required - received) * 100) / 100);
-  return { required, received, remaining, complete: remaining === 0 };
+  const totalRequired = Math.max(required, Number(order.totalAmount) || 0);
+  const totalRemaining = Math.max(0, Math.round((totalRequired - received) * 100) / 100);
+  return {
+    required,
+    received,
+    remaining,
+    complete: remaining === 0,
+    advanceJustCompleted: alreadyReceived < required && remaining === 0,
+    totalRequired,
+    totalRemaining,
+    paidInFull: totalRemaining === 0,
+  };
 }

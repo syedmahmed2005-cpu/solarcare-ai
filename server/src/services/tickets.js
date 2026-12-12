@@ -18,6 +18,7 @@ import { classifyComplaint } from './ai.js';
 import { suggestTechnicians, checkSlotFree, SERVICE_VISIT_HOURS } from './scheduling.js';
 import { notifyTicketCreated, notifyVisitScheduled } from './notify.js';
 import { emitTicketCreated, emitBotEscalation, emitVisitScheduled, emitVisitAutoBooked } from './events.js';
+import { walletSummary } from './wallet.js';
 
 export const CATEGORY_LABELS = {
   no_power: 'No power',
@@ -122,6 +123,12 @@ async function classify({ category, description, openTickets }) {
 export async function createTicket({ customerId, orderId, address = null, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false, autoBook = true }) {
   const order = orderId ? await Order.findOne({ _id: orderId, customer: customerId }) : null;
   if (!order && (orderId || !address?.line1)) throw ApiError.badRequest('Choose one of your orders', [{ field: 'orderId', message: 'Choose one of your orders' }]);
+
+  const customerOrders = await Order.find({ customer: customerId, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment').lean();
+  const wallet = walletSummary(customerOrders);
+  if (!wallet.settled) {
+    throw ApiError.forbidden(`Please clear your wallet balance of PKR ${Math.round(wallet.totalRemaining).toLocaleString('en-PK')} before submitting a complaint.`);
+  }
 
   // Open tickets for the same order (or, without an order, the same customer) in the last 7 days (for both duplicate checks).
   const since = new Date(Date.now() - DUPLICATE_WINDOW_DAYS * DAY_MS);

@@ -17,7 +17,7 @@ import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../servic
 import { designSystem, loadPricing } from '../services/estimator.js';
 import { matchMeezanPaymentEmail } from '../services/paymentEmailVerification.js';
 import {
-  notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified, notifyPaymentRejected,
+  notifyOrderPlaced, notifyPaymentProofReceived, notifyPaymentVerified,
   notifyInstallationScheduled, notifyTechnicianAssigned,
 } from '../services/notify.js';
 import { emitOrderPlaced, emitPaymentVerified, emitPaymentRejected, emitInstallationScheduled } from '../services/events.js';
@@ -26,6 +26,7 @@ import {
   PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_MS, RETRYABLE_EMAIL_OUTCOMES,
   canRetryPaymentVerification, paymentProgress,
 } from '../services/paymentFlow.js';
+import { orderWalletLine, receivedForOrder, walletSummary } from '../services/wallet.js';
 
 const PACKAGE_FIELDS = 'name capacityKw systemType price panels inverter battery warrantyYears specs components';
 const CUSTOMER_FIELDS = 'name email phone address';
@@ -44,13 +45,23 @@ function notifyPaymentReviewQueue(order) {
   });
 }
 
+function verifiedPaymentMessage(progress) {
+  if (progress.paidInFull) return 'Payment verified. This order is now paid in full.';
+  if (progress.advanceJustCompleted) {
+    return `Payment verified. The advance is complete and your order can proceed. The total balance remaining is ${progress.totalRemaining} PKR.`;
+  }
+  if (progress.complete) {
+    return `Payment verified. We received ${progress.received} PKR in total. The order balance remaining is ${progress.totalRemaining} PKR.`;
+  }
+  return `Payment verified. We received ${progress.received} PKR in total. Pay ${progress.remaining} PKR more to complete the advance.`;
+}
+
 // Runs exactly one Meezan email check and records the next customer-controlled retry time.
 async function runPaymentEmailCheck(order) {
   const amount = order.payment.amount;
-  const reference = order.payment.reference;
   let result;
   const attempts = (order.payment.verification?.attempts || 0) + 1;
-  result = { ...(await matchMeezanPaymentEmail({ amount, reference })), attempts };
+  result = { ...(await matchMeezanPaymentEmail({ amount, reference: '' })), attempts };
 
   // One bank alert can verify only one order.
   if (result.outcome === 'matched') {
@@ -212,40 +223,51 @@ export async function getMyOrder(req, res) {
   res.json({ success: true, order, paymentAccounts });
 }
 
-// POST /api/customer/orders/:orderId/payment — transaction reference + screenshot (to Cloudinary).
+// GET /api/customer/wallet — verified funds and outstanding balances across active orders.
+export async function getMyWallet(req, res) {
+  const orders = await Order.find({ customer: req.user._id, status: { $ne: 'cancelled' } })
+    .sort({ createdAt: -1 })
+    .populate('package', PACKAGE_FIELDS)
+    .lean();
+  const summary = walletSummary(orders);
+  res.json({
+    success: true,
+    wallet: {
+      totalOrderValue: summary.totalOrderValue,
+      totalReceived: summary.totalReceived,
+      advanceRemaining: summary.advanceRemaining,
+      totalRemaining: summary.totalRemaining,
+      settled: summary.settled,
+      orders: summary.lines.map(({ order, ...line }) => ({ ...line, order })),
+    },
+  });
+}
+
+// POST /api/customer/orders/:orderId/payment — exact amount + screenshot (to Cloudinary).
 export async function submitPayment(req, res) {
   const order = await findMyOrder(req);
 
-  if (order.status !== 'pending') throw ApiError.conflict('The payment for this order has already been verified');
+  const balance = orderWalletLine(order);
+  if (order.status === 'cancelled') throw ApiError.conflict('Payments cannot be added to a cancelled order');
+  if (balance.paidInFull) throw ApiError.conflict('This order has already been paid in full');
   if (order.payment?.status === 'submitted') throw ApiError.conflict('Your payment proof is already waiting for verification');
   if (!req.file) {
     throw ApiError.badRequest('Please attach a screenshot of the payment', [{ field: 'screenshot', message: 'Attach a screenshot of the payment' }]);
   }
 
-  // The same bank/wallet reference cannot be used for two orders.
-  const reference = req.body.reference;
+  // Customers only provide the bank screenshot and exact amount. Keep an internal
+  // submission id for the audit trail without asking them to transcribe a bank reference.
+  const reference = `PAY-${order.orderId}-${Date.now().toString(36).toUpperCase()}`;
   const amount = req.body.amount;
-  if (order.paymentHistory?.some((entry) => entry.action === 'verified' && entry.reference === reference)) {
-    throw ApiError.conflict('This transaction reference has already been credited to this order', [
-      { field: 'reference', message: 'Enter the new payment transaction reference' },
+  if (Math.round(amount * 100) > Math.round(balance.totalRemaining * 100)) {
+    throw ApiError.badRequest(`The entered amount is more than the remaining order balance of PKR ${balance.totalRemaining.toLocaleString('en-PK')}`, [
+      { field: 'amount', message: 'Enter no more than the remaining order balance' },
     ]);
   }
-  const usedElsewhere = await Order.exists({
-    _id: { $ne: order._id },
-    $or: [
-      { 'payment.reference': reference, 'payment.status': { $ne: 'rejected' } },
-      { paymentHistory: { $elemMatch: { reference, action: { $in: ['submitted', 'verified'] } } } },
-    ],
-  });
-  if (usedElsewhere) {
-    throw ApiError.conflict('This transaction reference has already been used for another order', [
-      { field: 'reference', message: 'This reference has already been used' },
-    ]);
-  }
-
   const upload = await uploadBuffer(req.file.buffer, { folder: 'solarcare/payment-proofs', public_id: `${order.orderId}-${Date.now()}` });
 
   order.set({
+    'payment.receivedAmount': balance.receivedAmount,
     'payment.reference': reference,
     'payment.amount': amount,
     'payment.proofUrl': upload.secure_url,
@@ -270,13 +292,11 @@ export async function submitPayment(req, res) {
         success: true,
         autoVerified: true,
         paymentProgress: result.progress,
-        message: result.progress.complete
-          ? 'Payment matched a recent Meezan credit alert. The required payment is complete and your order can proceed.'
-          : `Payment verified. We received ${result.progress.received} PKR in total. Pay the remaining ${result.progress.remaining} PKR to proceed with your order.`,
+        message: verifiedPaymentMessage(result.progress),
         order: result.order,
       });
     }
-    runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package) }), 'payment_proof emails');
+    runInBackground(notifyPaymentProofReceived({ order: result.order, customer: req.user, pkg: emailSystem(result.order, result.order.package), notifyCustomer: false }), 'payment_proof admin email');
     runInBackground(notifyPaymentReviewQueue(result.order), 'payment admin in-app notification');
     return res.json({ success: true, autoVerified: false, message: 'Payment was sent for admin approval.', order: result.order });
   }
@@ -288,6 +308,7 @@ export async function submitPayment(req, res) {
       order,
       customer: req.user,
       pkg: emailSystem(order, order.package),
+      notifyCustomer: false,
       notifyAdmin: !retryAvailable,
     }),
     'payment_proof emails',
@@ -298,17 +319,17 @@ export async function submitPayment(req, res) {
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 60 seconds.`
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
       : 'Payment proof was sent for admin approval.',
     order,
   });
 }
 
-// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 60-second cooldown.
+// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 30-second cooldown.
 export async function retryPaymentVerification(req, res) {
   const current = await findMyOrder(req);
   const check = current.payment?.verification || {};
-  if (current.status !== 'pending' || current.payment?.status !== 'submitted') {
+  if (current.status === 'cancelled' || current.payment?.status !== 'submitted') {
     throw ApiError.conflict('This payment is not waiting for verification');
   }
   if (!RETRYABLE_EMAIL_OUTCOMES.includes(check.outcome) || (check.attempts || 0) >= PAYMENT_EMAIL_ATTEMPTS) {
@@ -325,7 +346,7 @@ export async function retryPaymentVerification(req, res) {
     {
       _id: current._id,
       customer: req.user._id,
-      status: 'pending',
+      status: { $ne: 'cancelled' },
       'payment.status': 'submitted',
       'payment.verification.outcome': check.outcome,
       'payment.verification.attempts': check.attempts,
@@ -344,9 +365,7 @@ export async function retryPaymentVerification(req, res) {
         autoVerified: true,
         retryAvailable: false,
         paymentProgress: result.progress,
-        message: result.progress.complete
-          ? 'Payment matched a recent Meezan credit alert. The required payment is complete and your order can proceed.'
-          : `Payment verified. We received ${result.progress.received} PKR in total. Pay the remaining ${result.progress.remaining} PKR to proceed with your order.`,
+        message: verifiedPaymentMessage(result.progress),
         order: result.order,
       });
     }
@@ -372,7 +391,7 @@ export async function retryPaymentVerification(req, res) {
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 60 seconds.`
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
       : 'No match was found after three attempts. The payment was sent for admin approval.',
     order,
   });
@@ -383,13 +402,22 @@ const systemNameOf = (order) => order.system?.name || order.package?.name || 'So
 
 // GET /api/customer/receipts — payment receipts (RC-) and installation receipts (IR-), newest first.
 export async function listMyReceipts(req, res) {
-  const orders = await Order.find({ customer: req.user._id, $or: [{ 'payment.receiptNo': { $exists: true } }, { 'installation.receiptNo': { $exists: true } }] })
+  const orders = await Order.find({
+    customer: req.user._id,
+    $or: [
+      { 'payment.receiptNo': { $exists: true } },
+      { 'payment.receivedAmount': { $gt: 0 } },
+      { 'payment.status': { $in: ['verified', 'fully_paid'] } },
+      { 'installation.receiptNo': { $exists: true } },
+    ],
+  })
     .populate('package', 'name')
     .lean();
   const receipts = [];
   for (const o of orders) {
-    if (o.payment?.receiptNo && o.payment.status === 'verified') {
-      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: o.payment.receivedAmount ?? o.payment.amount ?? o.advanceAmount });
+    const received = receivedForOrder(o);
+    if (received > 0 && o.payment?.verifiedAt) {
+      receipts.push({ type: 'payment', receiptNo: o.payment.receiptNo || `RC-${o.orderId.slice(3)}`, orderId: o.orderId, system: systemNameOf(o), date: o.payment.verifiedAt, amount: received });
     }
     if (o.installation?.receiptNo) {
       receipts.push({ type: 'installation', receiptNo: o.installation.receiptNo, orderId: o.orderId, system: systemNameOf(o), date: o.installation.completedAt, amount: o.totalAmount });
@@ -404,14 +432,18 @@ export async function getMyReceipt(req, res) {
   const receiptNo = String(req.params.receiptNo || '').toUpperCase();
   if (!/^(RC|IR)-\d{4}-\d{4,}$/.test(receiptNo)) throw ApiError.notFound('Receipt not found');
   const isPayment = receiptNo.startsWith('RC-');
-  const order = await Order.findOne({ customer: req.user._id, [isPayment ? 'payment.receiptNo' : 'installation.receiptNo']: receiptNo })
+  const receiptFilter = isPayment
+    ? { $or: [{ 'payment.receiptNo': receiptNo }, { orderId: `SC-${receiptNo.slice(3)}` }] }
+    : { 'installation.receiptNo': receiptNo };
+  const order = await Order.findOne({ customer: req.user._id, ...receiptFilter })
     .populate('package', 'name capacityKw')
     .populate('customer', 'name email phone')
     .populate('installation.technician', 'name')
     .lean();
-  if (!order || (isPayment && order.payment?.status !== 'verified')) throw ApiError.notFound('Receipt not found');
+  const received = order ? receivedForOrder(order) : 0;
+  if (!order || (isPayment && (!received || !order.payment?.verifiedAt))) throw ApiError.notFound('Receipt not found');
 
-  const advancePaid = order.payment?.receivedAmount ?? (order.payment?.status === 'verified' ? (order.payment.amount ?? order.advanceAmount) : 0);
+  const advancePaid = received;
   const receipt = {
     type: isPayment ? 'payment' : 'installation',
     receiptNo,
@@ -424,7 +456,7 @@ export async function getMyReceipt(req, res) {
     totalAmount: order.totalAmount,
     advancePercent: order.advancePercent,
     payment: {
-      receiptNo: order.payment?.receiptNo,
+      receiptNo: order.payment?.receiptNo || (received > 0 ? `RC-${order.orderId.slice(3)}` : undefined),
       amount: advancePaid,
       reference: order.payment?.reference,
       verifiedAt: order.payment?.verifiedAt,
@@ -538,7 +570,7 @@ export async function getOrder(req, res) {
 function requireSubmittedProof(order) {
   if (order.payment?.status !== 'submitted') {
     throw ApiError.conflict(
-      order.payment?.status === 'verified' ? 'This payment has already been verified' : 'There is no payment proof waiting for verification',
+      ['verified', 'fully_paid'].includes(order.payment?.status) ? 'This payment has already been verified' : 'There is no payment proof waiting for verification',
     );
   }
 }
@@ -548,16 +580,17 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
   requireSubmittedProof(order);
   const now = new Date();
   const automated = method === 'gmail_meezan';
+  const previousStatus = order.status;
   const progress = paymentProgress(order, order.payment.amount);
   order.set({
-    'payment.status': progress.complete ? 'verified' : 'partially_paid',
+    'payment.status': progress.paidInFull ? 'fully_paid' : progress.complete ? 'verified' : 'partially_paid',
     'payment.receivedAmount': progress.received,
     'payment.verifiedBy': verifiedBy,
     'payment.verifiedAt': now,
     'payment.rejectReason': undefined,
-    'payment.receiptNo': progress.complete ? `RC-${order.orderId.slice(3)}` : undefined,
+    'payment.receiptNo': order.payment.receiptNo || `RC-${order.orderId.slice(3)}`,
     'payment.verification.method': method,
-    status: progress.complete ? 'payment_verified' : 'pending',
+    status: previousStatus === 'pending' && progress.complete ? 'payment_verified' : previousStatus,
   });
   order.paymentHistory.push({
     action: 'verified',
@@ -566,15 +599,15 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
     proofUrl: order.payment.proofUrl,
     note: automated ? 'Auto-verified from a unique recent Meezan credit email' : 'Approved by admin',
     receivedTotal: progress.received,
-    remainingAmount: progress.remaining,
+    remainingAmount: progress.totalRemaining,
     emailFingerprint: automated ? order.payment.verification?.emailFingerprint : undefined,
     by: verifiedBy,
     at: now,
   });
-  if (progress.complete) {
+  if (progress.advanceJustCompleted) {
     order.statusHistory.push({
       status: 'payment_verified',
-      note: automated ? `Required payment completed from Meezan email (ref ${order.payment.reference})` : `Required payment completed (ref ${order.payment.reference})`,
+      note: automated ? 'Required payment completed from Meezan email' : 'Required payment completed',
       by: verifiedBy,
       at: now,
     });
@@ -583,15 +616,17 @@ async function verifySubmittedPayment(order, { method, customer, verifiedBy }) {
   runInBackground(notifyPaymentVerified({ order, customer, pkg: emailSystem(order, order.package), progress }), 'payment_verified email');
   runInBackground(createInAppNotification({
     userId: customer._id,
-    type: progress.complete ? 'payment_verified' : 'payment_partially_verified',
-    title: progress.complete ? 'Payment complete' : 'Payment approved — balance remaining',
-    text: progress.complete
-      ? `Your payment for ${order.orderId} is complete and the order can now proceed.`
-      : `${order.payment.amount} PKR was approved. Pay the remaining ${progress.remaining} PKR to proceed with ${order.orderId}.`,
-    link: `/customer/orders/${order.orderId}`,
-    payload: { orderId: order.orderId, received: progress.received, remaining: progress.remaining },
+    type: progress.paidInFull ? 'order_paid_in_full' : progress.advanceJustCompleted ? 'payment_verified' : 'payment_partially_verified',
+    title: progress.paidInFull ? 'Order paid in full' : progress.advanceJustCompleted ? 'Advance complete' : 'Payment approved — balance remaining',
+    text: progress.paidInFull
+      ? `Your full payment for ${order.orderId} is complete.`
+      : progress.complete
+        ? `${order.payment.amount} PKR was approved. Your advance is complete and ${progress.totalRemaining} PKR remains on the order.`
+        : `${order.payment.amount} PKR was approved. Pay ${progress.remaining} PKR more to complete the advance for ${order.orderId}.`,
+    link: '/customer/wallet',
+    payload: { orderId: order.orderId, received: progress.received, advanceRemaining: progress.remaining, totalRemaining: progress.totalRemaining },
   }), 'payment in-app notification');
-  if (progress.complete) emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
+  if (progress.advanceJustCompleted) emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
   return progress;
 }
 
@@ -612,7 +647,6 @@ export async function rejectPayment(req, res) {
   order.paymentHistory.push({ action: 'rejected', reference: order.payment.reference, amount: order.payment.amount, proofUrl: order.payment.proofUrl, note: req.body.reason, by: req.user._id, at: now });
   await order.save();
 
-  runInBackground(notifyPaymentRejected({ order, customer: order.customer, pkg: emailSystem(order, order.package) }), 'payment_rejected email');
   runInBackground(createInAppNotification({ userId: order.customer._id, type: 'payment_rejected', title: 'Payment proof rejected', text: `Your payment proof for ${order.orderId} was rejected: ${req.body.reason}`, link: `/customer/orders/${order.orderId}` }), 'payment rejected in-app notification');
   emitPaymentRejected({ order, customer: order.customer });
   res.json({ success: true, order });

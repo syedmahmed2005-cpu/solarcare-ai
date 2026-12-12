@@ -25,9 +25,13 @@ function PaymentReview({ order, onDone }) {
     try {
       const result = await api(`/admin/orders/${order.orderId}/payment/${action}`, { method: 'POST', body: action === 'reject' ? { reason } : {} });
       onDone(action === 'approve'
-        ? result.paymentProgress?.complete
-          ? 'Payment approved. The required amount is complete and the order can now be scheduled.'
-          : `Payment approved. ${formatPKR(result.paymentProgress?.remaining || 0)} is still required, so the order remains pending.`
+        ? result.paymentProgress?.paidInFull
+          ? 'Payment approved. The order is now paid in full.'
+          : result.paymentProgress?.advanceJustCompleted
+            ? `Payment approved. The advance is complete and the order can proceed. ${formatPKR(result.paymentProgress?.totalRemaining || 0)} remains on the full order.`
+            : result.paymentProgress?.complete
+              ? `Payment approved. ${formatPKR(result.paymentProgress?.totalRemaining || 0)} remains on the full order.`
+              : `Payment approved. ${formatPKR(result.paymentProgress?.remaining || 0)} is still required to complete the advance.`
         : 'Payment rejected. The customer has been emailed the reason and can submit again.');
     } catch (err) {
       setError(err.message);
@@ -48,9 +52,9 @@ function PaymentReview({ order, onDone }) {
       <dl className="divide-y divide-white/8">
         <InfoRow label="Amount expected">{formatPKR(order.advanceAmount)} ({order.advancePercent}%)</InfoRow>
         <InfoRow label="Already received">{formatPKR(pay.receivedAmount || 0)}</InfoRow>
-        <InfoRow label="Remaining before this approval">{formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))}</InfoRow>
+        <InfoRow label="Advance remaining before approval">{formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))}</InfoRow>
+        <InfoRow label="Total remaining before approval">{formatPKR(Math.max(0, order.totalAmount - (pay.receivedAmount || 0)))}</InfoRow>
         <InfoRow label="Amount submitted">{formatPKR(pay.amount ?? order.advanceAmount)}</InfoRow>
-        <InfoRow label="Transaction reference"><span className="font-mono">{pay.reference}</span></InfoRow>
         <InfoRow label="Submitted">{formatDateTime(pay.submittedAt)}</InfoRow>
         {pay.verification?.checkedAt && (
           <InfoRow label="Email check">
@@ -99,14 +103,14 @@ function activityLog(order) {
     ...(order.paymentHistory || []).map((p) => ({
       at: p.at,
       title: { submitted: 'Payment proof submitted', verified: 'Payment approved', rejected: 'Payment rejected' }[p.action],
-      note: [p.amount != null && formatPKR(p.amount), p.reference && `Ref ${p.reference}`, p.note].filter(Boolean).join(' · '),
+      note: [p.amount != null && formatPKR(p.amount), p.note].filter(Boolean).join(' · '),
       by: p.by?.name,
       proofUrl: p.action === 'submitted' ? p.proofUrl : undefined,
     })),
   ];
   // Proofs submitted before payment history existed.
   if (order.payment?.submittedAt && !order.paymentHistory?.some((p) => p.action === 'submitted')) {
-    events.push({ at: order.payment.submittedAt, title: 'Payment proof submitted', note: `Ref ${order.payment.reference}`, proofUrl: order.payment.proofUrl });
+    events.push({ at: order.payment.submittedAt, title: 'Payment proof submitted', proofUrl: order.payment.proofUrl });
   }
   return events.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
@@ -165,7 +169,7 @@ export default function AdminOrderDetail() {
                 <Alert type="info">
                   {paymentCheck.outcome === 'checking'
                     ? 'A customer-requested payment check is currently running.'
-                    : `The customer can request another bank-email check after the 60-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
+                    : `The customer can request another bank-email check after the 30-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
                 </Alert>
               )}
 

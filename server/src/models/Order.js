@@ -5,7 +5,7 @@ import { nextReadableId } from './Counter.js';
 
 // Tracking timeline: Pending -> Payment Verified -> Scheduled -> In Progress -> Completed
 export const ORDER_STATUSES = ['pending', 'payment_verified', 'scheduled', 'in_progress', 'completed', 'cancelled'];
-export const PAYMENT_STATUSES = ['not_submitted', 'submitted', 'partially_paid', 'verified', 'rejected'];
+export const PAYMENT_STATUSES = ['not_submitted', 'submitted', 'partially_paid', 'verified', 'fully_paid', 'rejected'];
 
 const orderSchema = new mongoose.Schema(
   {
@@ -59,7 +59,7 @@ const orderSchema = new mongoose.Schema(
       verifiedAt: Date,
       rejectReason: String,
       rejectedAt: Date,
-      receiptNo: String, // issued when the advance is verified
+      receiptNo: String, // cumulative payment receipt, issued on the first verified amount
       verification: {
         method: { type: String, enum: ['admin', 'gmail_meezan'] },
         outcome: { type: String, enum: ['checking', 'matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },

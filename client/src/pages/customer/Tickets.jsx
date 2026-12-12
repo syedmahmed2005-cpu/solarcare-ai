@@ -3,12 +3,14 @@
 import { Link } from 'react-router';
 import { LifeBuoy, Plus, ShieldAlert } from 'lucide-react';
 import { useApiData } from '../../lib/api.js';
-import { formatDate, TICKET_CATEGORY_LABELS } from '../../lib/format.js';
-import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, TicketStatusBadge } from '../../components/ui.jsx';
+import { formatDate, formatPKR, TICKET_CATEGORY_LABELS } from '../../lib/format.js';
+import { Alert, Badge, EmptyState, ErrorState, LoadingState, PageHeader, TicketStatusBadge } from '../../components/ui.jsx';
 
 // List of the customer's tickets, newest first.
 export default function CustomerTickets() {
   const { data, error, loading, reload } = useApiData('/customer/tickets');
+  const wallet = useApiData('/customer/wallet');
+  const complaintsBlocked = wallet.data?.wallet && !wallet.data.wallet.settled;
 
   return (
     <div>
@@ -17,19 +19,22 @@ export default function CustomerTickets() {
         title="Your support tickets"
         subtitle="Report a problem with your system and follow it until it is resolved."
         actions={
-          <Link to="/customer/tickets/new" className="btn-primary">
-            <Plus className="h-4 w-4" /> Report a problem
-          </Link>
+          complaintsBlocked
+            ? <Link to="/customer/wallet" className="btn-primary">Clear wallet balance</Link>
+            : <Link to="/customer/tickets/new" className="btn-primary"><Plus className="h-4 w-4" /> Report a problem</Link>
         }
       />
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
+      {complaintsBlocked && (
+        <Alert type="info" className="mb-6">Clear your wallet balance of {formatPKR(wallet.data.wallet.totalRemaining)} before submitting a new complaint.</Alert>
+      )}
       {data?.tickets.length === 0 && (
         <EmptyState
           icon={LifeBuoy}
           title="No tickets yet"
           text="If something is wrong with your solar system, report it here and our team will help."
-          action={<Link to="/customer/tickets/new" className="btn-primary">Report a problem</Link>}
+          action={complaintsBlocked ? <Link to="/customer/wallet" className="btn-primary">Open wallet</Link> : <Link to="/customer/tickets/new" className="btn-primary">Report a problem</Link>}
         />
       )}
       <div className="space-y-3">

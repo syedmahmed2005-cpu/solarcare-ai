@@ -121,11 +121,13 @@ export default function DashboardLayout({ area }) {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-18 items-center px-5">
+      <div className="flex h-16 items-center border-b border-white/5 px-4">
         <Logo to={base} size="sm" />
       </div>
-      <p className="label-caps px-6 pb-3 pt-2 text-[0.65rem] text-mist-500">{title}</p>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6">
+      <div className="px-4 pb-2 pt-4">
+        <p className="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-mist-500">{title}</p>
+      </div>
+      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-5">
         {nav.map(({ path, label, icon: Icon, alertKey }) => {
           const count = alertKey ? Number(navCounts[alertKey]) || 0 : 0;
           return (
@@ -134,14 +136,14 @@ export default function DashboardLayout({ area }) {
               to={path ? `${base}/${path}` : base}
               end={!path}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                `relative flex min-h-10 items-center gap-3 overflow-hidden rounded-xl px-3 py-2 text-sm font-medium transition ${
                   isActive
-                    ? 'bg-linear-to-r from-leaf-500/20 to-leaf-600/5 text-white ring-1 ring-leaf-500/30'
-                    : 'text-mist-400 hover:bg-white/5 hover:text-white'
+                    ? 'bg-leaf-500/12 text-leaf-fg ring-1 ring-inset ring-leaf-500/18 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-leaf-500'
+                    : 'text-mist-400 hover:bg-white/4 hover:text-white'
                 }`
               }
             >
-              <Icon className="h-4.5 w-4.5 shrink-0" />
+              <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={1.8} />
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {count > 0 && <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[0.65rem] font-bold leading-none text-white shadow-sm shadow-red-500/30" aria-label={`${count} items need attention`} title={`${count} items need attention`}>{count > 99 ? '99+' : count}</span>}
             </NavLink>
@@ -149,9 +151,9 @@ export default function DashboardLayout({ area }) {
         })}
       </nav>
       {/* Identity card: the only sidebar link to this role's Profile page. */}
-      <div className="border-t border-white/5 p-3">
-        <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-sm font-bold text-ink shadow-md ring-2 transition ${identity.avatar}`}>
+      <div className="border-t border-white/5 p-2.5">
+        <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-xs font-bold text-ink shadow-md ring-2 transition ${identity.avatar}`}>
             {user?.name?.[0]?.toUpperCase() || identity.fallbackName[0]}
           </div>
           <div className="min-w-0 flex-1">
@@ -164,19 +166,19 @@ export default function DashboardLayout({ area }) {
   );
 
   return (
-    <div className="min-h-screen lg:pl-64">
+    <div className="min-h-screen lg:pl-56">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-white/5 bg-navy-950/90 lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 border-r border-white/7 bg-navy-950/95 shadow-2xl shadow-black/20 lg:block">{sidebar}</aside>
 
       {/* Mobile sidebar */}
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <aside className="relative h-full w-[min(18rem,calc(100vw-2rem))] border-r border-white/5 bg-navy-950">{sidebar}</aside>
+          <aside className="relative h-full w-[min(16rem,calc(100vw-2rem))] border-r border-white/5 bg-navy-950">{sidebar}</aside>
         </div>
       )}
 
-      <header className="sticky top-0 z-30 flex h-18 items-center justify-between border-b border-white/5 bg-navy-900/80 px-4 backdrop-blur-lg sm:px-6">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/6 bg-navy-900/85 px-4 backdrop-blur-lg sm:px-5">
         <div className="flex items-center gap-3">
           <button className="rounded-lg p-2 text-mist-300 hover:bg-white/10 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -236,7 +238,7 @@ export default function DashboardLayout({ area }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-5 sm:py-6">
         <Outlet />
       </main>
 

@@ -84,7 +84,7 @@ export function Privacy() {
             'Account details: your name, email address, phone number and address.',
             'Google sign-in: if you choose "Sign in with Google", we receive your Google profile name, email address and profile photo. We never receive your Google password.',
             'Estimates and orders: the details you enter in the estimator, your saved quotes, orders and installation address.',
-            'Payments: the amount you paid, the transaction reference and the payment proof screenshot you upload. We do not collect card numbers.',
+            'Payments: the amount you paid and the payment proof screenshot you upload. We do not collect card numbers.',
             'Support: your tickets, photos, reviews and the messages you send to our assistant or support team.',
             'WhatsApp: your WhatsApp number and the messages you exchange with our WhatsApp number.',
           ]}

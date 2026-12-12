@@ -14,6 +14,7 @@ export default function NewTicket() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const orders = useApiData('/customer/orders');
+  const wallet = useApiData('/customer/wallet');
   const maintenance = params.get('topic') === 'maintenance';
   const [form, setForm] = useState({
     orderCode: params.get('order') || '',
@@ -68,12 +69,18 @@ export default function NewTicket() {
       <PageHeader label="Support" title="Report a problem" subtitle="Tell us what is wrong. If there are sparks, smoke or a burning smell, switch off the solar system first and keep away from it." />
       {orders.loading && <LoadingState />}
       {orders.error && <ErrorState error={orders.error} onRetry={orders.reload} />}
+      {wallet.error && <ErrorState error={wallet.error} onRetry={wallet.reload} />}
       {orders.data && list.length === 0 && (
         <Alert type="info">
           You have no orders yet. <Link to="/customer/quote" className="font-semibold underline">Get a quote</Link> first.
         </Alert>
       )}
-      {list.length > 0 && (
+      {wallet.data?.wallet && !wallet.data.wallet.settled && (
+        <Alert type="info">
+          Please clear your wallet balance before submitting a complaint. <Link to="/customer/wallet" className="font-semibold underline">Open wallet</Link>
+        </Alert>
+      )}
+      {list.length > 0 && wallet.data?.wallet?.settled && (
         <form onSubmit={submit} className="card max-w-3xl space-y-5" noValidate>
           {message && <Alert type="error">{message}</Alert>}
 

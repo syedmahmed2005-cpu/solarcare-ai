@@ -1,5 +1,5 @@
-// Customer interface receipts (/customer/receipts): payment receipts (RC-) issued when the
-// advance is verified and installation receipts (IR-) issued on completion, each with a
+// Customer interface receipts (/customer/receipts): cumulative payment receipts (RC-) issued
+// after the first verified amount and installation receipts (IR-) issued on completion, each with a
 // printable view.
 import { Link } from 'react-router';
 import { Printer, Receipt } from 'lucide-react';
@@ -13,11 +13,11 @@ export default function CustomerReceipts() {
 
   return (
     <div>
-      <PageHeader label="Receipts" title="Your receipts" subtitle="Payment receipts for your advance and installation receipts with your equipment and warranty." />
+      <PageHeader label="Receipts" title="Your receipts" subtitle="Verified payment receipts and installation receipts with your equipment and warranty." />
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data?.receipts.length === 0 && (
-        <EmptyState icon={Receipt} title="No receipts yet" text="A payment receipt appears when your advance is verified, and an installation receipt when your system is installed." />
+        <EmptyState icon={Receipt} title="No receipts yet" text="A receipt appears after your first payment is verified, and an installation receipt appears when your system is installed." />
       )}
       <div className="space-y-3">
         {data?.receipts.map((r) => (
@@ -25,7 +25,7 @@ export default function CustomerReceipts() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-display font-semibold text-white">{r.receiptNo}</span>
-                {r.type === 'payment' ? <Badge tone="sky">Advance payment</Badge> : <Badge tone="green">Installation</Badge>}
+                {r.type === 'payment' ? <Badge tone="sky">Verified payment</Badge> : <Badge tone="green">Installation</Badge>}
               </div>
               <p className="mt-1 text-sm text-mist-400">
                 {r.orderId} · {r.system} · {formatDate(r.date)}
