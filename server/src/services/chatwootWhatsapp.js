@@ -19,7 +19,8 @@ async function request(pathname, { method = 'GET', body, token = false, allow = 
     method,
     headers: {
       ...(body ? { 'content-type': 'application/json' } : {}),
-      ...(token ? { api_access_token: config.chatwoot.whatsappAccessToken } : {}),
+      // Hyphenated: reverse proxies (Caddy on the server) drop header names with underscores.
+      ...(token ? { 'api-access-token': config.chatwoot.whatsappAccessToken } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(TIMEOUT_MS),

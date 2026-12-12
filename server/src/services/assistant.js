@@ -556,7 +556,8 @@ async function chatwootRequest(pathname, body) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      api_access_token: config.chatwoot.botToken,
+      // Hyphenated: reverse proxies (Caddy on the server) drop header names with underscores.
+      'api-access-token': config.chatwoot.botToken,
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
