@@ -9,6 +9,7 @@ import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { LogoMark } from './Logo.jsx';
 import { Alert, Spinner } from './ui.jsx';
+import StreamingText from './StreamingText.jsx';
 
 const CHATWOOT_BASE_URL = (import.meta.env.VITE_CHATWOOT_BASE_URL || '').trim().replace(/\/$/, '');
 const CHATWOOT_WEBSITE_TOKEN = (import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN || '').trim();
@@ -21,15 +22,15 @@ const QUICK_QUESTIONS = [
 ];
 
 // One compact chat bubble for the drawer.
-function DrawerMessage({ message }) {
+function DrawerMessage({ message, streaming = false, onStreamComplete }) {
   const mine = message.role === 'user';
   if (message.role === 'system') return <p className="mx-auto max-w-[90%] rounded-xl bg-leaf-500/10 px-3 py-2 text-center text-xs text-leaf-fg">{message.text}</p>;
   return (
     <div className={`flex gap-2 ${mine ? 'justify-end' : 'justify-start'}`}>
       {!mine && <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-leaf-500/12 text-leaf-fg"><Bot className="h-3.5 w-3.5" /></span>}
       <div className={`max-w-[82%] rounded-2xl px-3 py-2.5 text-sm leading-5 ${mine ? 'rounded-tr-sm bg-leaf-600 text-ink' : 'rounded-tl-sm bg-navy-950/65 text-mist-200 ring-1 ring-white/8'}`}>
-        <p className="whitespace-pre-wrap wrap-break-word">{message.text}</p>
-        {!mine && message.sources?.length > 0 && <p className="mt-2 border-t border-white/8 pt-1.5 text-[0.65rem] text-mist-500">Sources: {message.sources.join(', ')}</p>}
+        <StreamingText text={message.text} active={streaming} onComplete={onStreamComplete} />
+        {!mine && !streaming && message.sources?.length > 0 && <p className="mt-2 border-t border-white/8 pt-1.5 text-[0.65rem] text-mist-500">Sources: {message.sources.join(', ')}</p>}
       </div>
     </div>
   );
@@ -128,6 +129,7 @@ export default function ChatWidget() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [suggestions, setSuggestions] = useState([]);
+  const [streamingKey, setStreamingKey] = useState('');
   const [escalation, setEscalation] = useState(null);
   const endRef = useRef(null);
   const isCustomer = user?.role === 'customer';
@@ -163,6 +165,12 @@ export default function ChatWidget() {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [open, messages, busy]);
 
+  useEffect(() => {
+    if (!open || !streamingKey) return undefined;
+    const timer = window.setInterval(() => endRef.current?.scrollIntoView({ block: 'nearest' }), 140);
+    return () => window.clearInterval(timer);
+  }, [open, streamingKey]);
+
   // Starts a separate conversation and keeps older sessions in the database.
   async function newConversation() {
     setBusy(true);
@@ -172,6 +180,7 @@ export default function ChatWidget() {
       setSessionId(data.session._id);
       setMessages(data.session.messages);
       setSuggestions([]);
+      setStreamingKey('');
       setEscalation(null);
       setInput('');
     } catch (error) {
@@ -184,7 +193,7 @@ export default function ChatWidget() {
   // Sends one message through the same backend used by the full Assistant page.
   async function send(text = input) {
     const clean = text.trim();
-    if (!isCustomer || clean.length < 2 || busy) return;
+    if (!isCustomer || clean.length < 2 || busy || streamingKey) return;
     setBusy(true);
     setNotice(null);
     setSuggestions([]);
@@ -193,7 +202,9 @@ export default function ChatWidget() {
     try {
       const data = await api('/customer/assistant/messages', { method: 'POST', body: { ...(sessionId ? { sessionId } : {}), message: clean } });
       setSessionId(data.sessionId);
-      setMessages((current) => [...current, data.message]);
+      const replyKey = `reply-${Date.now()}`;
+      setMessages((current) => [...current, { ...data.message, streamKey: replyKey }]);
+      setStreamingKey(replyKey);
       setSuggestions(data.suggestedQuestions || []);
       setEscalation(data.escalation);
     } catch (error) {
@@ -223,7 +234,7 @@ export default function ChatWidget() {
           <header className="flex items-center gap-2 border-b border-white/8 bg-navy-950/70 px-3 py-2.5 backdrop-blur">
             <div className="relative"><LogoMark className="h-8 w-8" /><Sparkles className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">SolarCare Assistant</h2><p className="flex items-center gap-1.5 text-xs text-leaf-fg"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Ready to help</p></div>
-            {isCustomer && <button type="button" onClick={newConversation} disabled={busy} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="New conversation" title="New conversation"><Plus className="h-4 w-4" /></button>}
+            {isCustomer && <button type="button" onClick={newConversation} disabled={busy || Boolean(streamingKey)} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="New conversation" title="New conversation"><Plus className="h-4 w-4" /></button>}
             {isCustomer && <Link to="/customer/assistant" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Expand assistant" title="Open full assistant"><Maximize2 className="h-4 w-4" /></Link>}
             <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-mist-300 transition hover:bg-white/8 hover:text-white" aria-label="Close assistant"><X className="h-4 w-4" /></button>
           </header>
@@ -246,18 +257,18 @@ export default function ChatWidget() {
                     <div className="mt-3 space-y-1.5">{QUICK_QUESTIONS.map((question) => <button key={question} type="button" onClick={() => send(question)} className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-navy-950/35 px-3 py-2 text-left text-xs text-mist-300 transition hover:border-leaf-500/35"><span>{question}</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /></button>)}</div>
                   </div>
                 )}
-                {messages.map((message, index) => <DrawerMessage key={`${message.at || 'message'}-${index}`} message={message} />)}
+                {messages.map((message, index) => <DrawerMessage key={`${message.at || 'message'}-${index}`} message={message} streaming={message.streamKey === streamingKey} onStreamComplete={() => setStreamingKey('')} />)}
                 {busy && <div className="flex items-center gap-2 text-xs text-mist-400"><Bot className="h-4 w-4 text-leaf-fg" /><span className="animate-pulse">Checking your account and guides…</span></div>}
-                {suggestions.length > 0 && !escalation && <div className="flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => send(suggestion)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[0.68rem] text-mist-300 hover:border-leaf-500/40">{suggestion}</button>)}</div>}
-                {escalation && <div className="rounded-xl border border-solar-500/30 bg-solar-500/8 p-3"><p className="text-xs leading-5 text-solar-fg-soft">{escalation.reason || 'SolarCare support should take over this case.'}</p><Link to="/customer/assistant" onClick={() => setOpen(false)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-white">Continue in full assistant <Maximize2 className="h-3.5 w-3.5" /></Link></div>}
+                {suggestions.length > 0 && !escalation && !streamingKey && <div className="flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => send(suggestion)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[0.68rem] text-mist-300 hover:border-leaf-500/40">{suggestion}</button>)}</div>}
+                {escalation && !streamingKey && <div className="rounded-xl border border-solar-500/30 bg-solar-500/8 p-3"><p className="text-xs leading-5 text-solar-fg-soft">{escalation.reason || 'SolarCare support should take over this case.'}</p><Link to="/customer/assistant" onClick={() => setOpen(false)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-white">Continue in full assistant <Maximize2 className="h-3.5 w-3.5" /></Link></div>}
                 <div ref={endRef} />
               </div>
 
               <footer className="border-t border-white/8 bg-navy-950/55 p-2.5">
                 {notice && <Alert type={notice.type} className="mb-2">{notice.text}</Alert>}
                 <div className="flex items-end gap-2">
-                  <textarea className="input max-h-24 min-h-10 resize-none py-2" rows={1} maxLength={1000} placeholder="Type a message…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={busy || loading} aria-label="Assistant message" />
-                  <button type="button" className="btn-primary h-10 w-10 shrink-0 p-0" onClick={() => send()} disabled={busy || loading || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /></button>
+                  <textarea className="input max-h-24 min-h-10 resize-none py-2" rows={1} maxLength={1000} placeholder="Type a message…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={busy || loading || Boolean(streamingKey)} aria-label="Assistant message" />
+                  <button type="button" className="btn-primary h-10 w-10 shrink-0 p-0" onClick={() => send()} disabled={busy || loading || Boolean(streamingKey) || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /></button>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3 text-[0.65rem] text-mist-500"><span>Enter to send · Shift+Enter for a new line</span><Link to="/customer/assistant" onClick={() => setOpen(false)} className="shrink-0 font-semibold text-leaf-fg">Full view</Link></div>
               </footer>

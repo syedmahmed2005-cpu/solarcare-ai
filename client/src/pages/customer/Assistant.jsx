@@ -6,6 +6,7 @@ import { Bot, ExternalLink, LifeBuoy, MessageCircle, Plus, Send, ShieldAlert, Sp
 import { api, useApiData } from '../../lib/api.js';
 import { ORDER_STATUS_LABELS } from '../../lib/format.js';
 import { Alert, Badge, ErrorState, LoadingState } from '../../components/ui.jsx';
+import StreamingText from '../../components/StreamingText.jsx';
 
 const STARTERS = [
   'What is the status of my latest order?',
@@ -15,7 +16,7 @@ const STARTERS = [
 ];
 
 // One message bubble with optional knowledge-source labels.
-function Message({ message }) {
+function Message({ message, streaming = false, onStreamComplete }) {
   const mine = message.role === 'user';
   const system = message.role === 'system';
   if (system) {
@@ -30,8 +31,8 @@ function Message({ message }) {
     <div className={`flex gap-2.5 sm:gap-3 ${mine ? 'justify-end' : 'justify-start'}`}>
       {!mine && <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-leaf-500/20 bg-leaf-500/12 text-leaf-fg shadow-sm"><Bot className="h-4 w-4" /></div>}
       <div className={`min-w-0 max-w-[88%] rounded-2xl px-4 py-3.5 text-sm leading-7 shadow-sm sm:max-w-[76%] sm:px-5 ${mine ? 'rounded-tr-md bg-linear-to-br from-leaf-500 to-leaf-600 text-ink' : 'rounded-tl-md border border-white/8 bg-navy-950/55 text-mist-200'}`}>
-        <p className="whitespace-pre-wrap wrap-break-word">{message.text}</p>
-        {!mine && message.sources?.length > 0 && (
+        <StreamingText text={message.text} active={streaming} onComplete={onStreamComplete} />
+        {!mine && !streaming && message.sources?.length > 0 && (
           <div className="mt-3 border-t border-white/10 pt-2">
             <p className="mb-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Sources</p>
             <div className="flex flex-wrap gap-1.5">{message.sources.map((source) => <Badge key={source} tone="gray">{source}</Badge>)}</div>
@@ -55,6 +56,7 @@ export default function CustomerAssistant() {
   const [escalation, setEscalation] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [streamingKey, setStreamingKey] = useState('');
   const endRef = useRef(null);
 
   useEffect(() => {
@@ -71,10 +73,16 @@ export default function CustomerAssistant() {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, busy]);
 
+  useEffect(() => {
+    if (!streamingKey) return undefined;
+    const timer = window.setInterval(() => endRef.current?.scrollIntoView({ block: 'nearest' }), 140);
+    return () => window.clearInterval(timer);
+  }, [streamingKey]);
+
   // Sends a question and appends the saved assistant response.
   async function send(text = input) {
     const clean = text.trim();
-    if (clean.length < 2 || busy) return;
+    if (clean.length < 2 || busy || streamingKey) return;
     setBusy(true);
     setNotice(null);
     setEscalation(null);
@@ -84,7 +92,9 @@ export default function CustomerAssistant() {
     try {
       const result = await api('/customer/assistant/messages', { method: 'POST', body: { ...(sessionId ? { sessionId } : {}), message: clean } });
       setSessionId(result.sessionId);
-      setMessages((current) => [...current, result.message]);
+      const replyKey = `reply-${Date.now()}`;
+      setMessages((current) => [...current, { ...result.message, streamKey: replyKey }]);
+      setStreamingKey(replyKey);
       setEscalation(result.escalation);
       setSuggestions(result.suggestedQuestions || []);
       if (result.escalation?.relatedOrderCode) {
@@ -110,6 +120,7 @@ export default function CustomerAssistant() {
       setMessages(result.session.messages);
       setEscalation(null);
       setSuggestions([]);
+      setStreamingKey('');
       setInput('');
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
@@ -153,7 +164,7 @@ export default function CustomerAssistant() {
           <h1 className="accent-underline mt-2 text-3xl font-semibold">Ask about your solar journey</h1>
           <p className="mt-4 max-w-2xl text-mist-300">Get answers from approved SolarCare guides and your own account records. Support tickets are created only with your confirmation.</p>
         </div>
-        <button type="button" className="btn-ghost shrink-0" onClick={newConversation} disabled={busy}><Plus className="h-4 w-4" />New conversation</button>
+        <button type="button" className="btn-ghost shrink-0" onClick={newConversation} disabled={busy || Boolean(streamingKey)}><Plus className="h-4 w-4" />New conversation</button>
       </div>
       {loading && <LoadingState label="Loading conversation…" />}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -178,9 +189,9 @@ export default function CustomerAssistant() {
                   <div className="mt-5 grid gap-2 sm:grid-cols-2">{STARTERS.map((starter) => <button key={starter} type="button" onClick={() => send(starter)} className="rounded-xl border border-white/10 p-3 text-left text-sm text-mist-300 transition hover:border-leaf-500/40 hover:bg-leaf-500/5">{starter}</button>)}</div>
                 </div>
               )}
-              {messages.map((message, index) => <Message key={`${message.at || 'message'}-${index}`} message={message} />)}
+              {messages.map((message, index) => <Message key={`${message.at || 'message'}-${index}`} message={message} streaming={message.streamKey === streamingKey} onStreamComplete={() => setStreamingKey('')} />)}
               {busy && <div className="flex items-center gap-3 text-sm text-mist-400"><Bot className="h-4 w-4 text-leaf-fg" /><span className="animate-pulse">Checking your account and approved guides…</span></div>}
-              {escalation && (
+              {escalation && !streamingKey && (
                 <div className={`rounded-2xl border p-4 sm:ml-11 ${escalation.needsTechnician ? 'border-solar-500/35 bg-solar-500/8' : 'border-sky-500/35 bg-sky-500/8'}`}>
                   <div className="flex items-start gap-3">
                     {escalation.needsTechnician ? <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-solar-fg" /> : <LifeBuoy className="mt-0.5 h-5 w-5 shrink-0 text-sky-fg" />}
@@ -200,7 +211,7 @@ export default function CustomerAssistant() {
                   </div>
                 </div>
               )}
-              {suggestions.length > 0 && !escalation && <div className="flex flex-wrap gap-2 sm:ml-11">{suggestions.map((suggestion) => <button key={suggestion} type="button" className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-mist-300 hover:border-leaf-500/40" onClick={() => send(suggestion)}>{suggestion}</button>)}</div>}
+              {suggestions.length > 0 && !escalation && !streamingKey && <div className="flex flex-wrap gap-2 sm:ml-11">{suggestions.map((suggestion) => <button key={suggestion} type="button" className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-mist-300 hover:border-leaf-500/40" onClick={() => send(suggestion)}>{suggestion}</button>)}</div>}
               <div ref={endRef} />
               </div>
             </div>
@@ -209,8 +220,8 @@ export default function CustomerAssistant() {
               <div className="mx-auto w-full max-w-6xl">
                 {notice && <Alert type={notice.type} className="mb-3">{notice.text}</Alert>}
                 <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-navy-950/45 p-2 shadow-inner transition focus-within:border-leaf-500/40 focus-within:ring-2 focus-within:ring-leaf-500/10">
-                  <textarea className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-white outline-none placeholder:text-mist-500" rows={1} maxLength={1000} placeholder="Ask about your order, warranty or solar system…" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} disabled={busy} aria-label="Message" />
-                  <button type="button" className="btn-primary h-11 shrink-0 rounded-xl px-3.5 sm:px-5" onClick={() => send()} disabled={busy || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /><span className="hidden sm:inline">Send</span></button>
+                  <textarea className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-white outline-none placeholder:text-mist-500" rows={1} maxLength={1000} placeholder="Ask about your order, warranty or solar system…" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} disabled={busy || Boolean(streamingKey)} aria-label="Message" />
+                  <button type="button" className="btn-primary h-11 shrink-0 rounded-xl px-3.5 sm:px-5" onClick={() => send()} disabled={busy || Boolean(streamingKey) || input.trim().length < 2} aria-label="Send message"><Send className="h-4 w-4" /><span className="hidden sm:inline">Send</span></button>
                 </div>
                 <p className="mt-2 text-center text-xs text-mist-500">For immediate fire, smoke or electric-shock danger, leave the area and contact local emergency services.</p>
               </div>
