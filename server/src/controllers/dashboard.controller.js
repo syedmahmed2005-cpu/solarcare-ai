@@ -218,7 +218,7 @@ export async function customerOverview(req, res) {
     user: { id: req.user._id, name: req.user.name, role: req.user.role },
     stats: {
       orders: orders.length,
-      awaitingPayment: orders.filter((o) => o.status === 'pending' && ['not_submitted', 'rejected'].includes(o.payment?.status)).length,
+      awaitingPayment: orders.filter((o) => o.status === 'pending' && ['not_submitted', 'partially_paid', 'rejected'].includes(o.payment?.status)).length,
       savedQuotes,
     },
     latestOrder: orders[0] || null,

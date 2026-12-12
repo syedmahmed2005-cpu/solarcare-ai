@@ -256,7 +256,7 @@ function HeroEnergyPanel() {
 export default function Home() {
   const packages = useApiData('/packages');
   const settings = useApiData('/settings/public');
-  const advance = settings.data?.settings?.advancePaymentPercent ?? 30;
+  const advance = settings.data?.settings?.advancePaymentPercent ?? 25;
   const { hash, key } = useLocation();
   const target = hash.slice(1);
 

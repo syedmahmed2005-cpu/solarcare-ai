@@ -15,7 +15,7 @@ export const DEFAULT_PAYMENT_ACCOUNTS = [
 
 // Default value for every setting that the app reads.
 export const SETTING_DEFAULTS = {
-  advancePaymentPercent: 30,
+  advancePaymentPercent: 25,
   peakSunHours: 5,
   systemEfficiency: 0.8,
   electricityRatePerUnit: 60, // PKR per unit, used for savings and payback in the estimator
@@ -59,6 +59,12 @@ settingSchema.statics.getMany = async function getMany(keys = Object.keys(SETTIN
     const accounts = stored.paymentAccounts;
     const placeholder = Array.isArray(accounts) && accounts.some((a) => /demo|details set by admin/i.test(`${a?.title || ''} ${a?.account || ''}`));
     if (!Array.isArray(accounts) || !accounts.length || placeholder) stored.paymentAccounts = DEFAULT_PAYMENT_ACCOUNTS;
+  }
+  // Legacy databases may still contain the old 30% value. New orders use a
+  // smaller 20–25% advance without changing amounts already copied to orders.
+  if (keys.includes('advancePaymentPercent')) {
+    const advance = Number(stored.advancePaymentPercent);
+    if (!Number.isFinite(advance) || advance < 20 || advance > 25) stored.advancePaymentPercent = SETTING_DEFAULTS.advancePaymentPercent;
   }
   return Object.fromEntries(keys.map((k) => [k, stored[k] ?? SETTING_DEFAULTS[k]]));
 };

@@ -19,8 +19,8 @@ const settingsSchema = z.object({
   advancePaymentPercent: z.coerce
     .number({ error: 'Enter the advance percentage' })
     .int({ error: 'Whole numbers only' })
-    .min(5, { error: 'At least 5%' })
-    .max(100, { error: 'At most 100%' }),
+    .min(20, { error: 'The advance must be at least 20%' })
+    .max(25, { error: 'The advance cannot be more than 25%' }),
   electricityRatePerUnit: z.coerce
     .number({ error: 'Enter the electricity rate per unit' })
     .min(1, { error: 'At least Rs 1 per unit' })

@@ -53,7 +53,7 @@ export default function NewOrder() {
   const pkg = quoteId ? (designed ? null : choice?.package) : pkgData.data?.package;
   const alreadyOrdered = quote.data?.quote?.status === 'ordered';
   const total = quoteId ? choice?.price : pkg?.price;
-  const advancePercent = settings.data?.settings?.advancePaymentPercent ?? 30;
+  const advancePercent = settings.data?.settings?.advancePaymentPercent ?? 25;
   const advanceAmount = Math.round(((total || 0) * advancePercent) / 100);
 
   const onChange = (e) => {

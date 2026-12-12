@@ -160,7 +160,7 @@ const INVENTORY = [
 ];
 
 const SETTINGS = [
-  { key: 'advancePaymentPercent', value: 30, description: 'Advance payment required to confirm an order (%)' },
+  { key: 'advancePaymentPercent', value: 25, description: 'Advance payment required to confirm an order (%)' },
   { key: 'supportWhatsapp', value: config.supportWhatsapp || '', description: 'Support WhatsApp number for escalation alerts' },
   { key: 'adminWhatsapp', value: config.adminWhatsapp || '', description: 'Admin WhatsApp number for daily summaries' },
   { key: 'peakSunHours', value: 5, description: 'Average peak sun hours per day used by the estimator (Pakistan)' },

@@ -314,7 +314,7 @@ async function seedDemo() {
       result: {
         recommendedKw: pkg.capacityKw, estimatedPrice: pkg.price, coveragePercent: 100, estimatedMonthlyGeneration: pkg.estimatedMonthlyUnits,
         electricityRatePerUnit: 60, assumptions: ['Demo quote created by the demo seed'],
-        options: [{ key: 'full', title: 'Full coverage', name: pkg.name, capacityKw: pkg.capacityKw, panelCount: pkg.panels.count, panelWatts: 585, inverters: [pkg.inverter.capacityKw], inverterLabel: pkg.inverter.model, price: pkg.price, advanceAmount: Math.round(pkg.price * 0.3), coveragePercent: 100 }],
+        options: [{ key: 'full', title: 'Full coverage', name: pkg.name, capacityKw: pkg.capacityKw, panelCount: pkg.panels.count, panelWatts: 585, inverters: [pkg.inverter.capacityKw], inverterLabel: pkg.inverter.model, price: pkg.price, advanceAmount: Math.round(pkg.price * 0.25), coveragePercent: 100 }],
       },
     });
   }
