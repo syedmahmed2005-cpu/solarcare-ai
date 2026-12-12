@@ -216,8 +216,8 @@ export default function AdminDashboard() {
                           <span className="block text-sm text-mist-400">{o.customer?.name} · {systemName(o)}</span>
                         </span>
                         <span className="text-right text-sm">
-                          <span className="font-semibold text-white">{formatPKR(o.advanceAmount)}</span>
-                          <span className="block text-xs text-mist-500">{formatDateTime(o.payment?.submittedAt)}</span>
+                          <span className="font-semibold text-white">{formatPKR(o.paymentReviews?.find((review) => review.status === 'pending')?.amount ?? o.payment?.amount ?? o.advanceAmount)}</span>
+                          <span className="block text-xs text-mist-500">{formatDateTime(o.paymentReviews?.find((review) => review.status === 'pending')?.submittedAt ?? o.payment?.submittedAt)}</span>
                         </span>
                       </Link>
                     </li>

@@ -11,19 +11,20 @@ import { Alert, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, P
 import SchedulePanel from './SchedulePanel.jsx';
 
 // Payment proof review: view the screenshot, approve or reject with a reason.
-function PaymentReview({ order, onDone }) {
+function PaymentReview({ order, payment = order.payment, reviewId, onDone }) {
   const [mode, setMode] = useState(null); // null | 'reject'
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const pay = order.payment || {};
+  const pay = payment || {};
 
   async function act(action) {
     setError('');
     if (action === 'reject' && reason.trim().length < 5) return setError('Explain the reason in a few words (at least 5 characters)');
     setBusy(true);
     try {
-      const result = await api(`/admin/orders/${order.orderId}/payment/${action}`, { method: 'POST', body: action === 'reject' ? { reason } : {} });
+      const path = reviewId ? `payment-reviews/${reviewId}/${action}` : `payment/${action}`;
+      const result = await api(`/admin/orders/${order.orderId}/${path}`, { method: 'POST', body: action === 'reject' ? { reason } : {} });
       onDone(action === 'approve'
         ? result.paymentProgress?.paidInFull
           ? 'Payment approved. The order is now paid in full.'
@@ -51,9 +52,9 @@ function PaymentReview({ order, onDone }) {
       )}
       <dl className="divide-y divide-white/8">
         <InfoRow label="Amount expected">{formatPKR(order.advanceAmount)} ({order.advancePercent}%)</InfoRow>
-        <InfoRow label="Already received">{formatPKR(pay.receivedAmount || 0)}</InfoRow>
-        <InfoRow label="Advance remaining before approval">{formatPKR(Math.max(0, order.advanceAmount - (pay.receivedAmount || 0)))}</InfoRow>
-        <InfoRow label="Total remaining before approval">{formatPKR(Math.max(0, order.totalAmount - (pay.receivedAmount || 0)))}</InfoRow>
+        <InfoRow label="Already received">{formatPKR(order.payment?.receivedAmount || 0)}</InfoRow>
+        <InfoRow label="Advance remaining before approval">{formatPKR(Math.max(0, order.advanceAmount - (order.payment?.receivedAmount || 0)))}</InfoRow>
+        <InfoRow label="Total remaining before approval">{formatPKR(Math.max(0, order.totalAmount - (order.payment?.receivedAmount || 0)))}</InfoRow>
         <InfoRow label="Amount submitted">{formatPKR(pay.amount ?? order.advanceAmount)}</InfoRow>
         <InfoRow label="Submitted">{formatDateTime(pay.submittedAt)}</InfoRow>
         {pay.verification?.checkedAt && (
@@ -124,6 +125,7 @@ export default function AdminOrderDetail() {
   const customer = order?.customer;
   const paymentCheck = order?.payment?.verification || {};
   const paymentReadyForAdmin = !paymentCheck.outcome || (paymentCheck.attempts || 0) >= 3;
+  const pendingReviews = (order?.paymentReviews || []).filter((review) => review.status === 'pending');
 
   // Jump to the scheduling panel when opened from the Scheduling page.
   useEffect(() => {
@@ -158,6 +160,13 @@ export default function AdminOrderDetail() {
 
           <div className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr]">
             <div className="space-y-6">
+              {pendingReviews.map((review) => (
+                <section key={review._id} className="card ring-1 ring-solar-500/40">
+                  <h2 className="mb-1 text-lg font-semibold">Verify payment</h2>
+                  <p className="mb-4 text-xs text-mist-400">Queued for manual review · the customer may continue adding payments</p>
+                  <PaymentReview order={order} payment={review} reviewId={review._id} onDone={done} />
+                </section>
+              ))}
               {order.payment?.status === 'submitted' && paymentReadyForAdmin && (
                 <section className="card ring-1 ring-solar-500/40">
                   <h2 className="mb-4 text-lg font-semibold">Verify advance payment</h2>
