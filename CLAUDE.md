@@ -95,7 +95,7 @@ solarcare-ai/
 
 **Customer (role: customer)**
 - Save quote and place order (installation address, preferred date) → unique order ID
-- Advance payment: enter paid amount + transaction reference + upload screenshot (Cloudinary); a unique recent Meezan credit email can auto-verify it
+- Advance payment: the payment page shows the editable Meezan Bank transfer details (SOLAR CARE, account 02340113995888, IBAN PK74MEZN0002340113995888) in a responsive bank card with copy actions; the customer enters the exact paid amount + transaction reference and uploads a screenshot (Cloudinary), and a unique recent Meezan credit email can auto-verify it
 - Order tracking timeline: Pending → Payment Verified → Scheduled → In Progress → Completed
 - Warranty page, receipts, service history
 - Create complaint/ticket, view status, chat with bot (identified as this customer)

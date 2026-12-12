@@ -4,6 +4,15 @@
 import mongoose from 'mongoose';
 import { config } from '../config/env.js';
 
+export const DEFAULT_PAYMENT_ACCOUNTS = [
+  {
+    method: 'Meezan Bank',
+    title: 'SOLAR CARE',
+    account: '02340113995888',
+    iban: 'PK74MEZN0002340113995888',
+  },
+];
+
 // Default value for every setting that the app reads.
 export const SETTING_DEFAULTS = {
   advancePaymentPercent: 30,
@@ -20,7 +29,7 @@ export const SETTING_DEFAULTS = {
   supportWhatsapp: config.supportWhatsapp || '',
   adminWhatsapp: config.adminWhatsapp || '',
   adminNotificationEmail: config.adminEmail, // from ADMIN_EMAIL
-  paymentAccounts: [],
+  paymentAccounts: DEFAULT_PAYMENT_ACCOUNTS,
   ticketOverdueHours: 48, // a ticket still open / in review after this many hours is overdue (n8n alerts on it)
   warrantyYears: { panels: 10, inverter: 5, battery: 5, installation: 1 }, // activated on installation completion
 };
@@ -44,6 +53,13 @@ const settingSchema = new mongoose.Schema(
 settingSchema.statics.getMany = async function getMany(keys = Object.keys(SETTING_DEFAULTS)) {
   const docs = await this.find({ key: { $in: keys } }).lean();
   const stored = Object.fromEntries(docs.map((d) => [d.key, d.value]));
+  // Older seeded databases contain a demo placeholder. Treat it like a missing value so the
+  // real SolarCare account appears immediately; any genuine admin-saved account is preserved.
+  if (keys.includes('paymentAccounts')) {
+    const accounts = stored.paymentAccounts;
+    const placeholder = Array.isArray(accounts) && accounts.some((a) => /demo|details set by admin/i.test(`${a?.title || ''} ${a?.account || ''}`));
+    if (!Array.isArray(accounts) || !accounts.length || placeholder) stored.paymentAccounts = DEFAULT_PAYMENT_ACCOUNTS;
+  }
   return Object.fromEntries(keys.map((k) => [k, stored[k] ?? SETTING_DEFAULTS[k]]));
 };
 

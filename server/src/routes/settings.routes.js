@@ -76,7 +76,8 @@ const settingsSchema = z.object({
       z.object({
         method: z.string().trim().min(2, { error: 'Enter the method (e.g. Bank transfer)' }).max(40),
         title: z.string().trim().min(2, { error: 'Enter the account title' }).max(80),
-        account: z.string().trim().min(4, { error: 'Enter the account number / IBAN' }).max(60),
+        account: z.string().trim().min(4, { error: 'Enter the account number' }).max(60),
+        iban: z.string().trim().max(60).optional().default(''),
       }),
     )
     .max(5, { error: 'Up to 5 accounts' }),

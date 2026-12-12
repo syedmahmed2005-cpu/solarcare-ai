@@ -8,7 +8,7 @@ import User from '../models/User.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import Package from '../models/Package.js';
 import InventoryItem from '../models/InventoryItem.js';
-import Setting from '../models/Setting.js';
+import Setting, { DEFAULT_PAYMENT_ACCOUNTS } from '../models/Setting.js';
 
 // Demo-only credentials, printed at the end. Never use these in production.
 const DEMO_USERS = [
@@ -176,7 +176,7 @@ const SETTINGS = [
   { key: 'installationFee', value: 50000, description: 'Estimator: installation fee per system (PKR)' },
   {
     key: 'paymentAccounts',
-    value: [{ method: 'Bank transfer', title: 'SolarCare (Demo)', account: 'Demo account – details set by admin' }],
+    value: DEFAULT_PAYMENT_ACCOUNTS,
     description: 'Where customers send the advance payment',
   },
   {

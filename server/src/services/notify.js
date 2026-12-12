@@ -97,7 +97,7 @@ async function sendTemplated({ to, toName, userId, type, subject, payload, conte
 // One line with the bank details for the advance payment.
 function paymentAccountsText(accounts = []) {
   if (!accounts.length) return 'Our team will share the payment account details with you.';
-  return `Send the advance to: ${accounts.map((a) => [a.method, a.title, a.account].filter(Boolean).join(' — ')).join(' | ')}`;
+  return `Send the advance to: ${accounts.map((a) => [a.method, a.title, `Account ${a.account}`, a.iban ? `IBAN ${a.iban}` : ''].filter(Boolean).join(' — ')).join(' | ')}`;
 }
 
 // ---------- Event emails ----------

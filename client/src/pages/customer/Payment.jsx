@@ -2,7 +2,7 @@
 // amount and bank details, and uploads the transaction reference + screenshot.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Upload, ImageIcon, Send } from 'lucide-react';
+import { Check, Copy, ImageIcon, Send, ShieldCheck, Upload } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatPKR, systemName } from '../../lib/format.js';
 import FormField from '../../components/FormField.jsx';
@@ -10,6 +10,18 @@ import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, Payment
 
 const MAX_MB = 5;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+// Lightweight code-native bank mark: crisp at every size and adds no image download.
+function MeezanBankMark() {
+  return (
+    <svg viewBox="0 0 44 44" className="h-11 w-11 shrink-0 rounded-xl shadow-lg shadow-[#7b1037]/20" role="img" aria-label="Meezan Bank">
+      <rect width="44" height="44" rx="12" fill="#7b1037" />
+      <path d="M10 30V17.5L16 13l6 4.5L28 13l6 4.5V30h-4V19.6l-2-1.5-4 3V30h-4v-8.9l-4-3-2 1.5V30h-4Z" fill="#fff" />
+      <path d="M8.5 33.5h27" stroke="#e8b64a" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="22" cy="10" r="2" fill="#e8b64a" />
+    </svg>
+  );
+}
 
 // Advance payment: transaction reference + screenshot (uploaded to Cloudinary by the API).
 export default function Payment() {
@@ -24,6 +36,7 @@ export default function Payment() {
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copied, setCopied] = useState('');
 
   // Object URL for the screenshot preview, released when the file changes.
   useEffect(() => {
@@ -49,6 +62,16 @@ export default function Payment() {
     if (!TYPES.includes(f.type)) return setErrors((er) => ({ ...er, screenshot: 'Choose a JPG, PNG or WebP image' }));
     if (f.size > MAX_MB * 1024 * 1024) return setErrors((er) => ({ ...er, screenshot: `The image must be smaller than ${MAX_MB} MB` }));
     setFile(f);
+  }
+
+  async function copyDetail(value, key) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied(''), 1800);
+    } catch {
+      setCopied('');
+    }
   }
 
   async function onSubmit(e) {
@@ -115,21 +138,58 @@ export default function Payment() {
               <InfoRow label="Total price">{formatPKR(order.totalAmount)}</InfoRow>
               <InfoRow label="Payment status"><PaymentStatusBadge status={status} /></InfoRow>
             </dl>
-            <div>
-              <p className="label-caps mb-3 text-[0.65rem]">Send the advance to</p>
+            <div className="space-y-3">
+              <div>
+                <p className="label-caps text-[0.65rem]">Bank transfer details</p>
+                <p className="mt-1 text-sm text-mist-400">Transfer the exact advance amount, then attach the receipt screenshot.</p>
+              </div>
               {accounts.length ? (
-                <ul className="space-y-2">
-                  {accounts.map((a) => (
-                    <li key={`${a.method}-${a.account}`} className="rounded-xl border border-white/8 bg-navy-950/40 p-3 text-sm">
-                      <p className="font-semibold text-white">{a.method}</p>
-                      <p className="text-mist-300">{a.title}</p>
-                      <p className="font-mono text-mist-300">{a.account}</p>
+                <ul className="space-y-3">
+                  {accounts.map((a, index) => (
+                    <li key={`${a.method}-${a.account}`} className="overflow-hidden rounded-2xl border border-[#8a1745]/35 bg-linear-to-br from-[#7b1037]/12 via-navy-950/55 to-leaf-500/8 shadow-lg shadow-black/10">
+                      <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3">
+                        <MeezanBankMark />
+                        <div className="min-w-0">
+                          <p className="font-display text-base font-semibold text-white">{a.method}</p>
+                          <p className="text-xs text-mist-400">Secure bank transfer</p>
+                        </div>
+                      </div>
+                      <dl className="space-y-3 p-4 text-sm">
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wider text-mist-500">Account title</dt>
+                          <dd className="mt-1 font-semibold text-white">{a.title}</dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-navy-900/45 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <dt className="text-[0.65rem] font-medium uppercase tracking-wider text-mist-500">Account number</dt>
+                            <dd className="mt-0.5 break-all font-mono font-semibold text-mist-100">{a.account}</dd>
+                          </div>
+                          <button type="button" onClick={() => copyDetail(a.account, `account-${index}`)} className="btn-ghost h-9 shrink-0 px-3" aria-label="Copy account number">
+                            {copied === `account-${index}` ? <Check className="h-4 w-4 text-leaf-fg" /> : <Copy className="h-4 w-4" />}
+                          </button>
+                        </div>
+                        {a.iban && (
+                          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-navy-900/45 px-3 py-2.5">
+                            <div className="min-w-0">
+                              <dt className="text-[0.65rem] font-medium uppercase tracking-wider text-mist-500">IBAN</dt>
+                              <dd className="mt-0.5 break-all font-mono text-xs font-semibold text-mist-100 sm:text-sm">{a.iban}</dd>
+                            </div>
+                            <button type="button" onClick={() => copyDetail(a.iban, `iban-${index}`)} className="btn-ghost h-9 shrink-0 px-3" aria-label="Copy IBAN">
+                              {copied === `iban-${index}` ? <Check className="h-4 w-4 text-leaf-fg" /> : <Copy className="h-4 w-4" />}
+                            </button>
+                          </div>
+                        )}
+                      </dl>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="text-sm text-mist-400">Our team will share the account details with you.</p>
               )}
+              <div className="flex items-start gap-2 rounded-xl border border-leaf-500/20 bg-leaf-500/8 px-3 py-2.5 text-xs text-mist-300">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-leaf-fg" />
+                <p>Use the account title shown above. Never share your banking password, PIN or OTP with SolarCare.</p>
+              </div>
             </div>
           </aside>
 

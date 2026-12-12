@@ -1,0 +1,192 @@
+SOLARCARE — RECENT FEATURES CONFIGURATION HANDOFF
+==================================================
+
+The following features are already pushed to the main branch:
+
+90af348  Adding Google sign-in for customers
+3700e11  Separating customer and admin portal sessions
+59e5c5f  Unifying website and WhatsApp support conversations
+
+Keep all existing configuration unchanged. Only add or update the settings listed below.
+
+
+1. VERCEL CONFIGURATION
+-----------------------
+
+The same Vercel project serves both the customer and admin portals.
+
+Add these environment variables:
+
+VITE_GOOGLE_CLIENT_ID=462117714636-kgbn92qn7njhorpgnf54r7oqeaahhopq.apps.googleusercontent.com
+VITE_PUBLIC_URL=https://solarcares.tech
+VITE_ADMIN_URL=https://admin.solarcares.tech
+
+After Chatwoot is deployed, also add:
+
+VITE_CHATWOOT_BASE_URL=<Railway Chatwoot public URL>
+VITE_CHATWOOT_WEBSITE_TOKEN=<SolarCare Website inbox token>
+
+Add admin.solarcares.tech to the existing Vercel project.
+
+These domains should point to the same Vercel project:
+
+solarcares.tech
+www.solarcares.tech
+admin.solarcares.tech
+
+Redeploy the production deployment after adding variables or domains.
+
+
+2. GOOGLE CLOUD CONFIGURATION
+-----------------------------
+
+Open the existing Google OAuth Web Client and add these under Authorized JavaScript origins:
+
+https://solarcares.tech
+https://www.solarcares.tech
+
+The current Google Identity Services popup/credential flow does not require a new redirect URI.
+
+Google login is intentionally available only to customers. It is disabled on the admin portal.
+
+
+3. RAILWAY API CONFIGURATION
+----------------------------
+
+Add or update these variables on the existing backend API service:
+
+GOOGLE_CLIENT_ID=462117714636-kgbn92qn7njhorpgnf54r7oqeaahhopq.apps.googleusercontent.com
+CLIENT_URL=https://solarcares.tech,https://www.solarcares.tech,https://admin.solarcares.tech
+
+Redeploy or restart the API service after saving.
+
+Expected portal behaviour:
+
+- solarcares.tech opens the public/customer portal.
+- admin.solarcares.tech opens the admin-only portal.
+- Admin and customer can remain logged in simultaneously.
+- /admin/* opened on the main domain redirects to the admin domain.
+- A wrong-role login directs the user to the correct portal.
+
+
+4. DNS CONFIGURATION
+--------------------
+
+Add the exact DNS record displayed by Vercel for admin.solarcares.tech.
+
+It will normally be similar to:
+
+Type: CNAME
+Name/Host: admin
+Value: <exact target supplied by Vercel>
+
+Do not guess the target. Copy it from the Vercel domain screen.
+
+Do not modify any existing Brevo DNS records.
+
+
+5. CHATWOOT CONFIGURATION
+-------------------------
+
+Deploy self-hosted Chatwoot on Railway and use its Railway-generated public URL. A separate chat.solarcares.tech domain is optional and is not required.
+
+Create two inboxes in the same Chatwoot account.
+
+A. Website Inbox
+
+Name: SolarCare Website
+
+Create an Agent Bot and attach it only to this Website Inbox.
+
+Agent Bot callback URL:
+
+https://api.solarcares.tech/api/webhooks/chatwoot
+
+Copy the following values:
+
+- Website token to Vercel VITE_CHATWOOT_WEBSITE_TOKEN
+- Chatwoot public URL to Vercel VITE_CHATWOOT_BASE_URL
+- Identity validation secret to Railway CHATWOOT_IDENTITY_SECRET
+- Agent Bot token to Railway CHATWOOT_BOT_TOKEN
+
+B. WhatsApp API Inbox
+
+Name: SolarCare WhatsApp
+
+Do not attach the Agent Bot to this inbox. The existing SolarCare backend already generates WhatsApp bot responses.
+
+Add an account webhook for the message_created event:
+
+https://api.solarcares.tech/api/webhooks/chatwoot
+
+Human replies from this inbox are forwarded through n8n and WAHA.
+
+
+6. RAILWAY CHATWOOT BRIDGE VARIABLES
+-------------------------------------
+
+Add these variables to the existing Railway API service after creating both Chatwoot inboxes:
+
+CHATWOOT_URL=<Railway Chatwoot public URL>
+CHATWOOT_BOT_TOKEN=<Website Agent Bot access token>
+CHATWOOT_IDENTITY_SECRET=<Website inbox identity secret>
+CHATWOOT_WEBHOOK_SECRET=<Chatwoot webhook secret>
+CHATWOOT_WEBHOOK_TOLERANCE_SECONDS=300
+
+CHATWOOT_ACCOUNT_ID=<numeric account ID>
+CHATWOOT_WHATSAPP_INBOX_ID=<numeric WhatsApp API inbox ID>
+CHATWOOT_WHATSAPP_INBOX_IDENTIFIER=<API inbox identifier>
+CHATWOOT_WHATSAPP_ACCESS_TOKEN=<self-hosted Chatwoot user access token>
+
+Enter tokens and secrets directly into Railway. Never send them through chat or commit them to GitHub.
+
+If these values are temporarily missing, the Chatwoot WhatsApp bridge remains disabled without breaking the rest of the website.
+
+
+7. N8N CONFIGURATION
+--------------------
+
+The following workflow is included in the repository:
+
+Name: Chatwoot - WhatsApp Human Reply
+File: automation/n8n-workflows/chatwoot-whatsapp-outbound.json
+
+Deploy it with the existing workflows. It must use:
+
+- The existing SolarCare internal key Header Auth credential.
+- The existing Send WhatsApp sub-workflow.
+- The same INTERNAL_API_KEY used by the backend.
+
+The Railway API must contain:
+
+N8N_WEBHOOK_BASE=https://<n8n-domain>/webhook
+INTERNAL_API_KEY=<same internal key configured in n8n>
+
+Conversation flow:
+
+WhatsApp -> WAHA -> n8n -> SolarCare assistant
+                            -> Chatwoot WhatsApp inbox
+
+Chatwoot human reply -> n8n -> Send WhatsApp -> WAHA
+
+Chatwoot never sends directly to WAHA.
+
+
+8. FINAL VERIFICATION
+---------------------
+
+1. Customer Google login works on solarcares.tech.
+2. Google-only accounts cannot log in using an arbitrary password.
+3. admin.solarcares.tech displays the admin login.
+4. Admin and customer sessions remain active in separate tabs.
+5. Website chat appears and receives one bot response.
+6. WhatsApp messages appear inside the SolarCare WhatsApp inbox.
+7. Mirrored bot replies are not sent twice.
+8. A human Chatwoot reply reaches the customer once through n8n and WAHA.
+9. Private Chatwoot notes are not sent to customers.
+
+
+SECURITY NOTE
+-------------
+
+Do not share or commit passwords, API keys, access tokens, webhook secrets, Gmail app passwords or database connection strings. Store production secrets only in the relevant Vercel, Railway, Chatwoot or n8n environment settings.

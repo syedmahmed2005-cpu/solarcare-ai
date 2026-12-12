@@ -36,7 +36,7 @@ function GeneralSettings({ settings, onSaved }) {
     supportWhatsapp: toLocalPhone(settings.supportWhatsapp),
     adminWhatsapp: toLocalPhone(settings.adminWhatsapp),
     adminNotificationEmail: settings.adminNotificationEmail,
-    paymentAccounts: settings.paymentAccounts?.length ? settings.paymentAccounts : [{ method: 'Bank transfer', title: '', account: '' }],
+    paymentAccounts: settings.paymentAccounts?.length ? settings.paymentAccounts : [{ method: 'Bank transfer', title: '', account: '', iban: '' }],
   }));
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
@@ -63,7 +63,7 @@ function GeneralSettings({ settings, onSaved }) {
     try {
       const data = await api('/admin/settings', {
         method: 'PUT',
-        body: { ...form, paymentAccounts: form.paymentAccounts.filter((a) => a.method || a.title || a.account) },
+        body: { ...form, paymentAccounts: form.paymentAccounts.filter((a) => a.method || a.title || a.account || a.iban) },
       });
       setMessage({ type: 'success', text: 'Settings saved. The new advance percentage applies to new orders.' });
       onSaved(data.settings);
@@ -143,10 +143,11 @@ function GeneralSettings({ settings, onSaved }) {
         <legend className="field-label">Bank details for the advance payment</legend>
         <div className="space-y-3">
           {form.paymentAccounts.map((a, i) => (
-            <div key={i} className="grid gap-3 rounded-xl border border-white/8 p-3 sm:grid-cols-[1fr_1.2fr_1.4fr_auto] sm:items-end">
+            <div key={i} className="grid gap-3 rounded-xl border border-white/8 p-3 sm:grid-cols-2 lg:grid-cols-[0.8fr_1fr_1fr_1.4fr_auto] lg:items-end">
               <FormField label="Method" name={`method-${i}`} placeholder="Bank transfer" value={a.method} onChange={(e) => setAccount(i, 'method', e.target.value)} error={errors[`paymentAccounts.${i}.method`]} />
               <FormField label="Account title" name={`title-${i}`} placeholder="SolarCare Pvt Ltd" value={a.title} onChange={(e) => setAccount(i, 'title', e.target.value)} error={errors[`paymentAccounts.${i}.title`]} />
-              <FormField label="Account no. / IBAN" name={`account-${i}`} placeholder="PK00 XXXX 0000 0000 0000 0000" value={a.account} onChange={(e) => setAccount(i, 'account', e.target.value)} error={errors[`paymentAccounts.${i}.account`]} />
+              <FormField label="Account number" name={`account-${i}`} placeholder="00000000000000" value={a.account} onChange={(e) => setAccount(i, 'account', e.target.value)} error={errors[`paymentAccounts.${i}.account`]} />
+              <FormField label="IBAN (optional)" name={`iban-${i}`} placeholder="PK00 XXXX 0000 0000 0000 0000" value={a.iban || ''} onChange={(e) => setAccount(i, 'iban', e.target.value)} error={errors[`paymentAccounts.${i}.iban`]} />
               <button type="button" className="btn-ghost h-11 px-3" onClick={() => set('paymentAccounts', form.paymentAccounts.filter((_, j) => j !== i))} aria-label={`Remove account ${i + 1}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -154,7 +155,7 @@ function GeneralSettings({ settings, onSaved }) {
           ))}
         </div>
         {form.paymentAccounts.length < 5 && (
-          <button type="button" className="btn-ghost mt-3" onClick={() => set('paymentAccounts', [...form.paymentAccounts, { method: '', title: '', account: '' }])}>
+          <button type="button" className="btn-ghost mt-3" onClick={() => set('paymentAccounts', [...form.paymentAccounts, { method: '', title: '', account: '', iban: '' }])}>
             <Plus className="h-4 w-4" /> Add account
           </button>
         )}
