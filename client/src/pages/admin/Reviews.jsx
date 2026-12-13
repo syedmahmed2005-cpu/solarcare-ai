@@ -12,7 +12,7 @@ import StarRating from '../../components/StarRating.jsx';
 const SENTIMENT_TONE = { positive: 'green', neutral: 'gray', negative: 'red' };
 
 // One technician: numbers and the summary (generated on request).
-function TechnicianCard({ tech, onGenerated }) {
+function TechnicianCard({ tech, onGenerated, onView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const s = tech.summary;
@@ -60,9 +60,14 @@ function TechnicianCard({ tech, onGenerated }) {
         <p className="mt-4 text-sm text-mist-400">{tech.count ? 'No summary yet.' : 'No reviews yet.'}</p>
       )}
       {tech.count > 0 && (
-        <button className="btn-ghost mt-4" onClick={generate} disabled={busy}>
-          <Sparkles className="h-4 w-4" /> {busy ? 'Summarising…' : s ? 'Refresh summary' : 'Summarise with Gemini'}
-        </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button className="btn-ghost" onClick={() => onView('')}><Star className="h-4 w-4" /> All {tech.count}</button>
+          <button className="btn-ghost" onClick={() => onView('1')}><Star className="h-4 w-4" /> 1-star complaints {tech.oneStar || 0}</button>
+          <button className="btn-ghost" onClick={() => onView('5')}><Star className="h-4 w-4" /> 5-star praise {tech.fiveStar || 0}</button>
+          <button className="btn-ghost" onClick={generate} disabled={busy}>
+            <Sparkles className="h-4 w-4" /> {busy ? 'Summarising…' : s ? 'Refresh summary' : 'Summarise with Gemini'}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -82,9 +87,27 @@ export default function AdminReviews() {
     setParams(next);
   };
 
+  const openTechnicianReviews = (technician, stars = '') => {
+    const next = new URLSearchParams(params);
+    next.set('technician', technician);
+    if (stars) next.set('stars', stars);
+    else next.delete('stars');
+    next.delete('sentiment');
+    setParams(next);
+  };
+
+  const ratingTab = params.get('stars') === '1' ? 'complaints' : params.get('stars') === '5' ? 'praise' : params.has('stars') ? 'custom' : 'all';
+  const setRatingTab = (tab) => {
+    const next = new URLSearchParams(params);
+    if (tab === 'complaints') next.set('stars', '1');
+    else if (tab === 'praise') next.set('stars', '5');
+    else next.delete('stars');
+    setParams(next);
+  };
+
   return (
     <div>
-      <PageHeader label="Reviews" title="Customer reviews" subtitle="Real star ratings from customers. Gemini adds sentiment and themes, and summarises recurring issues per technician." />
+      <PageHeader label="Technician performance" title="Ratings & complaints" subtitle="Read every customer review, isolate one-star complaints and five-star praise, and inspect performance technician by technician." />
       {loading && !data && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
@@ -93,12 +116,30 @@ export default function AdminReviews() {
             <h2 className="mb-3 text-lg font-semibold">By technician</h2>
             <div className="grid gap-4 lg:grid-cols-2">
               {data.technicians.filter((t) => t.isActive || t.count).map((t) => (
-                <TechnicianCard key={t._id} tech={t} onGenerated={reload} />
+                <TechnicianCard key={t._id} tech={t} onGenerated={reload} onView={(stars) => openTechnicianReviews(t._id, stars)} />
               ))}
             </div>
           </section>
 
           <section>
+            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Rating category">
+              {[
+                ['all', 'All feedback'],
+                ['complaints', '1-star complaints'],
+                ['praise', '5-star praise'],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={ratingTab === key}
+                  className={ratingTab === key ? 'btn-primary' : 'btn-ghost'}
+                  onClick={() => setRatingTab(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="card mb-4 flex flex-wrap items-center gap-3 p-4">
               <select className="input w-48" value={params.get('technician') || ''} onChange={(e) => setFilter('technician', e.target.value)} aria-label="Technician">
                 <option value="">All technicians</option>
@@ -138,6 +179,8 @@ export default function AdminReviews() {
                     <p className="mt-2 text-sm text-mist-100">{r.text}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {r.sentiment && <Badge tone={SENTIMENT_TONE[r.sentiment]}>{r.sentiment}</Badge>}
+                      {r.stars === 1 && <Badge tone="red">Complaint</Badge>}
+                      {r.stars === 5 && <Badge tone="green">Excellent feedback</Badge>}
                       {(r.themes || []).map((t) => <Badge key={t}>{t}</Badge>)}
                       {r.analyzedBy === 'keywords' && <Badge tone="orange">keyword fallback</Badge>}
                     </div>

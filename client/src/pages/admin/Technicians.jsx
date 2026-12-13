@@ -1,7 +1,8 @@
 // Admin interface technicians (/admin/technicians): create technician accounts with skills,
 // service areas and working hours, edit them, reset their password, and deactivate/activate.
 import { useState } from 'react';
-import { Plus, Pencil, Power, UserCog, Mail, Phone, MapPin, Clock, KeyRound } from 'lucide-react';
+import { Link } from 'react-router';
+import { Plus, Pencil, Power, UserCog, Mail, Phone, MapPin, Clock, KeyRound, Star } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatPhone, WEEKDAYS } from '../../lib/format.js';
 import Modal from '../../components/Modal.jsx';
@@ -155,6 +156,7 @@ export default function AdminTechnicians() {
   const { data, error, loading, reload } = useApiData('/admin/technicians');
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('active');
 
   const saved = (text) => {
     setDialog(null);
@@ -174,22 +176,50 @@ export default function AdminTechnicians() {
     }
   }
 
+  const technicians = data?.technicians || [];
+  const shownTechnicians = technicians.filter((technician) => (
+    statusFilter === 'all' || (statusFilter === 'active' ? technician.isActive : !technician.isActive)
+  ));
+
   return (
     <div>
       <PageHeader
         label="Team"
-        title="Technicians"
-        subtitle="Skills, service areas and working days drive the scheduling suggestions."
+        title="Technician management"
+        subtitle="Register technicians, maintain their WhatsApp and login details, control availability, and review customer feedback."
         actions={<button className="btn-primary" onClick={() => setDialog({})}><Plus className="h-4 w-4" /> Add technician</button>}
       />
       {notice && <Alert type={notice.type} className="mb-4">{notice.text}</Alert>}
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.technicians.length === 0 && <EmptyState icon={UserCog} title="No technicians yet" />}
+      {technicians.length > 0 && (
+        <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Technician status">
+          {[
+            ['active', 'Active', technicians.filter((t) => t.isActive).length],
+            ['inactive', 'Removed / inactive', technicians.filter((t) => !t.isActive).length],
+            ['all', 'All technicians', technicians.length],
+          ].map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === key}
+              className={statusFilter === key ? 'btn-primary' : 'btn-ghost'}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label} <span className="opacity-70">({count})</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {technicians.length === 0 && <EmptyState icon={UserCog} title="No technicians yet" text="Register your first technician to start automatic assignments." />}
+      {technicians.length > 0 && shownTechnicians.length === 0 && <EmptyState icon={UserCog} title="No technicians in this group" />}
 
       <div className="grid gap-5 lg:grid-cols-2">
-        {data?.technicians.map((t) => {
+        {shownTechnicians.map((t) => {
           const a = t.profile?.availability || {};
+          const rating = Number(t.profile?.ratingAvg) || 0;
+          const ratingCount = Number(t.profile?.ratingCount) || 0;
           return (
             <div key={t._id} className={`card ${t.isActive ? '' : 'opacity-60'}`}>
               <div className="flex items-start justify-between gap-3">
@@ -198,12 +228,11 @@ export default function AdminTechnicians() {
                   <div className="mt-1 flex flex-wrap gap-2">
                     {t.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="red">Deactivated</Badge>}
                     <Badge tone="sky">{t.upcomingJobs} upcoming job{t.upcomingJobs === 1 ? '' : 's'}</Badge>
+                    <Badge tone="orange"><Star className="h-3 w-3 fill-current" /> {rating.toFixed(1)} · {ratingCount} review{ratingCount === 1 ? '' : 's'}</Badge>
                   </div>
                 </div>
                 <div className="flex gap-1">
-                  <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ tech: t })} aria-label={`Edit ${t.name}`} title="Edit"><Pencil className="h-4 w-4" /></button>
                   <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ tech: t, password: true })} aria-label={`Reset password for ${t.name}`} title="Reset password"><KeyRound className="h-4 w-4" /></button>
-                  <button className="btn-ghost px-2.5 py-1.5" onClick={() => toggleActive(t)} aria-label={t.isActive ? `Deactivate ${t.name}` : `Activate ${t.name}`} title={t.isActive ? 'Deactivate' : 'Activate'}><Power className="h-4 w-4" /></button>
                 </div>
               </div>
               <div className="mt-4 space-y-1.5 text-sm text-mist-300">
@@ -217,6 +246,15 @@ export default function AdminTechnicians() {
               </div>
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {(t.profile?.skills || []).map((s) => <Badge key={s} tone="orange">{s}</Badge>)}
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/8 pt-4">
+                <Link className="btn-ghost" to={`/admin/reviews?technician=${t._id}`}>
+                  <Star className="h-4 w-4" /> View ratings & complaints
+                </Link>
+                <button className="btn-ghost" onClick={() => setDialog({ tech: t })}><Pencil className="h-4 w-4" /> Edit details</button>
+                <button className="btn-ghost" onClick={() => toggleActive(t)}>
+                  <Power className="h-4 w-4" /> {t.isActive ? 'Deactivate' : 'Restore'}
+                </button>
               </div>
             </div>
           );

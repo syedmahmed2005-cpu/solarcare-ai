@@ -115,6 +115,8 @@ export async function listReviews(req, res) {
           positive: { $sum: { $cond: [{ $eq: ['$sentiment', 'positive'] }, 1, 0] } },
           neutral: { $sum: { $cond: [{ $eq: ['$sentiment', 'neutral'] }, 1, 0] } },
           negative: { $sum: { $cond: [{ $eq: ['$sentiment', 'negative'] }, 1, 0] } },
+          oneStar: { $sum: { $cond: [{ $eq: ['$stars', 1] }, 1, 0] } },
+          fiveStar: { $sum: { $cond: [{ $eq: ['$stars', 5] }, 1, 0] } },
         },
       },
     ]),
@@ -135,6 +137,8 @@ export async function listReviews(req, res) {
         isActive: t.isActive,
         average: st ? Math.round(st.average * 100) / 100 : 0,
         count: st?.count || 0,
+        oneStar: st?.oneStar || 0,
+        fiveStar: st?.fiveStar || 0,
         sentiment: { positive: st?.positive || 0, neutral: st?.neutral || 0, negative: st?.negative || 0 },
         summary: summaryOf[String(t._id)]?.generatedAt ? summaryOf[String(t._id)] : null,
       };
