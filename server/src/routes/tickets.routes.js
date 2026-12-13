@@ -7,7 +7,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
-  createMyTicket, listMyTickets, getMyTicket, replyToMyTicket, respondToVisit,
+  createMyTicket, listMyTickets, getMyTicket, replyToMyTicket, respondToVisit, requestVisitSchedule,
   listTickets, getTicket, replyToTicket, updateTicketStatus, getVisitSuggestions, scheduleVisit,
   listOverdueTickets, markOverdueTicketsAlerted, listTicketFollowUpsDue, markTicketFollowUpsSent, TICKET_FOLLOW_UP_KINDS,
 } from '../controllers/tickets.controller.js';
@@ -15,6 +15,7 @@ import { allow, internalOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { uploadPhotos, MAX_PHOTOS_PER_UPLOAD } from '../middleware/upload.js';
 import { TICKET_CATEGORIES } from '../models/Ticket.js';
+import { pkDateString } from '../utils/helpers.js';
 
 // Zod field for a MongoDB id sent in the body.
 const objectIdField = (label) => z.string({ error: `Choose ${label}` }).refine((v) => mongoose.isValidObjectId(v), { error: `Choose ${label}` });
@@ -42,6 +43,15 @@ const visitResponseSchema = z
     note: z.string().trim().max(500).optional(),
   })
   .refine((b) => b.response === 'confirm' || (b.note && b.note.length >= 5), { error: 'Tell us which days or times suit you better', path: ['note'] });
+
+// Customer: choose an exact day and part of day for automatic technician assignment.
+const customerVisitScheduleSchema = z.object({
+  date: z
+    .iso.date({ error: 'Choose a valid visit date' })
+    .refine((date) => date >= pkDateString(1), { error: 'Choose tomorrow or a later date' })
+    .refine((date) => date <= pkDateString(30), { error: 'Choose a date within the next 30 days' }),
+  window: z.enum(['morning', 'afternoon', 'evening'], { error: 'Choose a time of day' }),
+});
 
 // Admin: move the ticket to another status (resolving needs a note for the customer).
 const statusSchema = z
@@ -79,6 +89,7 @@ router.post('/customer/tickets', allow('customer'), uploadPhotos.array('photos',
 router.get('/customer/tickets/:ticketId', allow('customer'), getMyTicket);
 router.post('/customer/tickets/:ticketId/replies', allow('customer'), validate(replySchema), replyToMyTicket);
 router.post('/customer/tickets/:ticketId/visit-response', allow('customer'), validate(visitResponseSchema), respondToVisit);
+router.post('/customer/tickets/:ticketId/visit-schedule', allow('customer'), validate(customerVisitScheduleSchema), requestVisitSchedule);
 
 // Admin interface
 router.get('/admin/tickets', allow('admin'), listTickets);

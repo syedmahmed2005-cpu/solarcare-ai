@@ -214,7 +214,7 @@ Service visits and automatic safety booking
 Service visits for support tickets are scheduled as 3-hour appointments using the complaint category's required skills. Safety-related tickets and urgent bot escalations needing a technician are automatically assigned the highest-scoring eligible technician's earliest free slot when available.
 
 Confirming or rescheduling a visit
-When a service visit is booked, the customer can open the ticket in Support Tickets and either confirm the proposed time or request another time if the slot is inconvenient. Administrators can reassign or move appointments when needed, and confirmation emails are sent to both customer and technician.`,
+When a service visit is booked, the customer can open the ticket in Support Tickets and either confirm the proposed time or choose a different date and time window. SolarCare checks qualified technicians' working days, leave, daily limits and existing jobs immediately. If one is free, the visit is assigned or moved automatically and the customer and technician are notified. If nobody is free on that date and time, the customer is asked to select another option. Administrators can still reassign or move appointments when needed.`,
   },
   {
     title: 'SolarCare service areas, office hours and contact guide',

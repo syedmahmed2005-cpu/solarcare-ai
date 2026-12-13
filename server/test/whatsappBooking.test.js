@@ -81,6 +81,18 @@ test('free slots: skills, service area, days off and the daily limit are respect
   assert.equal(pkTime(pickFreeSlots([oneJobADay], { ...options, limit: 1 })[0].start), 'Thu 09:00');
 });
 
+test('customer scheduling stays on the requested date and requires a qualified technician', () => {
+  const wrongSkill = calendar('Bilal', { skills: ['installation'] });
+  assert.deepEqual(pickFreeSlots([wrongSkill], { ...options, days: 1, strictSkills: true }), []);
+
+  const fullyBooked = calendar('Ali', {
+    availability: { maxJobsPerDay: 1 },
+    jobs: [{ ymd: '2026-12-09', time: '09:00' }],
+  });
+  assert.deepEqual(pickFreeSlots([fullyBooked], { ...options, days: 1, strictSkills: true }), []);
+  assert.equal(pkTime(pickFreeSlots([fullyBooked], { ...options, days: 2, strictSkills: true, limit: 1 })[0].start), 'Thu 09:00');
+});
+
 test('ratings: a reply of 1 to 5 in digits, words or stars', () => {
   assert.equal(parseStars('5'), 5);
   assert.equal(parseStars(' 4. '), 4);

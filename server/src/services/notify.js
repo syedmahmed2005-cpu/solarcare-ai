@@ -510,7 +510,7 @@ export async function notifyTicketCreated({ ticket, customer, order, categoryLab
 
 // Service visit booked or moved -> customer (confirm or ask for another time in the portal) +
 // technician, and the admin when the visit was booked automatically (safety / bot escalation).
-// confirmed = the customer chose this time on WhatsApp, so the email does not ask to confirm it.
+// confirmed = the customer chose this time, so the email does not ask to confirm it.
 export async function notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel, auto = false, moved = false, confirmed = false }) {
   const when = formatDateTime(appointment.scheduledAt);
   const address = appointment.location?.address || fullAddress(order?.address);
@@ -531,7 +531,7 @@ export async function notifyVisitScheduled({ ticket, customer, order, technician
           ? `Because your complaint may be a safety risk, we booked the earliest technician visit for you. ${technician.name} will contact you before arriving.`
           : `${technician.name} will visit to look at your complaint. The technician will contact you before arriving.`,
         confirmed
-          ? 'You chose this time on WhatsApp. If it no longer suits you, open your ticket or reply to us on WhatsApp.'
+          ? 'You chose this time. If it no longer suits you, open your ticket or reply to us on WhatsApp.'
           : 'Please open your ticket to confirm this time, or ask for another time that suits you better.',
       ],
       rows: [

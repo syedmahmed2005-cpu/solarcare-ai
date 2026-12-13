@@ -78,7 +78,7 @@ function isOnLeave(profile, ymd) {
 }
 
 // Active technicians with their profile and their open jobs per Pakistan day, from today until `toYmd`.
-async function loadTechnicianCalendars(toYmd) {
+async function loadTechnicianCalendars(toYmd, excludeAppointmentId = null) {
   const techs = await User.find({ role: 'technician', isActive: true }).lean();
   const profiles = await TechnicianProfile.find({ user: { $in: techs.map((t) => t._id) } }).lean();
   const profileOf = Object.fromEntries(profiles.map((p) => [String(p.user), p]));
@@ -86,6 +86,7 @@ async function loadTechnicianCalendars(toYmd) {
     technician: { $in: techs.map((t) => t._id) },
     status: { $in: ACTIVE_STATUSES },
     scheduledAt: { $gte: pkDate(pkDateString(0)), $lt: pkDate(addDays(toYmd, 1)) },
+    ...(excludeAppointmentId ? { _id: { $ne: excludeAppointmentId } } : {}),
   }).lean();
   return techs.map((tech) => {
     const jobs = appts.filter((a) => String(a.technician) === String(tech._id));
@@ -215,10 +216,13 @@ export async function checkSlotFree(technicianId, start, hours = INSTALLATION_HO
  * the best technician: required skills, then service area, then fewer open jobs. Soonest first.
  * @returns {Array<{ start: Date, technician: { _id, name, phone }, areaMatch: boolean }>}
  */
-export function pickFreeSlots(calendars, { fromYmd, days = SEARCH_DAYS, hours = SERVICE_VISIT_HOURS, window = null, skills = null, address = {}, limit = 3 }) {
+export function pickFreeSlots(
+  calendars,
+  { fromYmd, days = SEARCH_DAYS, hours = SERVICE_VISIT_HOURS, window = null, skills = null, address = {}, limit = 3, strictSkills = false },
+) {
   const required = skills?.required || [];
   const skilled = calendars.filter((c) => required.every((skill) => c.profile.skills?.includes(skill)));
-  const pool = skilled.length ? skilled : calendars; // nobody has the skill: anyone free, as the automatic booking does
+  const pool = skilled.length || strictSkills ? skilled : calendars; // strict customer bookings never assign an unqualified technician
   const windows = window ? [window] : Object.values(VISIT_WINDOWS);
   const slots = [];
   for (let i = 0; i < days && slots.length < limit; i += 1) {
@@ -243,6 +247,6 @@ export function pickFreeSlots(calendars, { fromYmd, days = SEARCH_DAYS, hours = 
 
 // The next free service-visit slots from a day onwards (see pickFreeSlots for the options).
 export async function findFreeSlots(options) {
-  const calendars = await loadTechnicianCalendars(addDays(options.fromYmd, options.days || SEARCH_DAYS));
+  const calendars = await loadTechnicianCalendars(addDays(options.fromYmd, options.days || SEARCH_DAYS), options.excludeAppointmentId);
   return pickFreeSlots(calendars, options);
 }

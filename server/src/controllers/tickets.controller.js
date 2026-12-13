@@ -13,7 +13,15 @@ import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex, pkDateString, runInBackground, requestNow, ALERT_REPEAT_HOURS } from '../utils/helpers.js';
 import { config } from '../config/env.js';
 import { uploadBuffer } from '../config/cloudinary.js';
-import { createTicket, warrantyCheck, bookServiceVisit, CATEGORY_LABELS, SAFETY_ADVICE, VISIT_SKILLS } from '../services/tickets.js';
+import {
+  createTicket,
+  warrantyCheck,
+  bookServiceVisit,
+  scheduleCustomerRequestedVisit,
+  CATEGORY_LABELS,
+  SAFETY_ADVICE,
+  VISIT_SKILLS,
+} from '../services/tickets.js';
 import { suggestTechnicians, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
 import { notifyTicketResolved, notifyVisitChangeRequested } from '../services/notify.js';
 import { emitTicketResolved, staffNumbers } from '../services/events.js';
@@ -171,6 +179,27 @@ export async function respondToVisit(req, res) {
   await recordVisitResponse({ ticket, visit, customer: req.user, response, note });
   await ticket.populate(TICKET_POPULATE);
   res.json({ success: true, ticket: customerView(ticket, await overdueHours()) });
+}
+
+// POST /api/customer/tickets/:ticketId/visit-schedule — automatically assigns a qualified
+// technician on the exact date and time window selected by the customer, or rejects it at once.
+export async function requestVisitSchedule(req, res) {
+  const ticket = await findMyTicket(req);
+  const { date, window } = req.body;
+  const { appointment, technician, moved } = await scheduleCustomerRequestedVisit({ ticket, preferredYmd: date, window });
+  await ticket.populate(TICKET_POPULATE);
+  res.json({
+    success: true,
+    message: `${moved ? 'Visit changed' : 'Visit scheduled'} for ${new Date(appointment.scheduledAt).toLocaleString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Karachi',
+    })} with ${technician.name}.`,
+    ticket: customerView(ticket, await overdueHours()),
+  });
 }
 
 // =====================================================================

@@ -5,31 +5,51 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { CalendarCheck, CalendarClock, ShieldAlert, ShieldCheck, ShieldX, Wrench } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
-import { formatDate, formatDateTime, TICKET_CATEGORY_LABELS } from '../../lib/format.js';
+import { formatDate, formatDateTime, pkDateString, TICKET_CATEGORY_LABELS } from '../../lib/format.js';
 import { Alert, BackLink, ErrorState, InfoRow, JobStatusBadge, LoadingState, PageHeader, TicketStatusBadge } from '../../components/ui.jsx';
 import TicketTimeline from '../../components/TicketTimeline.jsx';
 import TicketMessages from '../../components/TicketMessages.jsx';
 
-// Booked visit with buttons to confirm it or ask for another time.
-function VisitCard({ ticket, onAnswered }) {
-  const [asking, setAsking] = useState(false);
-  const [note, setNote] = useState('');
+const VISIT_WINDOWS = [
+  { value: 'morning', label: 'Morning · 9:00 am–12:00 pm' },
+  { value: 'afternoon', label: 'Afternoon · 12:00–3:00 pm' },
+  { value: 'evening', label: 'Evening · 3:00–6:00 pm' },
+];
+
+// Lets the customer confirm an existing visit, schedule one, or move it to another available
+// date and time. The server assigns a qualified technician immediately.
+function VisitCard({ ticket, onChanged }) {
+  const visit = ticket.appointment;
+  const [editing, setEditing] = useState(!visit);
+  const [date, setDate] = useState(pkDateString(1));
+  const [window, setWindow] = useState('morning');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const visit = ticket.appointment;
   const answer = ticket.visitConfirmation?.status;
   const canAnswer = ticket.status === 'visit_scheduled' && visit?.status === 'scheduled';
+  const canSchedule = ['open', 'in_review', 'visit_scheduled'].includes(ticket.status) && (!visit || visit.status === 'scheduled');
 
-  // Sends "confirm" or "change" (with the times that suit better).
-  async function respond(response) {
-    if (response === 'change' && note.trim().length < 5) return setError('Tell us which days or times suit you better.');
+  async function confirm() {
     setBusy(true);
     setError('');
     try {
-      await api(`/customer/tickets/${ticket.ticketId}/visit-response`, { method: 'POST', body: { response, ...(response === 'change' ? { note: note.trim() } : {}) } });
-      setAsking(false);
-      setNote('');
-      onAnswered();
+      await api(`/customer/tickets/${ticket.ticketId}/visit-response`, { method: 'POST', body: { response: 'confirm' } });
+      onChanged('Visit time confirmed.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function schedule(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api(`/customer/tickets/${ticket.ticketId}/visit-schedule`, { method: 'POST', body: { date, window } });
+      setEditing(false);
+      onChanged(result.message);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -39,37 +59,51 @@ function VisitCard({ ticket, onAnswered }) {
 
   return (
     <section className="card">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><Wrench className="h-5 w-5 text-solar-fg" /> Technician visit</h2>
-      <dl className="mt-3 divide-y divide-white/8">
-        <InfoRow label="When">{formatDateTime(visit.scheduledAt)}</InfoRow>
-        <InfoRow label="Technician">{ticket.assignedTechnician?.name}</InfoRow>
-        <InfoRow label="Visit status"><JobStatusBadge status={visit.status} /></InfoRow>
-      </dl>
-      {canAnswer && (
-        <div className="mt-4 space-y-3">
-          {error && <Alert type="error">{error}</Alert>}
-          {answer === 'confirmed' && <Alert type="success">You confirmed this time. Thank you!</Alert>}
-          {answer === 'change_requested' && <Alert type="info">You asked for another time ({ticket.visitConfirmation.note}). We will send you the new time.</Alert>}
-          {answer !== 'confirmed' && !asking && (
-            <div className="flex flex-wrap gap-2">
-              <button className="btn-primary" onClick={() => respond('confirm')} disabled={busy}><CalendarCheck className="h-4 w-4" /> Confirm this time</button>
-              <button className="btn-ghost" onClick={() => setAsking(true)} disabled={busy}><CalendarClock className="h-4 w-4" /> Request another time</button>
-            </div>
-          )}
-          {answer === 'confirmed' && !asking && (
-            <button className="btn-ghost" onClick={() => setAsking(true)}><CalendarClock className="h-4 w-4" /> Need another time?</button>
-          )}
-          {asking && (
-            <div className="space-y-2">
-              <textarea className="input" rows={2} placeholder="e.g. Any weekday after 2 pm, or Saturday morning" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Times that suit you" />
-              <div className="flex gap-2">
-                <button className="btn-primary" onClick={() => respond('change')} disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
-                <button className="btn-ghost" onClick={() => setAsking(false)}>Cancel</button>
-              </div>
-            </div>
-          )}
-        </div>
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><Wrench className="h-5 w-5 text-solar-fg" /> {visit ? 'Technician visit' : 'Schedule a technician visit'}</h2>
+      {visit ? (
+        <dl className="mt-3 divide-y divide-white/8">
+          <InfoRow label="When">{formatDateTime(visit.scheduledAt)}</InfoRow>
+          <InfoRow label="Technician">{ticket.assignedTechnician?.name}</InfoRow>
+          <InfoRow label="Visit status"><JobStatusBadge status={visit.status} /></InfoRow>
+        </dl>
+      ) : (
+        <p className="mt-2 text-sm text-mist-300">Choose a date and time. We will check availability and assign the right technician immediately.</p>
       )}
+
+      <div className="mt-4 space-y-3">
+        {error && <Alert type="error">{error}</Alert>}
+        {visit && answer === 'confirmed' && !editing && <Alert type="success">You selected and confirmed this visit time.</Alert>}
+        {visit && answer === 'change_requested' && !editing && <Alert type="info">Your earlier change request is waiting. You can now select a new date below.</Alert>}
+
+        {canAnswer && !editing && (
+          <div className="flex flex-wrap gap-2">
+            {answer !== 'confirmed' && <button type="button" className="btn-primary" onClick={confirm} disabled={busy}><CalendarCheck className="h-4 w-4" /> Confirm this time</button>}
+            <button type="button" className="btn-ghost" onClick={() => { setEditing(true); setError(''); }} disabled={busy}><CalendarClock className="h-4 w-4" /> Change schedule</button>
+          </div>
+        )}
+
+        {canSchedule && editing && (
+          <form className="space-y-3" onSubmit={schedule}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1.5 text-sm font-medium text-mist-200">
+                Visit date
+                <input type="date" className="input" min={pkDateString(1)} max={pkDateString(30)} value={date} onChange={(event) => setDate(event.target.value)} required />
+              </label>
+              <label className="space-y-1.5 text-sm font-medium text-mist-200">
+                Preferred time
+                <select className="input" value={window} onChange={(event) => setWindow(event.target.value)}>
+                  {VISIT_WINDOWS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+            </div>
+            <p className="text-xs text-mist-400">We only confirm the visit if a qualified technician is free during this time.</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={busy}><CalendarCheck className="h-4 w-4" /> {busy ? 'Checking availability…' : visit ? 'Check and change visit' : 'Check and schedule visit'}</button>
+              {visit && <button type="button" className="btn-ghost" onClick={() => { setEditing(false); setError(''); }} disabled={busy}>Cancel</button>}
+            </div>
+          </form>
+        )}
+      </div>
     </section>
   );
 }
@@ -86,6 +120,11 @@ export default function CustomerTicketDetail() {
   async function reply(text) {
     await api(`/customer/tickets/${ticketId}/replies`, { method: 'POST', body: { text } });
     setNotice(null);
+    reload();
+  }
+
+  function visitChanged(message) {
+    setNotice({ type: 'success', text: message });
     reload();
   }
 
@@ -164,7 +203,7 @@ export default function CustomerTicketDetail() {
                 </p>
               </section>
 
-              {ticket.appointment && <VisitCard ticket={ticket} onAnswered={reload} />}
+              {['open', 'in_review', 'visit_scheduled'].includes(ticket.status) && <VisitCard ticket={ticket} onChanged={visitChanged} />}
 
               <p className="text-sm text-mist-400">
                 Need anything else? <Link to="/customer/tickets/new" className="font-semibold text-leaf-fg hover:underline">Report another problem</Link>

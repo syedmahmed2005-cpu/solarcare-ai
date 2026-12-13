@@ -15,7 +15,7 @@ import TechnicianProfile from '../models/TechnicianProfile.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateString, runInBackground } from '../utils/helpers.js';
 import { classifyComplaint } from './ai.js';
-import { suggestTechnicians, checkSlotFree, SERVICE_VISIT_HOURS } from './scheduling.js';
+import { suggestTechnicians, findFreeSlots, checkSlotFree, VISIT_WINDOWS, SERVICE_VISIT_HOURS } from './scheduling.js';
 import { notifyTicketCreated, notifyVisitScheduled } from './notify.js';
 import { emitTicketCreated, emitBotEscalation, emitVisitScheduled, emitVisitAutoBooked } from './events.js';
 import { walletSummary } from './wallet.js';
@@ -217,9 +217,18 @@ const formatWhen = (d) =>
  * Books a service visit for a ticket, or moves the existing one (new time and/or technician).
  * Sets the ticket to "visit scheduled", asks the customer to confirm in the portal, and emails
  * the customer and the technician (and the admin when it was booked automatically).
- * confirmedByCustomer = the customer chose this time (WhatsApp booking), so no confirmation is asked.
+ * confirmedByCustomer = the customer chose this time, so no confirmation is asked.
  */
-export async function bookServiceVisit({ ticket, technician, start, notes, byUserId = null, auto = false, confirmedByCustomer = false }) {
+export async function bookServiceVisit({
+  ticket,
+  technician,
+  start,
+  notes,
+  byUserId = null,
+  auto = false,
+  confirmedByCustomer = false,
+  notifyCustomerOnSelection = false,
+}) {
   const existing = ticket.appointment ? await Appointment.findById(ticket.appointment) : null;
   const moving = existing && ACTIVE_VISIT_STATUSES.includes(existing.status);
   if (moving && existing.status !== 'scheduled') throw ApiError.conflict('The technician has already started this visit, so it cannot be moved');
@@ -262,7 +271,7 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
   }
 
   const when = formatWhen(start);
-  const how = auto ? 'booked automatically' : moving ? 'moved' : 'scheduled';
+  const how = moving ? (auto ? 'moved automatically' : 'moved') : auto ? 'booked automatically' : 'scheduled';
   ticket.set({
     status: 'visit_scheduled',
     assignedTechnician: technician._id,
@@ -272,7 +281,7 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
   ticket.history.push({ status: 'visit_scheduled', note: `Visit ${how}: ${technician.name} on ${when}`, by: byUserId });
   ticket.messages.push({
     from: 'system',
-    text: `A technician visit is ${how}: ${technician.name} on ${when}. ${confirmedByCustomer ? 'The customer chose this time on WhatsApp.' : 'Please confirm this time or ask for another time below.'}`,
+    text: `A technician visit is ${how}: ${technician.name} on ${when}. ${confirmedByCustomer ? 'The customer chose this time.' : 'Please confirm this time or ask for another time below.'}`,
   });
   await ticket.save();
 
@@ -280,9 +289,75 @@ export async function bookServiceVisit({ ticket, technician, start, notes, byUse
     notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving), confirmed: confirmedByCustomer }),
     'visit_scheduled emails',
   );
-  emitVisitScheduled({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], moved: Boolean(moving), confirmed: confirmedByCustomer });
+  emitVisitScheduled({
+    ticket,
+    customer,
+    technician,
+    appointment,
+    categoryLabel: CATEGORY_LABELS[ticket.category],
+    moved: Boolean(moving),
+    confirmed: confirmedByCustomer && !notifyCustomerOnSelection,
+  });
   if (auto) emitVisitAutoBooked({ ticket, customer, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category] });
   return appointment;
+}
+
+// Books or moves a portal customer's visit on the exact requested day and part of day.
+// Only a qualified, available technician is considered. The current appointment is ignored
+// while searching for a replacement, then the selected slot is checked again before saving.
+export async function scheduleCustomerRequestedVisit({ ticket, preferredYmd, window }) {
+  if (!OPEN_TICKET_STATUSES.includes(ticket.status)) {
+    throw ApiError.conflict('This ticket is no longer open, so its visit cannot be scheduled');
+  }
+  const existing = ticket.appointment ? await Appointment.findById(ticket.appointment) : null;
+  const moving = existing && ACTIVE_VISIT_STATUSES.includes(existing.status);
+  if (moving && existing.status !== 'scheduled') {
+    throw ApiError.conflict('The technician has already started this visit, so it cannot be moved');
+  }
+
+  const order = ticket.order ? await Order.findById(ticket.order, 'address').lean() : null;
+  const address = order?.address || ticket.address || {};
+  const unavailable = 'No technician is free for this date and time. Select another date or time.';
+  const slots = await findFreeSlots({
+    fromYmd: preferredYmd,
+    days: 1,
+    hours: SERVICE_VISIT_HOURS,
+    window: VISIT_WINDOWS[window] || null,
+    skills: VISIT_SKILLS[ticket.category],
+    address,
+    limit: 6,
+    strictSkills: true,
+    excludeAppointmentId: moving ? existing._id : null,
+  });
+
+  for (const slot of slots) {
+    const start = new Date(slot.start);
+    const slotProblem = await checkSlotFree(slot.technician._id, start, SERVICE_VISIT_HOURS, moving ? existing._id : null);
+    if (slotProblem) continue;
+    const technician = await User.findOne({ _id: slot.technician._id, role: 'technician', isActive: true });
+    if (!technician) continue;
+    try {
+      const appointment = await bookServiceVisit({
+        ticket,
+        technician,
+        start,
+        notes: `Customer selected ${preferredYmd} (${window}) in the portal`,
+        byUserId: ticket.customer,
+        confirmedByCustomer: true,
+        notifyCustomerOnSelection: true,
+      });
+      return { appointment, technician, moved: Boolean(moving) };
+    } catch (error) {
+      // Another request may have taken the slot after the search. Try the next exact-day slot.
+      if (error instanceof ApiError && error.status === 409 && error.details?.some((detail) => detail.field === 'scheduledAt')) continue;
+      throw error;
+    }
+  }
+
+  throw ApiError.conflict(unavailable, [
+    { field: 'date', message: unavailable },
+    { field: 'window', message: unavailable },
+  ]);
 }
 
 // Books the best technician at the earliest free slot (scheduling engine, skills from the
