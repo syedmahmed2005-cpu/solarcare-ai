@@ -7,9 +7,9 @@ import { chosenOption, formatDate, formatPKR, PROPERTY_LABELS } from '../../lib/
 import { Badge, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui.jsx';
 import { useApiData } from '../../lib/api.js';
 
-const TABS = ['', 'saved', 'ordered'];
-const STATUS_LABELS = { draft: 'Draft', saved: 'Saved', ordered: 'Ordered' };
-const STATUS_TONES = { draft: 'gray', saved: 'orange', ordered: 'green' };
+const TABS = ['', 'saved', 'payment_pending', 'ordered'];
+const STATUS_LABELS = { draft: 'Draft', saved: 'Saved', payment_pending: 'Awaiting advance', ordered: 'Ordered' };
+const STATUS_TONES = { draft: 'gray', saved: 'orange', payment_pending: 'sky', ordered: 'green' };
 
 // Lists quotations and keeps the active filters in the URL for shareable admin views.
 export default function AdminQuotations() {
@@ -139,7 +139,9 @@ function QuoteRows({ quote, option, open, onToggle }) {
         <td className="px-5 py-3.5 font-semibold text-white">{formatPKR(option?.price)}</td>
         <td className="px-5 py-3.5">
           {quote.order ? (
-            <Link to={`/admin/orders/${quote.order.orderId}`}><Badge tone="green">Ordered {quote.order.orderId}</Badge></Link>
+            <Link to={`/admin/orders/${quote.order.orderId}`}>
+              <Badge tone={STATUS_TONES[quote.status]}>{STATUS_LABELS[quote.status] || quote.status} · {quote.order.orderId}</Badge>
+            </Link>
           ) : (
             <Badge tone={STATUS_TONES[quote.status]}>{STATUS_LABELS[quote.status] || quote.status}</Badge>
           )}

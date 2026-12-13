@@ -3,6 +3,7 @@
 import { config } from './config/env.js';
 import { connectDB } from './config/db.js';
 import app from './app.js';
+import { reconcileQuotePaymentStatuses } from './services/quoteStatus.js';
 
 // Connects to MongoDB, then listens on PORT.
 async function start() {
@@ -12,6 +13,15 @@ async function start() {
     console.error('[db] could not connect to MongoDB:', err.message);
     console.error('Check MONGODB_URI in server/.env and the Atlas IP access list.');
     process.exit(1);
+  }
+
+  try {
+    const quotes = await reconcileQuotePaymentStatuses();
+    if (quotes.ordered || quotes.paymentPending) {
+      console.log(`[db] corrected quote payment states: ${quotes.paymentPending} awaiting advance, ${quotes.ordered} ordered`);
+    }
+  } catch (err) {
+    console.warn(`[db] could not reconcile quote payment states: ${err.message}`);
   }
 
   const server = app.listen(config.port, () => {

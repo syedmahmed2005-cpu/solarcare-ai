@@ -78,6 +78,7 @@ Use the payment account displayed in the SolarCare portal. Enter the exact amoun
 
 Automatic verification and retries
 SolarCare checks for one unique recent Meezan credit notification with the exact submitted amount. If the first check does not verify, the customer may request one more check from the order after the live 15-second cooldown. There are two total checks and the retry must be started by the customer; the system does not retry on a timer. After the second unsuccessful check, the proof enters the administrator's manual approval queue. Approved partial payments are added to the received balance, and the order proceeds after the required advance is complete.
+A saved quote remains in "Awaiting advance" while its linked payment is incomplete. It becomes "Ordered" only after approved payments cover the full required advance; merely opening the payment step or uploading an unverified proof does not convert the quote into an order.
 The customer wallet shows the verified amount, advance remaining and full order balance across active orders. After the advance is complete, customers can keep submitting bank payments from the wallet until the full order balance reaches zero. A new complaint cannot be submitted while the customer has an outstanding wallet balance.
 
 Results and receipts

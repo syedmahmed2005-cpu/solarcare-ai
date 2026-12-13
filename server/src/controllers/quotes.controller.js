@@ -68,7 +68,7 @@ export async function getMyQuote(req, res) {
 export async function listQuotes(req, res) {
   const { status, q } = req.query;
   const filter = {};
-  if (status && ['draft', 'saved', 'ordered'].includes(status)) filter.status = status;
+  if (status && ['draft', 'saved', 'payment_pending', 'ordered'].includes(status)) filter.status = status;
 
   if (q && String(q).trim()) {
     const search = new RegExp(escapeRegex(String(q).trim()), 'i');

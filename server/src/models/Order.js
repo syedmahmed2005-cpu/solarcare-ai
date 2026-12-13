@@ -145,7 +145,7 @@ const orderSchema = new mongoose.Schema(
 // Assign the readable order ID and initial history entry on creation.
 orderSchema.pre('validate', async function assignOrderId() {
   if (this.isNew && !this.orderId) this.orderId = await nextReadableId('SC');
-  if (this.isNew && !this.statusHistory?.length) this.statusHistory = [{ status: this.status, note: 'Order placed' }];
+  if (this.isNew && !this.statusHistory?.length) this.statusHistory = [{ status: this.status, note: 'Awaiting verified advance payment' }];
   if (this.advanceAmount == null && this.totalAmount != null) {
     this.advanceAmount = Math.round((this.totalAmount * this.advancePercent) / 100);
   }
@@ -154,5 +154,7 @@ orderSchema.pre('validate', async function assignOrderId() {
 // Keep every approved bank alert reserved even after a later instalment replaces
 // payment.verification on the order.
 orderSchema.index({ 'paymentHistory.emailFingerprint': 1 }, { unique: true, sparse: true });
+// A saved quote can have only one payment/order record in progress.
+orderSchema.index({ quote: 1 }, { unique: true, sparse: true });
 
 export default mongoose.model('Order', orderSchema);

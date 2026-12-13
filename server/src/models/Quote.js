@@ -64,7 +64,7 @@ const quoteSchema = new mongoose.Schema(
       warnings: [String],
     },
     selectedOption: { type: String, enum: OPTION_KEYS, default: 'full' }, // the card the customer saved
-    status: { type: String, enum: ['draft', 'saved', 'ordered'], default: 'draft' },
+    status: { type: String, enum: ['draft', 'saved', 'payment_pending', 'ordered'], default: 'draft' },
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
   },
   { timestamps: true },

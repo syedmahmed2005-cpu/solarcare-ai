@@ -52,6 +52,7 @@ export default function NewOrder() {
   const designed = Boolean(choice?.inverterLabel);
   const pkg = quoteId ? (designed ? null : choice?.package) : pkgData.data?.package;
   const alreadyOrdered = quote.data?.quote?.status === 'ordered';
+  const awaitingAdvance = quoteId && !alreadyOrdered && Boolean(quote.data?.quote?.order);
   const total = quoteId ? choice?.price : pkg?.price;
   const advancePercent = settings.data?.settings?.advancePaymentPercent ?? 25;
   const advanceAmount = Math.round(((total || 0) * advancePercent) / 100);
@@ -102,8 +103,14 @@ export default function NewOrder() {
           <Link className="font-semibold underline" to={`/customer/orders/${quote.data.quote.order?.orderId}`}>View the order</Link>
         </Alert>
       )}
+      {awaitingAdvance && (
+        <Alert type="info">
+          This quote already has an advance payment in progress.{' '}
+          <Link className="font-semibold underline" to={`/customer/orders/${quote.data.quote.order.orderId}/payment`}>Continue payment</Link>
+        </Alert>
+      )}
 
-      {(designed || pkg) && !alreadyOrdered && (
+      {(designed || pkg) && !alreadyOrdered && !awaitingAdvance && (
         <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
           <form onSubmit={onSubmit} className="card space-y-5" noValidate>
             {message && <Alert type="error">{message}</Alert>}

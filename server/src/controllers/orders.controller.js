@@ -190,7 +190,8 @@ export async function createOrder(req, res) {
   if (quoteId) {
     quote = await Quote.findOne({ _id: quoteId, customer: req.user._id });
     if (!quote) throw ApiError.notFound('Quote not found');
-    if (quote.status === 'ordered') throw ApiError.conflict('An order has already been placed for this quote');
+    if (quote.order) throw ApiError.conflict('This quote already has a payment in progress. Continue from the linked order.');
+    if (quote.status === 'ordered') throw ApiError.conflict('This quote has already been ordered');
     const choice = quote.result.options?.find((o) => o.key === quote.selectedOption);
     if (choice?.panelCount && choice?.inverters?.length) {
       const design = designSystem(choice.panelCount, await loadPricing());
@@ -228,11 +229,11 @@ export async function createOrder(req, res) {
     customerNotes,
     totalAmount,
     advancePercent: advancePaymentPercent,
-    statusHistory: [{ status: 'pending', note: 'Order placed', by: req.user._id }],
+    statusHistory: [{ status: 'pending', note: 'Awaiting verified advance payment', by: req.user._id }],
   });
 
   if (quote) {
-    quote.status = 'ordered';
+    quote.status = 'payment_pending';
     quote.order = order._id;
     await quote.save();
   }
@@ -790,6 +791,13 @@ async function verifyPayment(order, submission, { method, customer, verifiedBy, 
     payload: { orderId: order.orderId, received: progress.received, advanceRemaining: progress.remaining, totalRemaining: progress.totalRemaining },
   }), 'payment in-app notification');
   if (progress.advanceJustCompleted) {
+    if (order.quote) {
+      try {
+        await Quote.updateOne({ _id: order.quote }, { $set: { status: 'ordered', order: order._id } });
+      } catch (error) {
+        console.warn(`[quotes] could not mark the quote for ${order.orderId} as ordered: ${error.message}`);
+      }
+    }
     emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
     await autoScheduleInstallation(order, customer);
   }

@@ -100,6 +100,7 @@ export default function QuotePage() {
         {quotes?.map((q) => {
           const open = expanded === q._id;
           const ordered = q.status === 'ordered';
+          const awaitingAdvance = !ordered && Boolean(q.order);
           const choice = chosenOption(q);
           return (
             <div key={q._id} className={`card ${open ? 'ring-1 ring-leaf-500/40' : ''}`}>
@@ -109,7 +110,7 @@ export default function QuotePage() {
                     <h2 className="text-lg font-semibold">
                       {choice?.name} <span className="text-mist-400">({choice?.capacityKw} kW)</span>
                     </h2>
-                    {ordered ? <Badge tone="green">Ordered</Badge> : <Badge tone="orange">Saved</Badge>}
+                    {ordered ? <Badge tone="green">Ordered</Badge> : awaitingAdvance ? <Badge tone="sky">Awaiting advance</Badge> : <Badge tone="orange">Saved</Badge>}
                   </div>
                   <p className="mt-1 text-sm text-mist-400">
                     {formatDate(q.createdAt)} · {PROPERTY_LABELS[q.inputs?.propertyType] || 'Property'} · {q.inputs?.monthlyUnits} units/month ·{' '}
@@ -124,6 +125,10 @@ export default function QuotePage() {
                   {ordered ? (
                     <Link to={`/customer/orders/${q.order?.orderId}`} className="btn-ghost">
                       View order {q.order?.orderId}
+                    </Link>
+                  ) : awaitingAdvance ? (
+                    <Link to={`/customer/orders/${q.order?.orderId}/payment`} className="btn-primary">
+                      Continue advance payment
                     </Link>
                   ) : (
                     <Link to={`/customer/orders/new?quote=${q._id}`} className="btn-primary">
