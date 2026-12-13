@@ -112,6 +112,7 @@ const orderSchema = new mongoose.Schema(
       technician: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
       scheduledAt: Date,
+      schedulingMethod: { type: String, enum: ['automatic', 'admin'] },
       completedAt: Date,
       photos: [String],
       notes: String,

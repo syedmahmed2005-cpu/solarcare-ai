@@ -25,7 +25,7 @@ export const addDays = (ymd, n) => new Date(pkDate(ymd, 12).getTime() + n * 8640
 // Day of the week (0 = Sunday) of a "YYYY-MM-DD" date.
 export const weekday = (ymd) => pkDate(ymd, 12).getUTCDay(); // 0 = Sunday
 // Date object -> "YYYY-MM-DD" in Pakistan time.
-const toPkYmd = (date) =>
+export const toPkYmd = (date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 // Hour of the day in Pakistan time (with minutes as a fraction).
 const pkHour = (date) => (date.getUTCHours() + 5) % 24 + date.getUTCMinutes() / 60;
@@ -161,6 +161,24 @@ export async function suggestTechnicians(order, pkg, { hours = INSTALLATION_HOUR
   return suggestions.sort(
     (a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || (a.earliestSlot || Infinity) - (b.earliestSlot || Infinity),
   );
+}
+
+// Chooses the safest automatic installation assignment from the ranked engine output.
+// A technician free on the customer's preferred date always wins; service-area match,
+// engine score and then the earliest time break ties. Later dates remain a fallback so
+// an order does not wait for an administrator merely because the preferred day is full.
+export function selectAutomaticInstallationSuggestion(suggestions = [], preferredDate) {
+  const preferredYmd = preferredDate ? toPkYmd(new Date(preferredDate)) : '';
+  return [...suggestions]
+    .filter((suggestion) => suggestion.eligible && suggestion.earliestSlot)
+    .sort((a, b) => {
+      const aPreferred = preferredYmd && toPkYmd(new Date(a.earliestSlot)) === preferredYmd;
+      const bPreferred = preferredYmd && toPkYmd(new Date(b.earliestSlot)) === preferredYmd;
+      return Number(bPreferred) - Number(aPreferred)
+        || Number(b.areaMatch) - Number(a.areaMatch)
+        || (b.score || 0) - (a.score || 0)
+        || new Date(a.earliestSlot) - new Date(b.earliestSlot);
+    })[0] || null;
 }
 
 // Checks that a technician can take a job at `start` (working day, hours, no overlap, daily limit).

@@ -13,7 +13,9 @@ import InventoryItem from '../models/InventoryItem.js';
 import { ApiError } from '../utils/ApiError.js';
 import { pkDateFromString, escapeRegex, runInBackground } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
-import { suggestTechnicians, checkSlotFree, INSTALLATION_HOURS } from '../services/scheduling.js';
+import {
+  suggestTechnicians, selectAutomaticInstallationSuggestion, checkSlotFree, INSTALLATION_HOURS,
+} from '../services/scheduling.js';
 import { designSystem, loadPricing } from '../services/estimator.js';
 import { matchMeezanPaymentEmail } from '../services/paymentEmailVerification.js';
 import {
@@ -636,6 +638,103 @@ function requireSubmittedProof(order) {
   }
 }
 
+async function createInstallationSchedule({ order, customer, technician, start, stock, notes, byUserId, automatic = false }) {
+  const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
+  const appointment = await Appointment.create({
+    type: 'installation',
+    order: order._id,
+    technician: technician._id,
+    customer: customer._id,
+    scheduledAt: start,
+    durationHours: INSTALLATION_HOURS,
+    location: {
+      address: addressText,
+      mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
+    },
+    equipment: stock.lines.map((line) => `${line.needed} × ${line.name}`),
+    notes,
+    statusHistory: [{ status: 'scheduled', by: byUserId }],
+  });
+
+  const reservedItems = await InventoryItem.reserveForOrder(orderComponents(order), order, byUserId);
+  await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
+
+  order.set({
+    status: 'scheduled',
+    'installation.technician': technician._id,
+    'installation.appointment': appointment._id,
+    'installation.scheduledAt': start,
+    'installation.schedulingMethod': automatic ? 'automatic' : 'admin',
+    'installation.reservedItems': reservedItems,
+  });
+  order.statusHistory.push({
+    status: 'scheduled',
+    note: `${automatic ? 'Automatically assigned' : 'Installation with'} ${technician.name}${!stock.ok ? ' (scheduled despite stock shortage)' : ''}`,
+    by: byUserId,
+  });
+  await order.save();
+
+  const emailData = { order, customer, pkg: emailSystem(order, order.package), technician, appointment, reservedItems };
+  runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
+  runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
+  emitInstallationScheduled({ order, customer, technician, appointment });
+  return { appointment, reservedItems };
+}
+
+async function reportAutomaticSchedulingIssue(order, reason) {
+  console.warn(`[scheduling] ${order.orderId} was not scheduled automatically: ${reason}`);
+  try {
+    await notifyAdmins({
+      type: 'automatic_scheduling_failed',
+      title: 'Automatic scheduling needs attention',
+      text: `${order.orderId}: ${reason}`,
+      link: `/admin/orders/${order.orderId}`,
+      payload: { orderId: order.orderId, reason },
+    });
+  } catch (error) {
+    console.warn(`[scheduling] could not notify admins about ${order.orderId}: ${error.message}`);
+  }
+}
+
+// Runs immediately when the required advance is completed. A failure here never rolls
+// back a valid payment; instead the order remains in the admin scheduling fallback queue.
+async function autoScheduleInstallation(order, customer) {
+  try {
+    if (order.status !== 'payment_verified' || order.installation?.appointment) return null;
+    const stock = await InventoryItem.checkStock(orderComponents(order));
+    if (!stock.ok) {
+      const missing = stock.lines.filter((line) => line.short > 0).map((line) => `${line.name} (short ${line.short} ${line.unit})`).join(', ');
+      await reportAutomaticSchedulingIssue(order, `Stock is unavailable: ${missing}`);
+      return null;
+    }
+
+    const suggestions = await suggestTechnicians(order, order.package);
+    const choice = selectAutomaticInstallationSuggestion(suggestions, order.preferredDate);
+    if (!choice) {
+      await reportAutomaticSchedulingIssue(order, 'No qualified technician has a free installation slot in the next 30 days.');
+      return null;
+    }
+
+    const technician = await User.findOne({ _id: choice.technician._id, role: 'technician', isActive: true });
+    if (!technician) {
+      await reportAutomaticSchedulingIssue(order, 'The suggested technician is no longer active.');
+      return null;
+    }
+    const start = new Date(choice.earliestSlot);
+    const slotProblem = await checkSlotFree(technician._id, start);
+    if (slotProblem) {
+      await reportAutomaticSchedulingIssue(order, `The selected slot became unavailable: ${slotProblem}`);
+      return null;
+    }
+
+    const notes = ['Automatically scheduled after advance payment verification', order.customerNotes].filter(Boolean).join('. ');
+    return createInstallationSchedule({ order, customer, technician, start, stock, notes, automatic: true });
+  } catch (error) {
+    await reportAutomaticSchedulingIssue(order, error.message || 'An unexpected scheduling error occurred.');
+    return null;
+  }
+}
+
 // Shared state transition for a manual approval or a unique Gmail/Meezan match.
 async function verifyPayment(order, submission, { method, customer, verifiedBy, consumeCurrent = false }) {
   if (!submission) throw ApiError.conflict('There is no payment proof waiting for verification');
@@ -690,7 +789,10 @@ async function verifyPayment(order, submission, { method, customer, verifiedBy, 
     link: '/customer/wallet',
     payload: { orderId: order.orderId, received: progress.received, advanceRemaining: progress.remaining, totalRemaining: progress.totalRemaining },
   }), 'payment in-app notification');
-  if (progress.advanceJustCompleted) emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
+  if (progress.advanceJustCompleted) {
+    emitPaymentVerified({ order, customer, method: automated ? 'gmail_meezan' : 'admin' });
+    await autoScheduleInstallation(order, customer);
+  }
   return progress;
 }
 
@@ -788,43 +890,15 @@ export async function scheduleOrder(req, res) {
     ]);
   }
 
-  const addressText = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-  const appointment = await Appointment.create({
-    type: 'installation',
-    order: order._id,
-    technician: technician._id,
-    customer: order.customer._id,
-    scheduledAt: start,
-    durationHours: INSTALLATION_HOURS,
-    location: {
-      address: addressText,
-      mapUrl: order.address?.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`,
-    },
-    equipment: stock.lines.map((l) => `${l.needed} × ${l.name}`),
+  const { appointment } = await createInstallationSchedule({
+    order,
+    customer: order.customer,
+    technician,
+    start,
+    stock,
     notes,
+    byUserId: req.user._id,
   });
-
-  const reservedItems = await InventoryItem.reserveForOrder(components, order, req.user._id);
-  await TechnicianProfile.updateOne({ user: technician._id }, { $inc: { activeJobs: 1 } });
-
-  order.set({
-    status: 'scheduled',
-    'installation.technician': technician._id,
-    'installation.appointment': appointment._id,
-    'installation.scheduledAt': start,
-    'installation.reservedItems': reservedItems,
-  });
-  order.statusHistory.push({
-    status: 'scheduled',
-    note: `Installation with ${technician.name}${stock.ok ? '' : ' (scheduled despite stock shortage)'}`,
-    by: req.user._id,
-  });
-  await order.save();
-
-  const emailData = { order, customer: order.customer, pkg: emailSystem(order, order.package), technician, appointment, reservedItems };
-  runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
-  runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
-  emitInstallationScheduled({ order, customer: order.customer, technician, appointment });
 
   res.json({ success: true, order, appointment, stockWarning: !stock.ok });
 }

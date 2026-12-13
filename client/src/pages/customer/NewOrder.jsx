@@ -92,7 +92,7 @@ export default function NewOrder() {
   return (
     <div>
       <BackLink to={quoteId ? '/customer/quote' : '/packages'}>{quoteId ? 'Back to quotes' : 'Back to packages'}</BackLink>
-      <PageHeader label="New order" title="Place your order" subtitle="Tell us where to install and when suits you. You get your order ID right away." />
+      <PageHeader label="New order" title="Place your order" subtitle="Tell us where to install and which date suits you. Once your advance is verified, we automatically assign the best available technician." />
 
       {loading && <LoadingState />}
       {loadError && <ErrorState error={loadError} />}
@@ -119,7 +119,7 @@ export default function NewOrder() {
               type="date"
               min={pkDateString(1)}
               max={pkDateString(120)}
-              hint="We confirm the final date when we schedule your technician."
+              hint="We prioritise this date and automatically assign an available technician after your advance is verified."
               value={form.preferredDate}
               onChange={onChange}
               error={errors.preferredDate}

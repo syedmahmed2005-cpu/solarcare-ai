@@ -207,7 +207,7 @@ Battery backup time depends on battery capacity (kWh), depth of discharge, batte
     title: 'Scheduling, technician assignment and service visit guide',
     type: 'manual',
     content: `Installation scheduling
-Once an order's advance payment is verified, SolarCare checks inventory availability for every panel, inverter, battery, mounting structure, cable and protection component before scheduling. An administrator assigns a technician using SolarCare's scheduling engine, which scores active technicians by service area match, required skills, earliest available slot (respecting working days, hours, leave days and daily job limits) and 7-day workload. Standard installations are scheduled as 6-hour appointments.
+Once an order's advance payment is verified, SolarCare checks inventory availability for every panel, inverter, battery, mounting structure, cable and protection component. The scheduling engine automatically assigns the best available technician, prioritising the customer's preferred date, service-area match, required skills, working hours, leave days, daily job limits and workload. Standard installations are scheduled as 6-hour appointments. If stock is short or no qualified technician has a free slot, the order stays in the admin scheduling queue and the admin is notified.
 
 Service visits and automatic safety booking
 Service visits for support tickets are scheduled as 3-hour appointments using the complaint category's required skills. Safety-related tickets and urgent bot escalations needing a technician are automatically assigned the highest-scoring eligible technician's earliest free slot when available.
