@@ -94,7 +94,7 @@ function paymentFor(order, spec, admin, createdAt, index) {
   const base = { reference, amount: order.advanceAmount, proofUrl: photo(`Demo payment proof ${order.orderId}`), submittedAt };
   const history = [{ action: 'submitted', reference, amount: order.advanceAmount, proofUrl: base.proofUrl, by: order.customer, at: submittedAt }];
   if (spec.status === 'proof_submitted') {
-    return { payment: { ...base, status: 'submitted', verification: { method: 'gmail_meezan', outcome: 'no_match', attempts: 3, checkedAt: hoursAfter(submittedAt, 0.1) } }, history };
+    return { payment: { ...base, status: 'submitted', verification: { method: 'gmail_meezan', outcome: 'no_match', attempts: 2, checkedAt: hoursAfter(submittedAt, 0.1) } }, history };
   }
   const verifiedAt = hoursAfter(submittedAt, index % 2 ? 1 : 0.05);
   const auto = index % 2 === 0;

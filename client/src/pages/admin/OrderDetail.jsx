@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Check, X, ExternalLink, Mail, Phone } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
+import { PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_SECONDS } from '../../lib/paymentFlow.js';
 import { formatDate, formatDateTime, formatPKR, formatPhone, ORDER_STATUS_LABELS, systemName } from '../../lib/format.js';
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { TextAreaField } from '../../components/FormField.jsx';
@@ -124,7 +125,7 @@ export default function AdminOrderDetail() {
   const order = data?.order;
   const customer = order?.customer;
   const paymentCheck = order?.payment?.verification || {};
-  const paymentReadyForAdmin = !paymentCheck.outcome || (paymentCheck.attempts || 0) >= 3;
+  const paymentReadyForAdmin = !paymentCheck.outcome || (paymentCheck.attempts || 0) >= PAYMENT_EMAIL_ATTEMPTS;
   const pendingReviews = (order?.paymentReviews || []).filter((review) => review.status === 'pending');
 
   // Jump to the scheduling panel when opened from the Scheduling page.
@@ -178,7 +179,7 @@ export default function AdminOrderDetail() {
                 <Alert type="info">
                   {paymentCheck.outcome === 'checking'
                     ? 'A customer-requested payment check is currently running.'
-                    : `The customer can request another bank-email check after the 30-second cooldown (${paymentCheck.attempts || 0} of 3 used). Admin approval becomes available after the third unsuccessful attempt.`}
+                    : `The customer can request another bank-email check after the ${PAYMENT_RETRY_COOLDOWN_SECONDS}-second cooldown (${paymentCheck.attempts || 0} of ${PAYMENT_EMAIL_ATTEMPTS} used). Admin approval becomes available after the second unsuccessful attempt.`}
                 </Alert>
               )}
 

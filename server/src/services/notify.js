@@ -8,6 +8,7 @@ import { config } from '../config/env.js';
 import Notification from '../models/Notification.js';
 import Setting from '../models/Setting.js';
 import { renderEmail, renderText, formatPKR, formatDate } from './emailTemplates.js';
+import { PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_SECONDS } from './paymentFlow.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PUBLIC_ID = 'solarcare/brand/logo-mark';
@@ -306,7 +307,7 @@ export async function notifyPaymentProofReceived({ order, customer, pkg, notifyC
       paragraphs: [
         notifyAdmin
           ? 'Thank you! Our team will verify your advance payment shortly. You will get another message as soon as it is verified, and then we will schedule your installation.'
-          : 'We could not find a matching Meezan credit email yet. Return to your order after 30 seconds and use Retry verification. You can request up to three checks before the payment is sent to our team for manual approval.',
+          : `We could not find a matching Meezan credit email yet. Return to your order after ${PAYMENT_RETRY_COOLDOWN_SECONDS} seconds and use Retry verification. You can request up to ${PAYMENT_EMAIL_ATTEMPTS} checks before the payment is sent to our team for manual approval.`,
       ],
       rows,
       cta: { text: 'Track your order', url: `${clientUrl()}/customer/orders/${order.orderId}` },

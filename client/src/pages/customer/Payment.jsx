@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Banknote, Check, ClipboardPaste, Copy, FileImage, Landmark, Send, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
+import { PAYMENT_EMAIL_ATTEMPTS } from '../../lib/paymentFlow.js';
 import { formatPKR, systemName } from '../../lib/format.js';
 import { Alert, ErrorState, BackLink, PaymentStatusBadge } from '../../components/ui.jsx';
 
@@ -68,7 +69,7 @@ export default function Payment() {
   const availableToSubmit = Math.max(0, totalRemaining - pendingReviewAmount);
   const remainingAmount = Math.min(advanceRemaining || totalRemaining, availableToSubmit);
   const check = order?.payment?.verification || {};
-  const editingFailedProof = status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(check.outcome) && (check.attempts || 0) < 3;
+  const editingFailedProof = status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(check.outcome) && (check.attempts || 0) < PAYMENT_EMAIL_ATTEMPTS;
   const canPay = order?.status !== 'cancelled' && (status !== 'submitted' || editingFailedProof) && availableToSubmit > 0;
 
   useEffect(() => {

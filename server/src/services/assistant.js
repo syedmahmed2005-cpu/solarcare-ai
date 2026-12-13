@@ -11,6 +11,7 @@ import Ticket from '../models/Ticket.js';
 import User from '../models/User.js';
 import '../models/Appointment.js';
 import Warranty from '../models/Warranty.js';
+import { PAYMENT_EMAIL_ATTEMPTS } from './paymentFlow.js';
 import { config } from '../config/env.js';
 import { normalizePkPhone } from '../utils/helpers.js';
 import { searchKnowledgeHybrid } from './knowledge.js';
@@ -170,7 +171,7 @@ export async function buildCustomerContext(user) {
           verificationAttempts: verification.attempts || 0,
           canRetryVerification: order.payment?.status === 'submitted'
             && ['no_match', 'unavailable'].includes(verification.outcome)
-            && (verification.attempts || 0) < 3,
+            && (verification.attempts || 0) < PAYMENT_EMAIL_ATTEMPTS,
         },
         installation: {
           scheduledAt: formatPkDate(order.installation?.scheduledAt, true),

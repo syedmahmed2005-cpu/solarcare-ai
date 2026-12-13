@@ -1,6 +1,7 @@
 // Dashboard module controller: operational numbers and analytics for the admin,
 // plus the customer's order and quote overview. Internal (n8n): the admin daily summary.
 import Order from '../models/Order.js';
+import { PAYMENT_EMAIL_ATTEMPTS } from '../services/paymentFlow.js';
 import Quote from '../models/Quote.js';
 import Ticket, { AWAITING_ACTION_STATUSES, OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import InventoryItem from '../models/InventoryItem.js';
@@ -24,7 +25,7 @@ const PAYMENT_ADMIN_FILTER = {
     { paymentReviews: { $elemMatch: { status: 'pending' } } },
     {
       'payment.status': 'submitted',
-      $or: [{ 'payment.verification.attempts': { $gte: 3 } }, { 'payment.verification.outcome': { $exists: false } }],
+      $or: [{ 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } }, { 'payment.verification.outcome': { $exists: false } }],
     },
   ],
 };

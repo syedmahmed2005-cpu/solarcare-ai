@@ -7,6 +7,7 @@ import { formatDate, formatPKR, systemName, systemKw } from '../../lib/format.js
 import OrderTimeline from '../../components/OrderTimeline.jsx';
 import { Alert, PageHeader, LoadingState, ErrorState, InfoRow, BackLink, OrderStatusBadge, PaymentStatusBadge } from '../../components/ui.jsx';
 import { api, useApiData } from '../../lib/api.js';
+import { PAYMENT_EMAIL_ATTEMPTS } from '../../lib/paymentFlow.js';
 
 // Loads the order and shows progress, payment and details.
 export default function OrderDetail() {
@@ -26,7 +27,7 @@ export default function OrderDetail() {
   const availableToSubmit = Math.max(0, totalRemaining - pendingReviewAmount);
   const canPay = order?.status !== 'cancelled' && pay.status !== 'submitted' && availableToSubmit > 0;
   const attempts = pay.verification?.attempts || 0;
-  const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(pay.verification?.outcome) && attempts < 3;
+  const retryAvailable = pay.status === 'submitted' && ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'].includes(pay.verification?.outcome) && attempts < PAYMENT_EMAIL_ATTEMPTS;
   const retryAt = pay.verification?.nextRetryAt ? new Date(pay.verification.nextRetryAt).getTime() : 0;
   const retrySeconds = retryAvailable ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
 
@@ -130,7 +131,7 @@ export default function OrderDetail() {
                     {pay.verification?.outcome === 'checking'
                       ? 'A Meezan email check is currently in progress.'
                       : retryAvailable
-                        ? `No matching Meezan credit email was found on attempt ${attempts} of 3. You can request another check${retrySeconds ? ` in ${retrySeconds} seconds` : ' now'}.`
+                        ? `No matching Meezan credit email was found on attempt ${attempts} of ${PAYMENT_EMAIL_ATTEMPTS}. You can request another check${retrySeconds ? ` in ${retrySeconds} seconds` : ' now'}.`
                         : `No unique recent bank-email match was found${attempts ? ` after ${attempts} attempts` : ''}, so this payment is waiting for admin verification.`}
                   </Alert>
                 )}
@@ -145,7 +146,7 @@ export default function OrderDetail() {
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
                     <button type="button" className="btn-primary w-full" onClick={retryVerification} disabled={retrying || retrySeconds > 0}>
                       <RotateCcw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
-                      {retrying ? 'Checking…' : retrySeconds > 0 ? `Retry in ${retrySeconds}s` : `Retry check (${attempts + 1} of 3)`}
+                      {retrying ? 'Checking…' : retrySeconds > 0 ? `Retry in ${retrySeconds}s` : `Retry check (${attempts + 1} of ${PAYMENT_EMAIL_ATTEMPTS})`}
                     </button>
                     <Link to={`/customer/orders/${order.orderId}/payment`} className="btn-ghost w-full">
                       <CreditCard className="h-4 w-4" /> Edit proof

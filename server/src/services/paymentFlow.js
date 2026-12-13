@@ -1,5 +1,6 @@
-export const PAYMENT_EMAIL_ATTEMPTS = 3;
-export const PAYMENT_RETRY_COOLDOWN_MS = 30_000;
+export const PAYMENT_EMAIL_ATTEMPTS = 2;
+export const PAYMENT_RETRY_COOLDOWN_MS = 15_000;
+export const PAYMENT_RETRY_COOLDOWN_SECONDS = PAYMENT_RETRY_COOLDOWN_MS / 1000;
 export const RETRYABLE_EMAIL_OUTCOMES = ['no_match', 'unavailable', 'not_configured', 'ambiguous', 'amount_mismatch'];
 
 export function canRetryPaymentVerification(check = {}) {

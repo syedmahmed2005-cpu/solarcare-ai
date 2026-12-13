@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import {
   PAYMENT_EMAIL_ATTEMPTS,
   PAYMENT_RETRY_COOLDOWN_MS,
+  PAYMENT_RETRY_COOLDOWN_SECONDS,
   canRetryPaymentVerification,
   paymentProgress,
 } from '../src/services/paymentFlow.js';
 
-test('payment verification allows exactly three customer-triggered checks with a 30-second cooldown', () => {
-  assert.equal(PAYMENT_EMAIL_ATTEMPTS, 3);
-  assert.equal(PAYMENT_RETRY_COOLDOWN_MS, 30_000);
+test('payment verification allows exactly two checks with a 15-second cooldown', () => {
+  assert.equal(PAYMENT_EMAIL_ATTEMPTS, 2);
+  assert.equal(PAYMENT_RETRY_COOLDOWN_MS, 15_000);
+  assert.equal(PAYMENT_RETRY_COOLDOWN_SECONDS, 15);
   assert.equal(canRetryPaymentVerification({ outcome: 'no_match', attempts: 1 }), true);
-  assert.equal(canRetryPaymentVerification({ outcome: 'not_configured', attempts: 2 }), true);
+  assert.equal(canRetryPaymentVerification({ outcome: 'not_configured', attempts: 2 }), false);
   assert.equal(canRetryPaymentVerification({ outcome: 'ambiguous', attempts: 3 }), false);
   assert.equal(canRetryPaymentVerification({ outcome: 'matched', attempts: 1 }), false);
 });

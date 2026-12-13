@@ -63,6 +63,8 @@ const orderSchema = new mongoose.Schema(
       verification: {
         method: { type: String, enum: ['admin', 'gmail_meezan'] },
         outcome: { type: String, enum: ['checking', 'matched', 'no_match', 'ambiguous', 'amount_mismatch', 'not_configured', 'unavailable'] },
+        // New submissions stop at two checks; max 3 remains for historical records
+        // created before the retry policy was shortened.
         attempts: { type: Number, min: 0, max: 3 },
         checkedAt: Date,
         nextRetryAt: Date,

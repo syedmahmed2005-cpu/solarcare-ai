@@ -1,0 +1,2 @@
+export const PAYMENT_EMAIL_ATTEMPTS = 2;
+export const PAYMENT_RETRY_COOLDOWN_SECONDS = 15;

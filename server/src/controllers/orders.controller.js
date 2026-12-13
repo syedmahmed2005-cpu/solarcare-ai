@@ -25,7 +25,7 @@ import {
 import { emitOrderPlaced, emitPaymentVerified, emitPaymentRejected, emitInstallationScheduled } from '../services/events.js';
 import { createInAppNotification, notifyAdmins } from '../services/inAppNotifications.js';
 import {
-  PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_MS, RETRYABLE_EMAIL_OUTCOMES,
+  PAYMENT_EMAIL_ATTEMPTS, PAYMENT_RETRY_COOLDOWN_MS, PAYMENT_RETRY_COOLDOWN_SECONDS, RETRYABLE_EMAIL_OUTCOMES,
   canRetryPaymentVerification, paymentProgress,
 } from '../services/paymentFlow.js';
 import { orderWalletLine, receivedForOrder, walletSummary } from '../services/wallet.js';
@@ -41,7 +41,7 @@ function notifyPaymentReviewQueue(order, review = order.payment) {
   return notifyAdmins({
     type: 'payment_review_required',
     title: 'Payment needs manual review',
-    text: `${order.orderId}: ${review.amount} PKR needs approval after three unsuccessful checks.`,
+    text: `${order.orderId}: ${review.amount} PKR needs approval after ${PAYMENT_EMAIL_ATTEMPTS} unsuccessful checks.`,
     link: `/admin/orders/${order.orderId}`,
     payload: { orderId: order.orderId },
   });
@@ -370,13 +370,13 @@ export async function submitPayment(req, res) {
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after ${PAYMENT_RETRY_COOLDOWN_SECONDS} seconds.`
       : 'Payment proof was sent for admin approval.',
     order,
   });
 }
 
-// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 30-second cooldown.
+// POST /api/customer/orders/:orderId/payment/retry — one customer-triggered check after a 15-second cooldown.
 export async function retryPaymentVerification(req, res) {
   const current = await findMyOrder(req);
   const check = current.payment?.verification || {};
@@ -446,8 +446,8 @@ export async function retryPaymentVerification(req, res) {
     autoVerified: false,
     retryAvailable,
     message: retryAvailable
-      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after 30 seconds.`
-      : 'No match was found after three attempts. The payment was sent for admin approval.',
+      ? `No matching Meezan credit email was found (attempt ${emailCheck.attempts} of ${PAYMENT_EMAIL_ATTEMPTS}). You can retry after ${PAYMENT_RETRY_COOLDOWN_SECONDS} seconds.`
+      : `No match was found after ${PAYMENT_EMAIL_ATTEMPTS} attempts. The payment was sent for admin approval.`,
     order,
   });
 }
