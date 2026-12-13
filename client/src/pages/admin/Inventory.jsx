@@ -2,7 +2,7 @@
 // low-stock badges, add/edit/delete items, stock adjustments and stock history.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Plus, Pencil, ArrowUpDown, History, Search, Trash2, Boxes } from 'lucide-react';
+import { Plus, Pencil, ArrowUpDown, History, Search, Trash2, Boxes, Building2, Power } from 'lucide-react';
 import { api, useApiData } from '../../lib/api.js';
 import { formatDateTime, formatPKR } from '../../lib/format.js';
 import Modal from '../../components/Modal.jsx';
@@ -16,7 +16,7 @@ const available = (i) => (i.quantity || 0) - (i.reserved || 0);
 const isLow = (i) => available(i) <= i.lowStockThreshold;
 
 // Dialog to add a new item or edit / delete an existing one.
-function ItemForm({ item, onSaved, onClose }) {
+function ItemForm({ item, suppliers, onSaved, onClose }) {
   const editing = Boolean(item);
   const [form, setForm] = useState({
     name: item?.name || '',
@@ -25,6 +25,8 @@ function ItemForm({ item, onSaved, onClose }) {
     unit: item?.unit || 'pcs',
     quantity: '',
     lowStockThreshold: item?.lowStockThreshold ?? 5,
+    reorderQuantity: item?.reorderQuantity ?? 10,
+    supplier: item?.supplier?._id || '',
     unitCost: item?.unitCost ?? '',
   });
   const [errors, setErrors] = useState({});
@@ -78,8 +80,15 @@ function ItemForm({ item, onSaved, onClose }) {
           {!editing && <FormField label="Opening stock" name="quantity" type="number" min="0" value={form.quantity} onChange={onChange} error={errors.quantity} />}
           <FormField label="Unit" name="unit" value={form.unit} onChange={onChange} error={errors.unit} />
           <FormField label="Low-stock alert at" name="lowStockThreshold" type="number" min="0" value={form.lowStockThreshold} onChange={onChange} error={errors.lowStockThreshold} />
+          <FormField label="Quantity to reorder" name="reorderQuantity" type="number" min="1" value={form.reorderQuantity} onChange={onChange} error={errors.reorderQuantity} hint="Included in the supplier WhatsApp alert." />
           <FormField label="Unit cost (PKR)" name="unitCost" type="number" min="0" value={form.unitCost} onChange={onChange} error={errors.unitCost} />
         </div>
+        <SelectField label="Supplier company" name="supplier" value={form.supplier} onChange={onChange} error={errors.supplier} hint="Low-stock WhatsApps are sent to this supplier's registered number.">
+          <option value="">No supplier assigned</option>
+          {(suppliers || []).filter((supplier) => supplier.isActive || supplier._id === form.supplier).map((supplier) => (
+            <option key={supplier._id} value={supplier._id}>{supplier.name}{supplier.isActive ? '' : ' (inactive)'}</option>
+          ))}
+        </SelectField>
         {editing && <p className="text-xs text-mist-500">Change stock levels with “Adjust stock” so every change is logged.</p>}
         <div className="flex flex-wrap justify-between gap-2 pt-2">
           {editing ? (
@@ -90,6 +99,101 @@ function ItemForm({ item, onSaved, onClose }) {
           <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Add item'}</button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+function SupplierManager({ suppliers, onSaved, onClose }) {
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ name: '', phone: '', email: '', notes: '' });
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const change = (event) => {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+    setErrors((current) => ({ ...current, [event.target.name]: undefined }));
+  };
+
+  const edit = (supplier) => {
+    setEditing(supplier);
+    setForm({ name: supplier.name, phone: supplier.phone ? `0${supplier.phone.slice(2)}` : '', email: supplier.email || '', notes: supplier.notes || '' });
+    setErrors({});
+    setMessage('');
+  };
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      await api(editing ? `/admin/inventory-suppliers/${editing._id}` : '/admin/inventory-suppliers', {
+        method: editing ? 'PATCH' : 'POST',
+        body: form,
+      });
+      onSaved(editing ? `${form.name} updated.` : `${form.name} added as an inventory supplier.`);
+    } catch (error) {
+      setErrors(error.fieldErrors || {});
+      setMessage(error.message);
+      setBusy(false);
+    }
+  }
+
+  async function toggle(supplier) {
+    const active = !supplier.isActive;
+    if (!active && !window.confirm(`Deactivate ${supplier.name}? Assigned items will stop sending supplier alerts until the company is restored or replaced.`)) return;
+    setBusy(true);
+    try {
+      await api(`/admin/inventory-suppliers/${supplier._id}`, { method: 'PATCH', body: { isActive: active } });
+      onSaved(`${supplier.name} ${active ? 'restored' : 'deactivated'}.`);
+    } catch (error) {
+      setMessage(error.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Inventory suppliers" onClose={onClose} wide>
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <h3 className="font-semibold text-white">{editing ? `Edit ${editing.name}` : 'Add supplier company'}</h3>
+          {message && <Alert type="error">{message}</Alert>}
+          <FormField label="Company name" name="name" value={form.name} onChange={change} error={errors.name} />
+          <FormField label="WhatsApp number" name="phone" type="tel" placeholder="0300 1234567" value={form.phone} onChange={change} error={errors.phone} hint="Automatic reorder alerts are sent here." />
+          <FormField label="Email (optional)" name="email" type="email" value={form.email} onChange={change} error={errors.email} />
+          <div>
+            <label htmlFor="supplier-notes" className="field-label">Notes (optional)</label>
+            <textarea id="supplier-notes" name="notes" rows={3} className="input" value={form.notes} onChange={change} maxLength={500} />
+          </div>
+          <div className="flex gap-2">
+            <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save supplier' : 'Add supplier'}</button>
+            {editing && <button type="button" className="btn-ghost" onClick={() => { setEditing(null); setForm({ name: '', phone: '', email: '', notes: '' }); }}>Cancel edit</button>}
+          </div>
+        </form>
+
+        <div>
+          <h3 className="mb-3 font-semibold text-white">Registered companies</h3>
+          {(suppliers || []).length === 0 && <p className="text-sm text-mist-400">No supplier companies registered yet.</p>}
+          <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+            {(suppliers || []).map((supplier) => (
+              <div key={supplier._id} className={`rounded-xl border border-white/8 p-3 ${supplier.isActive ? '' : 'opacity-55'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-white">{supplier.name}</p>
+                    <p className="text-sm text-mist-400">+{supplier.phone}{supplier.email ? ` · ${supplier.email}` : ''}</p>
+                    {supplier.notes && <p className="mt-1 text-xs text-mist-500">{supplier.notes}</p>}
+                  </div>
+                  <div className="flex gap-1">
+                    <button type="button" className="btn-ghost px-2.5 py-1.5" onClick={() => edit(supplier)} title="Edit supplier"><Pencil className="h-4 w-4" /></button>
+                    <button type="button" className="btn-ghost px-2.5 py-1.5" onClick={() => toggle(supplier)} title={supplier.isActive ? 'Deactivate supplier' : 'Restore supplier'}><Power className="h-4 w-4" /></button>
+                  </div>
+                </div>
+                <Badge tone={supplier.isActive ? 'green' : 'red'}>{supplier.isActive ? 'Active' : 'Inactive'}</Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -197,9 +301,9 @@ export default function AdminInventory() {
     <div>
       <PageHeader
         label="Inventory"
-        title="Stock"
-        subtitle="“Available” is stock minus what is reserved for scheduled installations."
-        actions={<button className="btn-primary" onClick={() => setDialog({ type: 'item' })}><Plus className="h-4 w-4" /> Add item</button>}
+        title="Stock & suppliers"
+        subtitle="Set alert levels and reorder quantities per item. Low stock automatically alerts both the admin and the assigned supplier company."
+        actions={<><button className="btn-ghost" onClick={() => setDialog({ type: 'suppliers' })}><Building2 className="h-4 w-4" /> Suppliers</button><button className="btn-primary" onClick={() => setDialog({ type: 'item' })}><Plus className="h-4 w-4" /> Add item</button></>}
       />
       {notice && <Alert type="success" className="mb-4">{notice}</Alert>}
       {lowCount > 0 && !lowOnly && (
@@ -229,11 +333,12 @@ export default function AdminInventory() {
       {data && items.length === 0 && <EmptyState icon={Boxes} title="No items match" />}
       {items.length > 0 && (
         <div className="card overflow-x-auto p-0">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[1050px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
                 <th className="px-5 py-3 font-semibold">Item</th>
                 <th className="px-5 py-3 font-semibold">Category</th>
+                <th className="px-5 py-3 font-semibold">Supplier</th>
                 <th className="px-5 py-3 text-right font-semibold">In stock</th>
                 <th className="px-5 py-3 text-right font-semibold">Reserved</th>
                 <th className="px-5 py-3 text-right font-semibold">Available</th>
@@ -249,10 +354,14 @@ export default function AdminInventory() {
                     <span className="block font-mono text-xs text-mist-500">{i.sku}{i.unitCost ? ` · ${formatPKR(i.unitCost)}/${i.unit}` : ''}</span>
                   </td>
                   <td className="px-5 py-3 capitalize text-mist-300">{i.category}</td>
+                  <td className="px-5 py-3 text-mist-300">
+                    {i.supplier?.name || <span className="text-mist-500">Not assigned</span>}
+                    {i.supplier && <span className="block text-xs text-mist-500">Order {i.reorderQuantity} {i.unit}</span>}
+                  </td>
                   <td className="px-5 py-3 text-right text-white">{i.quantity} <span className="text-xs text-mist-500">{i.unit}</span></td>
                   <td className="px-5 py-3 text-right text-mist-300">{i.reserved || 0}</td>
                   <td className={`px-5 py-3 text-right font-semibold ${available(i) < 0 ? 'text-danger-fg' : 'text-white'}`}>{available(i)}</td>
-                  <td className="px-5 py-3">{isLow(i) ? <Badge tone="red">Low · alert at {i.lowStockThreshold}</Badge> : <Badge tone="green">OK</Badge>}</td>
+                  <td className="px-5 py-3">{isLow(i) ? <Badge tone="red">Low at {i.lowStockThreshold} · reorder {i.reorderQuantity}</Badge> : <Badge tone="green">OK</Badge>}</td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1">
                       <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ type: 'adjust', item: i })} title="Adjust stock" aria-label={`Adjust stock for ${i.name}`}><ArrowUpDown className="h-4 w-4" /></button>
@@ -267,7 +376,8 @@ export default function AdminInventory() {
         </div>
       )}
 
-      {dialog?.type === 'item' && <ItemForm item={dialog.item} onSaved={saved} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'item' && <ItemForm item={dialog.item} suppliers={data?.suppliers || []} onSaved={saved} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'suppliers' && <SupplierManager suppliers={data?.suppliers || []} onSaved={saved} onClose={() => setDialog(null)} />}
       {dialog?.type === 'adjust' && <AdjustForm item={dialog.item} onSaved={saved} onClose={() => setDialog(null)} />}
       {dialog?.type === 'history' && <HistoryModal item={dialog.item} onClose={() => setDialog(null)} />}
     </div>

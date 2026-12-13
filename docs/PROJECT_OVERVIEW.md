@@ -178,7 +178,7 @@ Internal endpoints for n8n live in the module they belong to and start with `/ap
 | `n8n-workflows/overdue-alerts.json` | "Overdue Alerts": hourly → overdue tickets + overdue visits → mark alerted (12 h repeat) → one admin WhatsApp + `overdue_alert` email |
 | `n8n-workflows/pending-ticket-follow-ups.json` | "Pending Ticket Follow-ups": every 6 h → customer follow-ups (confirm the visit time / is the resolved problem still fixed?) + one admin nudge for tickets with no update for 24 h; once per 24 h, max 3 |
 | `n8n-workflows/warranty-maintenance-reminders.json` | "Warranty & Maintenance Reminders": daily 10:00 PKT → warranty ending in 30 / 7 days and 6-monthly maintenance reminders (WhatsApp + email), each once |
-| `n8n-workflows/low-stock-alerts.json` | "Low Stock Alerts": daily 09:00 PKT → one admin WhatsApp + email; an item again only when its level changes or after 3 days |
+| `n8n-workflows/low-stock-alerts.json` | "Low Stock Alerts": every 15 minutes PKT → one admin WhatsApp + email and one consolidated WhatsApp per assigned supplier with configured reorder quantities; an item again only when its level or supplier settings change, or after 3 days |
 | `n8n-workflows/admin-daily-summary.json` | "Admin Daily Summary": daily 21:00 PKT → one admin WhatsApp + email with the day's numbers; once per day |
 | *(reminder, ETA and rating workflows)* | Every WhatsApp / email result goes to `POST /api/internal/followups/result`; a failed message unmarks the job and the next run resends only the failed messages (max 3 attempts each) |
 Shared operational models include Appointment, Warranty, Ticket, Review, ChatSession, KnowledgeDoc, KnowledgeChunk and Notification.

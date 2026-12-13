@@ -938,7 +938,10 @@ export async function notifyLowStockAlert({ items = [], totalLow }) {
         'These items are at or below their low-stock level (available = on hand minus reserved for scheduled installations).',
         ...(totalLow > items.length ? [`${totalLow} items are low in total; the others were alerted recently and have not changed.`] : []),
       ],
-      rows: items.map((i) => [`${i.name} (${i.sku})`, `${i.available} ${i.unit} available · alert at ${i.lowStockThreshold} · ${i.quantity} on hand, ${i.reserved} reserved`]),
+      rows: items.map((i) => [
+        `${i.name} (${i.sku})`,
+        `${i.available} ${i.unit} available · alert at ${i.lowStockThreshold} · reorder ${i.reorderQuantity} ${i.unit}${i.supplier ? ` from ${i.supplier.name}` : ' · no supplier assigned'} · ${i.quantity} on hand, ${i.reserved} reserved`,
+      ]),
       highlight: items.some((i) => i.available <= 0) ? 'Items with 0 or less available can block new installations.' : undefined,
       cta: { text: 'Review inventory', url: `${clientUrl()}/admin/inventory?low=1` },
     },

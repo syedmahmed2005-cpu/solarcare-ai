@@ -16,6 +16,8 @@ const inventoryItemSchema = new mongoose.Schema(
     reserved: { type: Number, default: 0, min: 0 },
     unit: { type: String, default: 'pcs' },
     lowStockThreshold: { type: Number, default: 5, min: 0 },
+    reorderQuantity: { type: Number, default: 10, min: 1 },
+    supplier: { type: mongoose.Schema.Types.ObjectId, ref: 'InventorySupplier' },
     unitCost: Number, // PKR
     // Last n8n low-stock alert for this item: alerted again only when `available` changes or after 3 days.
     lowStockAlert: { at: Date, available: Number },

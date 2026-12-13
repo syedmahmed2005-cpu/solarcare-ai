@@ -65,7 +65,7 @@ export const AREAS = {
       { path: 'orders', label: 'Orders', icon: ClipboardList, summary: 'Every order and its current status.', day: 2 },
       { path: 'payments', label: 'Payment Verification', icon: CreditCard, alertKey: 'payments', summary: 'Approve or reject advance payments with a reason.', day: 2 },
       { path: 'scheduling', label: 'Scheduling', icon: CalendarClock, alertKey: 'scheduling', summary: 'Suggested technician and earliest slot based on availability, area, skills and workload.', day: 2 },
-      { path: 'inventory', label: 'Inventory', icon: Boxes, alertKey: 'inventory', summary: 'Stock levels with low-stock alerts.', day: 2 },
+      { path: 'inventory', label: 'Inventory', icon: Boxes, alertKey: 'inventory', summary: 'Stock, supplier companies, reorder quantities and automatic low-stock WhatsApp alerts.', day: 2 },
       { path: 'technicians', label: 'Technicians', icon: UserCog, summary: 'Register, edit, deactivate and restore technician accounts, WhatsApp numbers, skills, areas and availability.', day: 2 },
       { path: 'tickets', label: 'Tickets', icon: Wrench, alertKey: 'tickets', summary: 'Complaints, escalations, overdue alerts and duplicate merging.', day: 2 },
       { path: 'warranties', label: 'Warranties', icon: ShieldCheck, alertKey: 'warranties', summary: 'Active and expiring warranties.', day: 2 },

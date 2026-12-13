@@ -2,6 +2,7 @@
 // manual stock adjustments and the per-item stock history. Internal (n8n): low-stock alerts.
 import mongoose from 'mongoose';
 import InventoryItem from '../models/InventoryItem.js';
+import InventorySupplier from '../models/InventorySupplier.js';
 import StockMovement from '../models/StockMovement.js';
 import Package from '../models/Package.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -19,8 +20,31 @@ async function findItem(id) {
 
 // GET /api/admin/inventory — all items, grouped by category.
 export async function listItems(req, res) {
-  const items = await InventoryItem.find().sort({ category: 1, name: 1 });
-  res.json({ success: true, items });
+  const [items, suppliers] = await Promise.all([
+    InventoryItem.find().sort({ category: 1, name: 1 }).populate('supplier', 'name phone email isActive'),
+    InventorySupplier.find().sort({ isActive: -1, name: 1 }).lean(),
+  ]);
+  res.json({ success: true, items, suppliers });
+}
+
+export async function listSuppliers(req, res) {
+  const suppliers = await InventorySupplier.find().sort({ isActive: -1, name: 1 }).lean();
+  res.json({ success: true, suppliers });
+}
+
+export async function createSupplier(req, res) {
+  const supplier = await InventorySupplier.create(req.body);
+  res.status(201).json({ success: true, supplier });
+}
+
+export async function updateSupplier(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound('Supplier not found');
+  const supplier = await InventorySupplier.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true, runValidators: true });
+  if (!supplier) throw ApiError.notFound('Supplier not found');
+  // A phone/status change should alert this supplier about currently-low assigned items
+  // on the next workflow run instead of waiting for the old three-day repeat window.
+  await InventoryItem.updateMany({ supplier: supplier._id }, { $unset: { lowStockAlert: 1 } });
+  res.json({ success: true, supplier });
 }
 
 // POST /api/admin/inventory — adds an item; opening stock is logged as a movement.
@@ -46,6 +70,9 @@ export async function updateItem(req, res) {
     }
   }
   item.set(req.body);
+  if (['supplier', 'reorderQuantity', 'lowStockThreshold'].some((field) => Object.hasOwn(req.body, field))) {
+    item.set('lowStockAlert', undefined);
+  }
   await item.save();
   res.json({ success: true, item });
 }
@@ -89,7 +116,7 @@ const LOW_STOCK_REPEAT_DAYS = 3;
 // Items whose available stock (on hand minus reserved) is at or below their alert level.
 export async function findLowStockItems(filter = {}) {
   const base = config.clientUrl;
-  const items = await InventoryItem.find(filter).sort({ category: 1, name: 1 }).lean();
+  const items = await InventoryItem.find(filter).sort({ category: 1, name: 1 }).populate('supplier', 'name phone isActive').lean();
   return items
     .map((i) => ({
       id: i._id,
@@ -100,6 +127,8 @@ export async function findLowStockItems(filter = {}) {
       reserved: i.reserved || 0,
       available: (i.quantity || 0) - (i.reserved || 0),
       lowStockThreshold: i.lowStockThreshold,
+      reorderQuantity: i.reorderQuantity || 1,
+      supplier: i.supplier?.isActive ? { id: i.supplier._id, name: i.supplier.name, phone: i.supplier.phone } : null,
       lastAlert: i.lowStockAlert?.at ? i.lowStockAlert : null,
       link: `${base}/admin/inventory?low=1`,
     }))
@@ -111,8 +140,8 @@ export async function findLowStockItems(filter = {}) {
 const lowStockAlertDue = (item, now) =>
   !item.lastAlert || item.lastAlert.available !== item.available || now - new Date(item.lastAlert.at) >= LOW_STOCK_REPEAT_DAYS * 86400000;
 
-// GET /api/internal/inventory/low-stock?now=ISO — low-stock items to alert the admin about (`due`)
-// and how many items are low in total. Also returns the admin WhatsApp recipient.
+// GET /api/internal/inventory/low-stock?now=ISO — low-stock items to alert the admin and
+// assigned suppliers about (`due`), plus the admin WhatsApp recipient.
 export async function listLowStockDue(req, res) {
   const now = requestNow(req);
   const low = await findLowStockItems();

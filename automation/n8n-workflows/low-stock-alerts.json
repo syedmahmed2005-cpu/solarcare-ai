@@ -13,14 +13,14 @@
         -360
       ],
       "parameters": {
-        "content": "## Low Stock Alerts\n**Every day at 09:00 PKT** (`GET /api/internal/inventory/low-stock`): items whose available stock (on hand minus reserved) is at or below their low-stock level → **one WhatsApp + email** to the admin.\n\nAn item is alerted again **only when its level changes or after 3 days**: the workflow marks items first (`POST /api/internal/inventory/low-stock/alerted`, stored in `InventoryItem.lowStockAlert`) and only lists the ones it marked. Email: `POST /api/internal/email/send` type `low_stock_alert`.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-low-stock-alerts`, then disable it again.",
+        "content": "## Low Stock Alerts\n**Every 15 minutes in Pakistan time** (`GET /api/internal/inventory/low-stock`): items whose available stock (on hand minus reserved) is at or below their low-stock level → **one WhatsApp + email** to the admin, plus one consolidated WhatsApp to each assigned active supplier with the configured reorder quantities.\n\nAn item is alerted again **only when its level changes, its supplier/reorder settings change, or after 3 days**: the workflow marks items first (`POST /api/internal/inventory/low-stock/alerted`, stored in `InventoryItem.lowStockAlert`) and only lists the ones it marked. Email: `POST /api/internal/email/send` type `low_stock_alert`.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-low-stock-alerts`, then disable it again.",
         "width": 640,
         "height": 340
       }
     },
     {
       "id": "77aa33d0-db4b-50a4-94e5-9b3141368bec",
-      "name": "Every day 09:00 (PKT)",
+      "name": "Every 15 minutes (PKT)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -32,7 +32,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 9 * * *"
+              "expression": "*/15 * * * *"
             }
           ]
         }
@@ -155,7 +155,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// One WhatsApp for the admin with the items this run marked.\nconst marked = new Set(($input.first().json.ids || []).map(String));\nconst list = $('Low-stock items').first().json;\nconst items = (list.due || []).filter((i) => marked.has(String(i.id)));\nif (!items.length) return [];\nconst lines = [`*SolarCare low-stock alert*: ${items.length} item${items.length > 1 ? 's are' : ' is'} at or below the alert level.`, ''];\nitems.forEach((i, n) => lines.push(`${n + 1}. ${i.name} (${i.sku}): *${i.available} ${i.unit}* available, alert at ${i.lowStockThreshold} (${i.quantity} on hand, ${i.reserved} reserved)`));\nif (list.totalLow > items.length) lines.push('', `${list.totalLow} items are low in total; the others were alerted recently and have not changed.`);\nlines.push('', `Review inventory: ${items[0].link}`);\nreturn [{ json: { to: list.admin?.phone || '', text: lines.join('\\n'), mediaUrl: '', event: 'low_stock_alert', sourceWorkflow: 'Low Stock Alerts', itemIds: items.map((i) => i.id), totalLow: list.totalLow } }];\n"
+        "jsCode": "// Admin summary plus one consolidated reorder request per active supplier.\nconst marked = new Set(($input.first().json.ids || []).map(String));\nconst list = $('Low-stock items').first().json;\nconst items = (list.due || []).filter((i) => marked.has(String(i.id)));\nif (!items.length) return [];\nconst lines = [`⚠️ *SolarCare low-stock alert*: ${items.length} item${items.length > 1 ? 's are' : ' is'} at or below the alert level.`, ''];\nitems.forEach((i, n) => lines.push(`${n + 1}. ${i.name} (${i.sku}): *${i.available} ${i.unit}* available, alert at ${i.lowStockThreshold}; reorder ${i.reorderQuantity} ${i.unit}${i.supplier ? ` from ${i.supplier.name}` : ' (no supplier assigned)'}`));\nif (list.totalLow > items.length) lines.push('', `${list.totalLow} items are low in total; the others were alerted recently and have not changed.`);\nlines.push('', `Review inventory: ${items[0].link}`);\nconst messages = [{ json: { kind: 'admin', to: list.admin?.phone || '', text: lines.join('\\n'), mediaUrl: '', event: 'low_stock_alert', sourceWorkflow: 'Low Stock Alerts', itemIds: items.map((i) => i.id), totalLow: list.totalLow } }];\nconst suppliers = new Map();\nfor (const item of items) {\n  if (!item.supplier?.phone) continue;\n  const key = String(item.supplier.id);\n  if (!suppliers.has(key)) suppliers.set(key, { ...item.supplier, items: [] });\n  suppliers.get(key).items.push(item);\n}\nfor (const supplier of suppliers.values()) {\n  const request = [`📦 *SolarCare reorder request*`, `Hello ${supplier.name}, please arrange the following stock:`, ''];\n  supplier.items.forEach((item, index) => request.push(`${index + 1}. *${item.name}* (${item.sku}): order *${item.reorderQuantity} ${item.unit}* · currently ${item.available} available`));\n  request.push('', 'Please contact SolarCare if you need any clarification.');\n  messages.push({ json: { kind: 'supplier', to: supplier.phone, text: request.join('\\n'), mediaUrl: '', event: 'supplier_low_stock_alert', sourceWorkflow: 'Low Stock Alerts' } });\n}\nreturn messages;\n"
       }
     },
     {
@@ -245,13 +245,27 @@
       }
     },
     {
+      "id": "4e4552fe-6f9b-4e6c-884e-0df13c5cf972",
+      "name": "Admin email payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Supplier messages are WhatsApp-only; keep the existing email as one admin summary.\nreturn $input.all().filter((item) => item.json.kind === 'admin');\n"
+      }
+    },
+    {
       "id": "669be547-1331-5bd9-9e74-bcffe33cdb93",
       "name": "Email the admin",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "onError": "continueRegularOutput",
       "position": [
-        1320,
+        1540,
         320
       ],
       "parameters": {
@@ -274,7 +288,7 @@
     }
   ],
   "connections": {
-    "Every day 09:00 (PKT)": {
+    "Every 15 minutes (PKT)": {
       "main": [
         [
           {
@@ -348,6 +362,17 @@
             "type": "main",
             "index": 0
           },
+          {
+            "node": "Admin email payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Admin email payload": {
+      "main": [
+        [
           {
             "node": "Email the admin",
             "type": "main",
