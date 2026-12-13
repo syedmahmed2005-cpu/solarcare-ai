@@ -13,14 +13,14 @@
         -320
       ],
       "parameters": {
-        "content": "## Technician Morning Schedule\nEvery day at **07:30 Pakistan time** each active technician with open jobs today gets one WhatsApp message listing them in order: time, job type, reference, customer, address, map link and job link.\n\n- Data: `GET {BACKEND_URL}/api/internal/technicians/today-jobs` (X-Internal-Key).\n- Sending: the shared **Send WhatsApp** sub-workflow (dry-run while `WHATSAPP_DRY_RUN=true`; placeholder numbers are skipped).\n- **Test webhook** is disabled. To test: enable it, POST `{\"date\":\"YYYY-MM-DD\"}` to `/webhook/test-technician-morning-schedule`, then disable it again.",
+        "content": "## Technician Morning Schedule\nEvery day at **04:59 Pakistan time** each active technician with open jobs today gets one WhatsApp message listing them in order: time, job type, reference, customer, address, map link and job link.\n\n- Data: `GET {BACKEND_URL}/api/internal/technicians/today-jobs` (X-Internal-Key).\n- Sending: the shared **Send WhatsApp** sub-workflow (dry-run while `WHATSAPP_DRY_RUN=true`; placeholder numbers are skipped).\n- **Test webhook** is disabled. To test: enable it, POST `{\"date\":\"YYYY-MM-DD\"}` to `/webhook/test-technician-morning-schedule`, then disable it again.",
         "height": 300,
         "width": 560
       }
     },
     {
       "id": "2d0d02e6-68b2-5ae0-8ade-f5b158d75382",
-      "name": "Every day 07:30 (PKT)",
+      "name": "Every day 04:59 (PKT)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -32,7 +32,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "30 7 * * *"
+              "expression": "59 4 * * *"
             }
           ]
         }
@@ -205,7 +205,7 @@
     }
   ],
   "connections": {
-    "Every day 07:30 (PKT)": {
+    "Every day 04:59 (PKT)": {
       "main": [
         [
           {
