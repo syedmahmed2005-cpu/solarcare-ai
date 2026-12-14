@@ -88,7 +88,7 @@ solarcare-ai/
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
 | `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
 | `src/layouts/PublicLayout.jsx` | Rounded glass public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
-| `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for all portals; the footer identity card (avatar initial + name) is every portal's only sidebar access to Profile, and admin action badges refresh every 15 seconds plus route/focus changes |
+| `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for all portals with role-specific accents; the footer identity card links to Profile, admin action badges refresh every 15 seconds, and customer/admin/technician notification centres refresh every 30 seconds plus route/focus changes |
 | `src/components/ui.jsx` | Small shared pieces: Spinner, Alert, ThemeToggle, PageHeader, badges, stat tiles, … |
 | `src/components/FormField.jsx` | Input, select and textarea with label and error message |
 | `src/components/Logo.jsx` | Sun + leaf logo mark and "SolarCare" wordmark |
@@ -104,11 +104,11 @@ solarcare-ai/
 | `src/components/StarRating.jsx` | 1–5 stars, read-only or as a picker |
 | `src/components/PrintSheet.jsx` | Printable "paper" page with letterhead and a Print button (warranty, receipts); light in both themes |
 | `src/pages/public/` | `Home` (image-free, theme-aware inline SVG/HTML solar-home hero with dedicated high-contrast dark/light glass cards and monitoring UI + `#about`, `#how-it-works`, packages preview, `#faq`, `#contact` sections), `Packages`, `Estimate` (Smart Requirement Form), `Legal` (the `/privacy` and `/terms` pages, linked in the footer; their contact line reads `contactEmail` and `supportWhatsapp` from `/api/settings/public`), `NotFound`. Old `/about`, `/faq`, `/contact` URLs redirect to the home sections |
-| `src/pages/auth/AuthPages.jsx` | Login and Register pages with Google Identity Services for customers |
+| `src/pages/auth/AuthPages.jsx` | Shared email/password login (role redirect to customer or technician portal), an explicit admin-issued technician-login hint, and customer registration/Google Identity Services |
 | `src/pages/Profile.jsx` | Shared responsive customer/technician/admin page for contact details, address and password; technicians also see admin-controlled skills and service areas |
-| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm the visit or ask for another time), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
-| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (+ reset password), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters), `WhatsAppSimulator` (send test WhatsApp messages through n8n and see the replies) |
-| `src/pages/technician/` | `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (status, notes, photos, complete), `Availability` (working days, hours, leave), `Ratings` (own reviews and average) |
+| `src/pages/customer/` | `Overview`, `QuotePage`, `NewOrder`, `Orders`, `OrderDetail`, `Payment`, `Payments`, `Tickets`, `NewTicket`, `TicketDetail` (confirm a proposed visit or select an exact date/time window for automatic booking or rescheduling), `Warranty`, `PrintWarranty`, `Receipts`, `PrintReceipt`, `ServiceHistory`, `Reviews`, `Assistant` (RAG + account context + ticket handoff), `VisitUs` (map, directions, hours and contact) |
+| `src/pages/admin/` | `Dashboard` (operational queues plus Recharts analytics), `Quotations`, `Warranties`, `KnowledgeBase` (text/file ingestion, starter guides, index status and retrieval test), `Orders`, `OrderDetail` (+ `SchedulePanel`), `Payments`, `Scheduling`, `Inventory`, `Technicians` (create login email + starting password, edit, reset password, deactivate/restore), `Customers`, `CustomerDetail`, `Settings`, `Tickets`, `TicketDetail`, `Reviews`, `WhatsAppOutbox` (n8n WhatsApp log with filters), `WhatsAppSimulator` (send test WhatsApp messages through n8n and see the replies) |
+| `src/pages/technician/` | Solar-accented, technician-only portal: `Dashboard` (counts, today's and upcoming jobs), `Schedule` (open jobs by day), `Jobs` (open / completed), `JobDetail` (customer/contact needed for the assigned job, map, status, notes, photos, completion), `Availability` (working days, hours, leave), `Ratings` (own reviews and average), shared Profile and in-app assignment alerts |
 | `src/pages/Placeholder.jsx` | Placeholder for pages that are not built yet |
 
 ### server/ — Express API
@@ -331,7 +331,8 @@ The customer fills in the order form and clicks **Place order**.
 18. **How are safety visits booked without the admin?** (`autoBookVisit` in `services/tickets.js`, proposal section 4.3)
     - A safety ticket (or a bot escalation that needs a technician) runs the **scheduling engine** at once with the skills for its category; the best eligible technician's earliest slot is booked.
     - The appointment is created, the ticket becomes *Visit scheduled*, and the customer, technician and admin are emailed.
-    - The customer confirms the time or asks for another one in the portal; the admin can move the visit (same appointment, workload moved if the technician changes).
+    - On any open ticket, the customer may instead select an exact date and morning/afternoon/evening window. The scheduling engine checks qualified technicians on that date only, assigns/moves the visit immediately, or asks for another date/time if none is free. Rescheduling ignores the ticket's current appointment but still checks every other job, leave day and daily limit.
+    - Admins may still move a visit. Customer and technician emails/WhatsApp events run, and the assigned technician receives an in-app job alert; a technician removed by reassignment receives a schedule-change alert.
 19. **How do reviews stay honest?**
     - The customer's **stars are stored exactly as given**; the average rating is computed from them.
     - Gemini only labels the **sentiment** and extracts **themes** (keyword rule if Gemini fails), and writes the admin's per-technician summary of recurring issues.

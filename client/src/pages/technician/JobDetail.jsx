@@ -196,7 +196,7 @@ function JobPhotos({ job, onChanged }) {
         <form onSubmit={upload} className="mt-4 space-y-2">
           {error && <Alert type="error">{error}</Alert>}
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-mist-300 hover:border-leaf-500/50">
-            <Camera className="h-5 w-5 text-leaf-fg" />
+            <Camera className="h-5 w-5 text-solar-fg" />
             <span>{files.length ? `${files.length} photo${files.length > 1 ? 's' : ''} chosen` : 'Choose photos (JPG, PNG or WebP, up to 5 MB each)'}</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => setFiles([...e.target.files])} />
           </label>
@@ -243,7 +243,7 @@ export default function TechnicianJobDetail() {
                   <InfoRow label="Name">{customer?.name}</InfoRow>
                   {customer?.phone && (
                     <InfoRow label="Phone">
-                      <a href={`tel:+${customer.phone}`} className="inline-flex items-center gap-1.5 text-leaf-fg hover:underline">
+                      <a href={`tel:+${customer.phone}`} className="inline-flex items-center gap-1.5 text-solar-fg hover:underline">
                         <Phone className="h-4 w-4" /> {formatPhone(customer.phone)}
                       </a>
                     </InfoRow>
@@ -282,7 +282,7 @@ export default function TechnicianJobDetail() {
                     </div>
                   )}
                   {data.warranty && (
-                    <p className={`mt-4 flex items-start gap-2 text-sm ${data.warranty.underWarranty ? 'text-leaf-fg' : 'text-mist-300'}`}>
+                    <p className={`mt-4 flex items-start gap-2 text-sm ${data.warranty.underWarranty ? 'text-solar-fg' : 'text-mist-300'}`}>
                       {data.warranty.underWarranty ? <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" /> : <ShieldX className="mt-0.5 h-4 w-4 shrink-0" />}
                       {data.warranty.underWarranty ? 'Under warranty. ' : 'Not under warranty. '}
                       {data.warranty.note}

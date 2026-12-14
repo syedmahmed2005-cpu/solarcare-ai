@@ -61,7 +61,7 @@ export default function TechnicianDashboard() {
           <section>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-semibold">Coming up</h2>
-              <Link to="/technician/schedule" className="text-sm font-semibold text-leaf-fg hover:underline">Full schedule</Link>
+              <Link to="/technician/schedule" className="text-sm font-semibold text-solar-fg hover:underline">Full schedule</Link>
             </div>
             {data.upcomingJobs.length === 0 ? (
               <p className="text-sm text-mist-400">No upcoming jobs yet.</p>

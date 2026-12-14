@@ -16,6 +16,28 @@ const ROLE_BADGE = {
   admin: 'bg-sky-500/15 text-sky-fg',
 };
 
+// Keep the same shell across all portals while giving each role a clear visual identity.
+const PORTAL_ACCENTS = {
+  customer: {
+    active: 'bg-leaf-500/12 text-leaf-fg ring-leaf-500/18 before:bg-leaf-500',
+    action: 'text-leaf-fg',
+    unread: 'bg-leaf-500/8',
+    dot: 'bg-leaf-400',
+  },
+  technician: {
+    active: 'bg-solar-500/12 text-solar-fg ring-solar-500/18 before:bg-solar-400',
+    action: 'text-solar-fg',
+    unread: 'bg-solar-500/8',
+    dot: 'bg-solar-400',
+  },
+  admin: {
+    active: 'bg-sky-500/12 text-sky-fg ring-sky-500/18 before:bg-sky-400',
+    action: 'text-sky-fg',
+    unread: 'bg-sky-500/8',
+    dot: 'bg-sky-400',
+  },
+};
+
 // Sidebar footer identity card colours per role (same role colours as the badges).
 const IDENTITY_STYLES = {
   customer: {
@@ -40,6 +62,7 @@ export default function DashboardLayout({ area }) {
   const { user, logout } = useAuth();
   const { title, base, nav } = AREAS[area];
   const identity = IDENTITY_STYLES[area];
+  const accent = PORTAL_ACCENTS[area];
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
@@ -49,7 +72,7 @@ export default function DashboardLayout({ area }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
-    if (!['admin', 'customer'].includes(area)) return undefined;
+    if (!['admin', 'customer', 'technician'].includes(area)) return undefined;
     let cancelled = false;
     async function refreshNotifications() {
       if (document.visibilityState === 'hidden') return;
@@ -138,7 +161,7 @@ export default function DashboardLayout({ area }) {
               className={({ isActive }) =>
                 `relative flex min-h-10 items-center gap-3 overflow-hidden rounded-xl px-3 py-2 text-sm font-medium transition ${
                   isActive
-                    ? 'bg-leaf-500/12 text-leaf-fg ring-1 ring-inset ring-leaf-500/18 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-leaf-500'
+                    ? `${accent.active} ring-1 ring-inset before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full`
                     : 'text-mist-400 hover:bg-white/4 hover:text-white'
                 }`
               }
@@ -189,7 +212,7 @@ export default function DashboardLayout({ area }) {
           <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-3">
-          {['admin', 'customer'].includes(area) && (
+          {['admin', 'customer', 'technician'].includes(area) && (
             <div className="relative">
               <button type="button" className="btn-ghost relative px-2.5" onClick={() => setNotificationsOpen((value) => !value)} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
                 <Bell className="h-4.5 w-4.5" />
@@ -199,15 +222,15 @@ export default function DashboardLayout({ area }) {
                 <div className="absolute right-0 top-12 z-50 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/10 bg-navy-950 shadow-2xl">
                   <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
                     <p className="font-semibold text-white">Notifications</p>
-                    {unread > 0 && <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-leaf-fg" onClick={readAllNotifications}><CheckCheck className="h-3.5 w-3.5" /> Mark all read</button>}
+                    {unread > 0 && <button type="button" className={`inline-flex items-center gap-1 text-xs font-semibold ${accent.action}`} onClick={readAllNotifications}><CheckCheck className="h-3.5 w-3.5" /> Mark all read</button>}
                   </div>
                   <div className="max-h-96 overflow-y-auto">
                     {notifications.length === 0 && <p className="px-4 py-8 text-center text-sm text-mist-500">No notifications yet.</p>}
                     {notifications.map((item) => {
                       const content = (
-                        <div className={`border-b border-white/5 px-4 py-3 transition hover:bg-white/5 ${item.read ? '' : 'bg-leaf-500/8'}`}>
+                        <div className={`border-b border-white/5 px-4 py-3 transition hover:bg-white/5 ${item.read ? '' : accent.unread}`}>
                           <div className="flex gap-2">
-                            {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-leaf-400" />}
+                            {!item.read && <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${accent.dot}`} />}
                             <div>
                               <p className="text-sm font-semibold text-white">{item.payload?.title || 'Update'}</p>
                               <p className="mt-0.5 text-xs leading-5 text-mist-400">{item.text}</p>
@@ -229,7 +252,7 @@ export default function DashboardLayout({ area }) {
               {user?.role}
             </span>
           </div>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-solar-400 to-solar-500 font-display font-bold text-ink sm:h-10 sm:w-10">
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display font-bold text-ink sm:h-10 sm:w-10 ${identity.avatar}`}>
             {user?.name?.[0]?.toUpperCase()}
           </div>
           <button onClick={logout} className="btn-ghost px-2.5 sm:px-3" aria-label="Log out" title="Log out">

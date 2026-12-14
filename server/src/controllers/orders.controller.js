@@ -678,6 +678,16 @@ async function createInstallationSchedule({ order, customer, technician, start, 
   const emailData = { order, customer, pkg: emailSystem(order, order.package), technician, appointment, reservedItems };
   runInBackground(notifyInstallationScheduled(emailData), 'installation_scheduled email');
   runInBackground(notifyTechnicianAssigned(emailData), 'technician_assigned email');
+  runInBackground(createInAppNotification({
+    userId: technician._id,
+    type: 'installation_assigned',
+    title: 'New installation assigned',
+    text: `${order.orderId} · ${new Date(start).toLocaleString('en-GB', {
+      weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi',
+    })}`,
+    link: `/technician/jobs/${appointment._id}`,
+    payload: { orderId: order.orderId, appointmentId: appointment._id },
+  }), 'technician installation in-app notification');
   emitInstallationScheduled({ order, customer, technician, appointment });
   return { appointment, reservedItems };
 }

@@ -69,7 +69,7 @@ export default function TechnicianAvailability() {
             <span className="field-label">Working days</span>
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS.map((d, i) => (
-                <label key={d} className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm ring-1 transition ${form.workDays.includes(i) ? 'bg-leaf-500/15 text-leaf-fg ring-leaf-500/50' : 'text-mist-400 ring-white/10'}`}>
+                <label key={d} className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm ring-1 transition ${form.workDays.includes(i) ? 'bg-solar-500/15 text-solar-fg ring-solar-500/50' : 'text-mist-400 ring-white/10'}`}>
                   <input type="checkbox" className="sr-only" checked={form.workDays.includes(i)} onChange={() => toggleDay(i)} />
                   {d}
                 </label>

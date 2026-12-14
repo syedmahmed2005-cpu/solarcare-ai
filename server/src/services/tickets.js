@@ -18,6 +18,7 @@ import { classifyComplaint } from './ai.js';
 import { suggestTechnicians, findFreeSlots, checkSlotFree, VISIT_WINDOWS, SERVICE_VISIT_HOURS } from './scheduling.js';
 import { notifyTicketCreated, notifyVisitScheduled } from './notify.js';
 import { emitTicketCreated, emitBotEscalation, emitVisitScheduled, emitVisitAutoBooked } from './events.js';
+import { createInAppNotification } from './inAppNotifications.js';
 import { walletSummary } from './wallet.js';
 
 export const CATEGORY_LABELS = {
@@ -231,6 +232,7 @@ export async function bookServiceVisit({
 }) {
   const existing = ticket.appointment ? await Appointment.findById(ticket.appointment) : null;
   const moving = existing && ACTIVE_VISIT_STATUSES.includes(existing.status);
+  const previousTechnicianId = moving ? existing.technician : null;
   if (moving && existing.status !== 'scheduled') throw ApiError.conflict('The technician has already started this visit, so it cannot be moved');
   if (start <= new Date()) throw ApiError.badRequest('The visit time must be in the future', [{ field: 'scheduledAt', message: 'Choose a future date and time' }]);
   const slotProblem = await checkSlotFree(technician._id, start, SERVICE_VISIT_HOURS, moving ? existing._id : null);
@@ -284,6 +286,25 @@ export async function bookServiceVisit({
     text: `A technician visit is ${how}: ${technician.name} on ${when}. ${confirmedByCustomer ? 'The customer chose this time.' : 'Please confirm this time or ask for another time below.'}`,
   });
   await ticket.save();
+
+  runInBackground(createInAppNotification({
+    userId: technician._id,
+    type: moving ? 'service_visit_moved' : 'service_visit_assigned',
+    title: moving ? 'Service visit updated' : 'New service visit assigned',
+    text: `${ticket.ticketId} · ${CATEGORY_LABELS[ticket.category]} · ${when}`,
+    link: `/technician/jobs/${appointment._id}`,
+    payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+  }), 'technician visit in-app notification');
+  if (previousTechnicianId && String(previousTechnicianId) !== String(technician._id)) {
+    runInBackground(createInAppNotification({
+      userId: previousTechnicianId,
+      type: 'service_visit_reassigned',
+      title: 'Service visit reassigned',
+      text: `${ticket.ticketId} has been reassigned and is no longer in your schedule.`,
+      link: '/technician/schedule',
+      payload: { ticketId: ticket.ticketId, appointmentId: appointment._id },
+    }), 'previous technician reassignment in-app notification');
+  }
 
   runInBackground(
     notifyVisitScheduled({ ticket, customer, order, technician, appointment, categoryLabel: CATEGORY_LABELS[ticket.category], auto, moved: Boolean(moving), confirmed: confirmedByCustomer }),

@@ -70,7 +70,7 @@ function TechnicianForm({ tech, onSaved, onClose }) {
           <FormField label="Mobile (WhatsApp)" name="phone" type="tel" placeholder="0300 1234567" value={form.phone} onChange={(e) => set('phone', e.target.value)} error={errors.phone} />
           <FormField label="Email (login)" name="email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} error={errors.email} />
           {!editing && (
-            <FormField label="Starting password" name="password" type="text" autoComplete="new-password" hint="At least 8 characters with a letter and a number." value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} />
+            <FormField label="Starting password" name="password" type="password" autoComplete="new-password" hint="At least 8 characters with a letter and a number. Share it privately with the technician." value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} />
           )}
         </div>
 

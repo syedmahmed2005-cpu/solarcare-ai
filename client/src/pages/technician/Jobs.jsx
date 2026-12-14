@@ -24,7 +24,7 @@ export default function TechnicianJobs() {
         {VIEWS.map((v) => (
           <button
             key={v.key}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold ring-1 transition ${view === v.key ? 'bg-leaf-500/15 text-leaf-fg ring-leaf-500/50' : 'text-mist-400 ring-white/10 hover:text-white'}`}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold ring-1 transition ${view === v.key ? 'bg-solar-500/15 text-solar-fg ring-solar-500/50' : 'text-mist-400 ring-white/10 hover:text-white'}`}
             onClick={() => setParams(v.key === 'active' ? {} : { view: v.key })}
           >
             {v.label}

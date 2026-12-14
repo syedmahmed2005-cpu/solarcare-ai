@@ -11,7 +11,7 @@ export default function JobCard({ job }) {
   return (
     <Link
       to={`/technician/jobs/${job._id}`}
-      className="card flex flex-col gap-3 p-5 transition hover:ring-1 hover:ring-leaf-500/40 sm:flex-row sm:items-center sm:justify-between"
+      className="card flex flex-col gap-3 p-5 transition hover:ring-1 hover:ring-solar-500/40 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">

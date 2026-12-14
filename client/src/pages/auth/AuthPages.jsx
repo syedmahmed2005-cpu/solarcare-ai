@@ -3,7 +3,7 @@
 // or to their own dashboard.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus, Wrench } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
@@ -191,6 +191,12 @@ export function Login() {
     >
       {!adminPortal && <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />}
       {!adminPortal && <EmailDivider />}
+      {!adminPortal && (
+        <div className="mb-5 flex gap-3 rounded-xl border border-solar-500/20 bg-solar-500/8 p-3 text-sm text-mist-300">
+          <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-solar-fg" />
+          <p><span className="font-semibold text-white">Technician login:</span> use the email and password created by your administrator. You will be taken directly to the Technician Portal.</p>
+        </div>
+      )}
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {location.state?.reason === 'save-quote' && !message && (
           <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
