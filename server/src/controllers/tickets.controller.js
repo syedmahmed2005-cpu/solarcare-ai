@@ -476,10 +476,11 @@ export async function listTicketFollowUpsDue(req, res) {
   res.json({ success: true, now, maxFollowUps: MAX_FOLLOW_UPS, repeatHours: FOLLOW_UP_REPEAT_HOURS, admin, count: customer.length + stale.length, customer, stale });
 }
 
-// POST /api/internal/tickets/follow-ups/sent { items: [{ id, kind }] } — n8n marks follow-ups as
+// POST /api/internal/tickets/follow-ups/sent?now=ISO { items: [{ id, kind }] } — n8n marks follow-ups as
 // sent before sending. Each is checked again, so it is counted (and returned) only when still due.
+// `now` is the same check time the due list used (the test webhook passes one; the schedule does not).
 export async function markTicketFollowUpsSent(req, res) {
-  const now = new Date();
+  const now = requestNow(req);
   const wanted = new Map(req.body.items.map((i) => [String(i.id), i.kind]));
   const tickets = await followUpCandidates({ _id: { $in: [...wanted.keys()] } });
   const marked = [];

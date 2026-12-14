@@ -129,6 +129,15 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $env.BACKEND_URL }}/api/internal/tickets/follow-ups/sent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "now",
+              "value": "={{ $('Pick the time').first().json.now }}"
+            }
+          ]
+        },
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
