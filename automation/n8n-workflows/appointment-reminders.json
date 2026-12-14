@@ -13,7 +13,7 @@
         -360
       ],
       "parameters": {
-        "content": "## Appointment Reminders\n**Every hour** this finds installations and service visits starting in about **24 hours** (2 to 25 hours from now) whose reminder was not sent yet.\n\n1. `GET /api/internal/appointments/reminders-due`\n2. `POST /api/internal/appointments/:id/reminder-sent` first, so each reminder goes **only once** (jobs another run already marked are dropped).\n3. Customer: WhatsApp + branded email (`POST /api/internal/email/send`, type `appointment_reminder`). Technician: WhatsApp. WhatsApp goes through **Send WhatsApp** (dry-run while `WHATSAPP_DRY_RUN=true`).\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-appointment-reminders`, then disable it again.\n\n**Retry per message:** every WhatsApp / email result is recorded per message (`POST /api/internal/followups/result`, `Appointment.followUpMessages`). A failed message unmarks the job, and the next run sends **only the messages that failed** (the mark call returns them as `send`), max 3 attempts each, so nobody gets a message twice. Test: `{\"simulateFailure\":true}` fails every message, `{\"simulateFailure\":\"customer_email\"}` only that one.",
+        "content": "## Appointment Reminders\n**Every hour** this finds installations and service visits starting in about **24 hours** (2 to 25 hours from now) whose reminder was not sent yet.\n\n1. `GET /api/internal/appointments/reminders-due`\n2. `POST /api/internal/appointments/:id/reminder-sent` first, so each reminder goes **only once** (jobs another run already marked are dropped).\n3. Customer: branded email (`POST /api/internal/email/send`, type `appointment_reminder`). **No WhatsApp** (keeps the number's message volume low): the customer gets the ETA WhatsApp before the visit and the technician the morning schedule.\n\n**Test webhook** is disabled. To test: enable it, POST `{\"now\":\"ISO time\"}` (optional) to `/webhook/test-appointment-reminders`, then disable it again.\n\n**Retry per message:** the email result is recorded per message (`POST /api/internal/followups/result`, `Appointment.followUpMessages`). A failed message unmarks the job, and the next run sends it again (the mark call returns them as `send`), max 3 attempts each, so nobody gets a message twice. Test: `{\"simulateFailure\":true}` (or `\"customer_email\"`) fails the email.",
         "width": 640,
         "height": 440
       }
@@ -152,107 +152,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Keep the jobs this run marked as sent (another run may have sent the rest already), with `send`:\n// the messages still to go out (all on the first run, only the failed ones on a retry).\nreturn $input.all().flatMap((item, i) => (item.json.alreadySent === false\n  ? [{ json: { ...$('One item per job').itemMatching(i).json, send: item.json.send || [] } }]\n  : []));\n"
-      }
-    },
-    {
-      "id": "5f448817-2939-53e7-b30c-67b59a2d8db8",
-      "name": "WhatsApp messages",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1320,
-        100
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Two WhatsApp messages per job (customer and technician); a retry builds only the ones in `send`.\nconst first = (name) => String(name || '').trim().split(' ')[0] || 'there';\nconst plus = (p) => (p ? ` (+${p})` : '');\nconst messages = [];\nfor (const { json: j } of $input.all()) {\n  const visit = j.type === 'Service visit';\n  const kind = visit ? 'technician visit' : 'solar installation';\n  messages.push({\n    to: j.customer.phone || '',\n    text: [\n      `Hi ${first(j.customer.name)}, a reminder from SolarCare: your ${kind} ${j.reference} is on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Technician: ${j.technician.name}${plus(j.technician.phone)}`,\n      `Address: ${j.address}`,\n      '',\n      visit\n        ? (j.safetyRelated ? 'Until the visit, keep the solar system switched off and do not touch it.' : 'Please make sure someone is home to show the technician the problem.')\n        : 'Please make sure someone is home and the roof is accessible.',\n      `Details: ${j.customerLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders', appointmentId: j.appointmentId,\n    message: 'customer_whatsapp', send: j.send,\n  });\n  messages.push({\n    to: j.technician.phone || '',\n    text: [\n      `Reminder, ${first(j.technician.name)}: ${j.type} ${j.reference} (${j.details}) on *${j.dateText} at ${j.time}*.`,\n      '',\n      `Customer: ${j.customer.name}${plus(j.customer.phone)}`,\n      `Address: ${j.address}`,\n      `Map: ${j.mapUrl}`,\n      `Job: ${j.jobLink}`,\n    ].join('\\n'),\n    mediaUrl: '', event: 'appointment_reminder', sourceWorkflow: 'Appointment Reminders', appointmentId: j.appointmentId,\n    message: 'technician_whatsapp', send: j.send,\n  });\n}\nreturn messages.filter((m) => (m.send || []).includes(m.message)).map(({ send, ...m }) => ({ json: m }));\n"
-      }
-    },
-    {
-      "id": "97e962d7-8557-582f-afa9-f0c20c540194",
-      "name": "Send WhatsApp",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [
-        1540,
-        100
-      ],
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "Bdh6T6Ja9SVCeDWo",
-          "mode": "id"
-        },
-        "mode": "each",
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "to": "={{ $json.to }}",
-            "text": "={{ $json.text }}",
-            "mediaUrl": "={{ $json.mediaUrl }}",
-            "event": "={{ $json.event }}",
-            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "to",
-              "displayName": "to",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "text",
-              "displayName": "text",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "mediaUrl",
-              "displayName": "mediaUrl",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "event",
-              "displayName": "event",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "sourceWorkflow",
-              "displayName": "sourceWorkflow",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            }
-          ],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": true
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        }
+        "jsCode": "// Keep the jobs this run marked as sent (another run may have sent the rest already), with `send`:\n// the messages still to go out (the customer email, unless it was already sent).\nreturn $input.all().flatMap((item, i) => (item.json.alreadySent === false\n  ? [{ json: { ...$('One item per job').itemMatching(i).json, send: item.json.send || [] } }]\n  : []));\n"
       }
     },
     {
@@ -295,20 +195,6 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ type: \"appointment_reminder\", appointmentId: $json.appointmentId }) }}",
         "options": {}
-      }
-    },
-    {
-      "id": "4d932da8-9ace-5e3e-888c-ac2178501885",
-      "name": "WhatsApp results",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1760,
-        100
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Result of each WhatsApp message, recorded per message so a retry resends only the failed ones.\n// \"skipped\" (placeholder number, opt-out, daily cap) is final: retrying cannot help.\nconst sim = $('Pick the time').first().json.simulateFailure;\nconst simulated = (message) => sim === true || sim === message || (Array.isArray(sim) && sim.includes(message));\nconst messages = $('WhatsApp messages').all();\nreturn $input.all().map((item, i) => {\n  const m = messages[i].json;\n  const error = item.json.error ? String(item.json.error.message || item.json.error) : '';\n  let status = item.json.status === 'skipped' ? 'skipped' : item.json.status === 'failed' || error ? 'failed' : 'sent';\n  if (status === 'sent' && simulated(m.message)) status = 'failed';\n  const reason = status !== 'failed' ? '' : simulated(m.message) ? 'Simulated failure (test webhook)' : error || 'WhatsApp send failed';\n  return { json: { kind: 'reminder', appointmentId: m.appointmentId, message: m.message, status, error: reason } };\n});\n"
       }
     },
     {
@@ -424,11 +310,6 @@
       "main": [
         [
           {
-            "node": "WhatsApp messages",
-            "type": "main",
-            "index": 0
-          },
-          {
             "node": "Email still to send",
             "type": "main",
             "index": 0
@@ -447,44 +328,11 @@
         ]
       ]
     },
-    "WhatsApp messages": {
-      "main": [
-        [
-          {
-            "node": "Send WhatsApp",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send WhatsApp": {
-      "main": [
-        [
-          {
-            "node": "WhatsApp results",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Email the customer": {
       "main": [
         [
           {
             "node": "Email results",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "WhatsApp results": {
-      "main": [
-        [
-          {
-            "node": "Record result",
             "type": "main",
             "index": 0
           }

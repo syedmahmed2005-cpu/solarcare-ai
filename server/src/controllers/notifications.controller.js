@@ -23,8 +23,10 @@ export function jobName(job) {
 }
 
 // Follow-ups with per-message retries: the messages each one sends and how to unmark the job.
+// The appointment reminder is email only (no WhatsApp, to keep the number's message volume low):
+// the customer still gets the ETA WhatsApp and the technician the morning schedule.
 export const FOLLOW_UP_KINDS = {
-  reminder: { messages: ['customer_whatsapp', 'technician_whatsapp', 'customer_email'], set: { reminderSent: false }, unset: { reminderSentAt: 1 } },
+  reminder: { messages: ['customer_email'], set: { reminderSent: false }, unset: { reminderSentAt: 1 } },
   eta: { messages: ['customer_whatsapp'], set: { etaSent: false }, unset: { etaSentAt: 1 } },
   rating: { messages: ['customer_whatsapp', 'customer_email'], set: {}, unset: { ratingRequestSentAt: 1 } },
 };
