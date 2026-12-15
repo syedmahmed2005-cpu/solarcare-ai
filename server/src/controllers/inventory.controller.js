@@ -8,7 +8,7 @@ import Package from '../models/Package.js';
 import { ApiError } from '../utils/ApiError.js';
 import { requestNow } from '../utils/helpers.js';
 import { config } from '../config/env.js';
-import { staffNumbers } from '../services/events.js';
+import { staffNumbers, withLanguages } from '../services/events.js';
 
 // Finds an inventory item by id or stops with 404.
 async function findItem(id) {
@@ -146,7 +146,9 @@ export async function listLowStockDue(req, res) {
   const now = requestNow(req);
   const low = await findLowStockItems();
   const { admin } = await staffNumbers();
-  res.json({ success: true, now, repeatDays: LOW_STOCK_REPEAT_DAYS, totalLow: low.length, admin, due: low.filter((i) => lowStockAlertDue(i, now)) });
+  const due = low.filter((i) => lowStockAlertDue(i, now));
+  const suppliers = await withLanguages(due.map((i) => i.supplier || {}));
+  res.json({ success: true, now, repeatDays: LOW_STOCK_REPEAT_DAYS, totalLow: low.length, admin, due: due.map((i, n) => ({ ...i, supplier: i.supplier && suppliers[n] })) });
 }
 
 // POST /api/internal/inventory/low-stock/alerted { ids } — n8n marks items as alerted (before

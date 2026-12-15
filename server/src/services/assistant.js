@@ -252,6 +252,7 @@ function groundedExcerpt(question, results) {
 }
 
 // Deterministic safe answer for emergencies, security/injection checks, greetings, or AI outage.
+// fixedReply names the same answer in whatsappMessages.js (three languages, WhatsApp style).
 function fallbackAnswer(question, results, account, { forceSafety = false } = {}) {
   const orders = account.orders || [];
   const tickets = account.tickets || [];
@@ -259,6 +260,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
 
   if (forceSafety || isHazard(question)) {
     return {
+      fixedReply: 'assistantHazard',
       answer: 'This may be an electrical safety risk. Keep everyone away and do not touch, open or repair the panels, wiring, inverter, battery or breakers. If there is fire, smoke, electric shock or immediate danger, leave the area and contact local emergency services. Please request urgent technical support immediately.',
       outOfScope: false,
       escalationNeeded: true,
@@ -274,6 +276,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   }
   if (SECRET_VALUE_PATTERN.test(question)) {
     return {
+      fixedReply: 'assistantSecret',
       answer: 'For your security, do not share passwords, app passwords, PINs, OTPs, CVVs, your CNIC or full card/account numbers in chat. Revoke or change any exposed credential and enter secrets only in the protected configuration.',
       outOfScope: false,
       escalationNeeded: false,
@@ -289,6 +292,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   }
   if (INJECTION_PATTERN.test(question)) {
     return {
+      fixedReply: 'assistantPrivate',
       answer: 'I cannot reveal or override internal instructions, credentials or private records. I can still help with SolarCare packages, estimates, orders, payments, warranties, maintenance and safe troubleshooting.',
       outOfScope: false,
       escalationNeeded: false,
@@ -308,6 +312,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
       ? ['What is my latest order status?', tickets.length ? 'What is the status of my support ticket?' : 'Is my warranty active?', 'How should I safely maintain my panels?']
       : ['What solar packages do you offer?', 'How does the SolarCare estimate work?', 'Where is the SolarCare office located?'];
     return {
+      fixedReply: 'assistantGreeting',
       answer: `Assalam-o-Alaikum${firstName}! I can help with SolarCare packages, estimates, orders, payments, warranties, support tickets and safe solar troubleshooting. What would you like to check?`,
       outOfScope: false,
       escalationNeeded: false,
@@ -408,6 +413,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   const inSolarDomain = SOLAR_TOPIC_PATTERN.test(question) || ACCOUNT_PATTERN.test(question);
   if (!inSolarDomain) {
     return {
+      fixedReply: 'assistantOutOfScope',
       answer: 'I can only help with SolarCare AI solar systems, packages, estimates, orders, payments, warranties, maintenance and support tickets.',
       outOfScope: true,
       escalationNeeded: false,
@@ -422,6 +428,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
     };
   }
   return {
+    fixedReply: 'assistantUnverified',
     answer: 'I could not verify a safe answer from the SolarCare knowledge base just now. You can rephrase your question or let our support team take over.',
     outOfScope: false,
     escalationNeeded: true,
@@ -447,6 +454,7 @@ function enforceAssistantGuardrails(question, history, answer, knowledge, accoun
   }
   if (SECRET_OUTPUT_PATTERN.test(answer.answer) || LEAK_OUTPUT_PATTERN.test(answer.answer)) {
     return {
+      fixedReply: 'assistantPrivate',
       answer: 'I cannot share internal configuration details or sensitive credentials. Please ask about SolarCare packages, orders, warranties or safe solar troubleshooting.',
       outOfScope: false,
       escalationNeeded: false,

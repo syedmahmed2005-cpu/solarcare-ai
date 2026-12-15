@@ -19,7 +19,7 @@ import { pkDateString, pkDateFromString, runInBackground, requestNow, ALERT_REPE
 import { uploadBuffer } from '../config/cloudinary.js';
 import { config } from '../config/env.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
-import { emitInstallationCompleted, staffNumbers } from '../services/events.js';
+import { emitInstallationCompleted, staffNumbers, withLanguages } from '../services/events.js';
 import { warrantyCheck, CATEGORY_LABELS } from '../services/tickets.js';
 import { resolveTicket } from './tickets.controller.js';
 import { followUpMessagesToSend } from './notifications.controller.js';
@@ -448,7 +448,7 @@ export async function listTodayJobsForSchedule(req, res) {
     if (!byTechnician.has(String(tech._id))) byTechnician.set(String(tech._id), { id: tech._id, name: tech.name, phone: tech.phone || null, jobs: [] });
     byTechnician.get(String(tech._id)).jobs.push(followUpJobView(job));
   }
-  const technicians = [...byTechnician.values()];
+  const technicians = await withLanguages([...byTechnician.values()]);
   res.json({
     success: true,
     date,
@@ -519,7 +519,8 @@ export async function listEtaDue(req, res) {
     reason: job.status === 'en_route' ? 'on_the_way' : 'starting_soon',
     minutesToStart: Math.round((new Date(job.scheduledAt) - now) / 60000),
   }));
-  res.json({ success: true, now, count: due.length, jobs: due });
+  const customers = await withLanguages(due.map((job) => job.customer));
+  res.json({ success: true, now, count: due.length, jobs: due.map((job, i) => ({ ...job, customer: customers[i] })) });
 }
 
 // POST /api/internal/appointments/:id/eta-sent — marks the ETA message as sent (only once) and

@@ -143,10 +143,10 @@ async function goToStep(ctx, step) {
   return step.ask(ctx);
 }
 
-// Starts a step flow at its first step. A flow that is not registered answers with the website link.
+// Starts a step flow at its first step. A flow that is not registered points to the website.
 async function startStepFlow(ctx, name, { answers = {}, refs = {}, before = [] } = {}) {
   if (!FLOWS[name]) {
-    return { handled: 'menu_link', texts: [...before, say(ctx.lang, 'bookingOnWebsite', ctx.link(ctx.user ? '/customer/tickets/new' : '/register'))] };
+    return { handled: 'menu_link', texts: [...before, say(ctx.lang, 'bookingOnWebsite')] };
   }
   setFlow(ctx.session, name, FLOWS[name].steps[0].key, { answers, refs }, ctx.now);
   ctx.flow = ctx.session.flow;
@@ -155,9 +155,9 @@ async function startStepFlow(ctx, name, { answers = {}, refs = {}, before = [] }
   return { handled: `${name}_started`, texts: [...before, await goToStep(ctx, first)] };
 }
 
-// Opens what a menu choice stands for. Orders are placed on the website, so option 1 sends its link.
+// Opens what a menu choice stands for. Orders are placed on the website, so option 1 says where to find them.
 function openMenuChoice(ctx, choice) {
-  if (choice === 'order') return { handled: 'menu_link', texts: [say(ctx.lang, 'orderOnWebsite', ctx.link('/estimate'))] };
+  if (choice === 'order') return { handled: 'menu_link', texts: [say(ctx.lang, 'orderOnWebsite')] };
   if (choice === 'assistant') {
     setFlow(ctx.session, 'assistant', 'chat', {}, ctx.now);
     ctx.session.flow.expects = 'text';
@@ -191,14 +191,14 @@ async function runStep(ctx) {
 
   // A safety report always goes to the assistant (it escalates at once); the flow stays open.
   if (ctx.text && !step.acceptsAnyText && !step.handlesSafety && SAFETY_KEYWORDS.test(ctx.text)) {
-    return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n') };
+    return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n\n') };
   }
 
   const result = await step.read(ctx, ctx.text);
   if (result.error) {
     // A question in the middle of a flow is answered by the assistant, then the step is asked again.
     if (!step.acceptsAnyText && looksLikeQuestion(ctx.text)) {
-      return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n') };
+      return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n\n') };
     }
     const texts = longPause ? await askAgain(say(ctx.lang, 'welcomeBack', label)) : [result.error];
     flow.updatedAt = ctx.now;
@@ -232,7 +232,7 @@ async function runStep(ctx) {
 
 /**
  * Decides what one incoming WhatsApp message does to the conversation state.
- * ctx: { session, user, phone, lang, text, image, now, link(path), isNewChat, otherPromptAt }
+ * ctx: { session, user, phone, lang, text, image, now, isNewChat, otherPromptAt }
  * (otherPromptAt: when the newest visit or rating request this message could answer was sent)
  * @returns null (not a flow message: the assistant answers), { handled, texts } (replies to send),
  *   or { pass: true, wantsHuman?, resumeText? } (the assistant answers; the flow stays open).
@@ -272,7 +272,7 @@ export async function routeFlow(ctx) {
     return goBack(ctx);
   }
   if (command === 'agent') {
-    const resumeText = inSteps ? [say(ctx.lang, 'resume', flowLabel(ctx, flow.name)), await currentStep(flow).ask(ctx)].join('\n') : '';
+    const resumeText = inSteps ? [say(ctx.lang, 'resume', flowLabel(ctx, flow.name)), await currentStep(flow).ask(ctx)].join('\n\n') : '';
     return { pass: true, wantsHuman: true, resumeText };
   }
 

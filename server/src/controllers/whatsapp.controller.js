@@ -19,10 +19,10 @@ import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES, HUMAN_
 import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
 import { routeFlow, pickLanguage, activeFlow, isFlowExpired, STEP_FLOWS } from '../services/whatsappFlows.js';
-import { say } from '../services/whatsappMessages.js';
+import { say, formatAnswer } from '../services/whatsappMessages.js';
 // Importing this file also registers the technician booking and rating flows.
 import { parseStars, ratingAwaitingAnswer, answerRating } from '../services/whatsappServiceFlows.js';
-import { pkWhen, emitBotEscalation } from '../services/events.js';
+import { pkWhen, emitBotEscalation, chatLanguages } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
 
 const STATUSES = ['queued', 'sent', 'failed', 'skipped'];
@@ -222,104 +222,13 @@ const CONFIRM_PATTERN = /^(1|confirm|confirmed|i confirm|confirm visit|confirm t
 const CHANGE_PATTERN = /^(2|another time|other time|change|change time|change the time|reschedule|dusra time|doosra time|dusra waqt|time change|وقت تبدیل کریں|دوسرا وقت)\b/i;
 const ACCOUNT_QUESTION_PATTERN = /\b(order|warranty|payment|paid|ticket|visit|installation|receipt|my system|mera|meri)\b/i;
 
-// Fixed WhatsApp replies in English, Roman Urdu and Urdu (the Gemini answers follow the customer's language by themselves).
-const REPLIES = {
-  optOut: {
-    en: 'You will no longer get SolarCare WhatsApp messages. Reply START at any time to turn them back on.',
-    roman: 'Ab aap ko SolarCare ke WhatsApp messages nahi aayenge. Dobara shuru karne ke liye START likh kar bhejein.',
-    ur: 'اب آپ کو سولر کیئر کے واٹس ایپ پیغامات نہیں آئیں گے۔ دوبارہ شروع کرنے کے لیے START بھیجیں۔',
-  },
-  optIn: {
-    en: 'Welcome back! SolarCare WhatsApp messages are on again. Reply STOP at any time to turn them off.',
-    roman: 'Khush aamdeed! SolarCare ke WhatsApp messages dobara shuru ho gaye hain. Band karne ke liye STOP bhejein.',
-    ur: 'خوش آمدید! سولر کیئر کے واٹس ایپ پیغامات دوبارہ شروع ہو گئے ہیں۔ بند کرنے کے لیے STOP بھیجیں۔',
-  },
-  rateLimited: {
-    en: (support) => `You have sent many messages in the last hour, so I will pause my replies for a while.${support ? ` For urgent help, contact SolarCare support at +${support}.` : ''}`,
-    roman: (support) => `Aap ne pichle ek ghante mein bohat messages bheje hain, is liye main kuch dair jawab nahi dunga.${support ? ` Fori madad ke liye SolarCare support se +${support} par rabta karein.` : ''}`,
-    ur: (support) => `آپ نے پچھلے ایک گھنٹے میں بہت پیغامات بھیجے ہیں، اس لیے میں کچھ دیر جواب نہیں دوں گا۔${support ? ` فوری مدد کے لیے سولر کیئر سپورٹ سے +${support} پر رابطہ کریں۔` : ''}`,
-  },
-  locationThanks: {
-    en: (tech, ref) => `Thank you! We have sent your location to your technician ${tech} for ${ref}.`,
-    roman: (tech, ref) => `Shukriya! Aap ki location aap ke technician ${tech} ko ${ref} ke liye bhej di gayi hai.`,
-    ur: (tech, ref) => `شکریہ! آپ کی لوکیشن ${ref} کے لیے آپ کے ٹیکنیشن ${tech} کو بھیج دی گئی ہے۔`,
-  },
-  locationNotNeeded: {
-    en: 'Thanks for sharing your location. No visit is waiting for it right now; we will ask for it shortly before your next visit.',
-    roman: 'Location bhejne ka shukriya. Is waqt koi visit is ka intezar nahi kar rahi; agli visit se pehle hum dobara poochenge.',
-    ur: 'لوکیشن بھیجنے کا شکریہ۔ اس وقت کوئی وزٹ اس کا منتظر نہیں؛ اگلے وزٹ سے پہلے ہم دوبارہ پوچھیں گے۔',
-  },
-  media: {
-    en: (link) => `Thanks for the file. I can only read text, so please describe the problem in a few words. You can add photos to a support ticket in the portal: ${link}`,
-    roman: (link) => `File ka shukriya. Main sirf text parh sakta hoon, is liye masla chand alfaaz mein likh dein. Photos portal mein ticket ke sath laga sakte hain: ${link}`,
-    ur: (link) => `فائل کا شکریہ۔ میں صرف تحریر پڑھ سکتا ہوں، اس لیے مسئلہ چند الفاظ میں لکھ دیں۔ تصاویر پورٹل میں ٹکٹ کے ساتھ لگا سکتے ہیں: ${link}`,
-  },
-  visitConfirmed: {
-    en: (ref, when, tech) => `Thank you, your visit for ${ref} on ${when} is confirmed. Technician: ${tech}.`,
-    roman: (ref, when, tech) => `Shukriya, ${ref} ke liye ${when} ki visit confirm ho gayi hai. Technician: ${tech}.`,
-    ur: (ref, when, tech) => `شکریہ، ${ref} کے لیے ${when} کا وزٹ کنفرم ہو گیا ہے۔ ٹیکنیشن: ${tech}۔`,
-  },
-  visitChange: {
-    en: (ref) => `We have asked our team to find another time for your visit for ${ref}. They will send you the new time. You can reply with the days and times that suit you.`,
-    roman: (ref) => `Humne team ko ${ref} ki visit ke liye naya waqt dhoondne ka keh diya hai. Naya waqt aap ko bhej diya jayega. Aap apna munasib din aur waqt likh kar bhej sakte hain.`,
-    ur: (ref) => `ہم نے ٹیم کو ${ref} کے وزٹ کے لیے نیا وقت تلاش کرنے کا کہہ دیا ہے۔ نیا وقت آپ کو بھیج دیا جائے گا۔ آپ اپنا مناسب دن اور وقت لکھ کر بھیج سکتے ہیں۔`,
-  },
-  otherVisits: {
-    en: (refs, n) => `You also have ${n > 1 ? `${n} visits` : 'a visit'} waiting for your answer: ${refs}. Reply 1 to confirm the next one or 2 for another time.`,
-    roman: (refs, n) => `Aap ki ${n > 1 ? `${n} aur visits` : 'ek aur visit'} jawab ka intezar kar rahi ${n > 1 ? 'hain' : 'hai'}: ${refs}. Agli visit confirm karne ke liye 1, doosre waqt ke liye 2 bhejein.`,
-    ur: (refs, n) => `آپ ${n > 1 ? `کے ${n} اور وزٹ` : 'کا ایک اور وزٹ'} جواب کے منتظر ہیں: ${refs}۔ اگلا وزٹ کنفرم کرنے کے لیے 1، دوسرے وقت کے لیے 2 بھیجیں۔`,
-  },
-  ticketCreated: {
-    en: (id, order) => `I have passed this to our support team: ticket ${id}${order ? ` for order ${order}` : ''}.`,
-    roman: (id, order) => `Main ne yeh hamari support team ko bhej diya hai: ticket ${id}${order ? ` (order ${order})` : ''}.`,
-    ur: (id, order) => `میں نے یہ ہماری سپورٹ ٹیم کو بھیج دیا ہے: ٹکٹ ${id}${order ? ` (آرڈر ${order})` : ''}۔`,
-  },
-  ticketExisting: {
-    en: (id) => `This is already with our support team in ticket ${id}; we have alerted them again.`,
-    roman: (id) => `Yeh pehle se ticket ${id} mein hamari support team ke paas hai; humne unhein dobara alert kar diya hai.`,
-    ur: (id) => `یہ پہلے سے ٹکٹ ${id} میں ہماری سپورٹ ٹیم کے پاس ہے؛ ہم نے انہیں دوبارہ آگاہ کر دیا ہے۔`,
-  },
-  visitBooked: {
-    en: (when, tech) => `A technician visit is booked for ${when} with ${tech}. Reply 1 to confirm this time or 2 for another time.`,
-    roman: (when, tech) => `Technician visit ${when} ko ${tech} ke sath book ho gayi hai. Yeh waqt confirm karne ke liye 1, doosre waqt ke liye 2 bhejein.`,
-    ur: (when, tech) => `ٹیکنیشن وزٹ ${when} کو ${tech} کے ساتھ بک ہو گیا ہے۔ یہ وقت کنفرم کرنے کے لیے 1، دوسرے وقت کے لیے 2 بھیجیں۔`,
-  },
-  nextSteps: {
-    en: (safety, link) => `${safety ? 'Until a technician has checked it, keep the system switched off and do not touch it. ' : ''}Our team will contact you soon. Follow the ticket here: ${link}`,
-    roman: (safety, link) => `${safety ? 'Jab tak technician check na kar le, system band rakhein aur usay haath na lagayein. ' : ''}Hamari team jald aap se rabta karegi. Ticket yahan dekhein: ${link}`,
-    ur: (safety, link) => `${safety ? 'جب تک ٹیکنیشن چیک نہ کر لے، سسٹم بند رکھیں اور اسے ہاتھ نہ لگائیں۔ ' : ''}ہماری ٹیم جلد آپ سے رابطہ کرے گی۔ ٹکٹ یہاں دیکھیں: ${link}`,
-  },
-  noOrderForTicket: {
-    en: (support) => `I could not find an order to open a support ticket for.${support ? ` Please contact SolarCare support at +${support}.` : ''}`,
-    roman: (support) => `Mujhe ticket kholne ke liye koi order nahi mila.${support ? ` Meharbani kar ke SolarCare support se +${support} par rabta karein.` : ''}`,
-    ur: (support) => `مجھے ٹکٹ کھولنے کے لیے کوئی آرڈر نہیں ملا۔${support ? ` براہ کرم سولر کیئر سپورٹ سے +${support} پر رابطہ کریں۔` : ''}`,
-  },
-  handoff: {
-    en: 'Sure, I am passing you to our support team.',
-    roman: 'Theek hai, main aap ko hamari support team ke hawale kar raha hoon.',
-    ur: 'ٹھیک ہے، میں آپ کو ہماری سپورٹ ٹیم کے حوالے کر رہا ہوں۔',
-  },
-  guestSupport: {
-    en: (support) => (support ? `For urgent help, please contact SolarCare support at +${support}.` : ''),
-    roman: (support) => (support ? `Fori madad ke liye SolarCare support se +${support} par rabta karein.` : ''),
-    ur: (support) => (support ? `فوری مدد کے لیے سولر کیئر سپورٹ سے +${support} پر رابطہ کریں۔` : ''),
-  },
-  guestInvite: {
-    en: (link) => `To check your own orders, payments and warranty here on WhatsApp, register at ${link} with this WhatsApp number.`,
-    roman: (link) => `Apne orders, payment aur warranty yahan WhatsApp par dekhne ke liye isi WhatsApp number se ${link} par register karein.`,
-    ur: (link) => `اپنے آرڈر، ادائیگی اور وارنٹی یہاں واٹس ایپ پر دیکھنے کے لیے اسی واٹس ایپ نمبر سے ${link} پر رجسٹر کریں۔`,
-  },
-};
-
 // True when this number said STOP (customer account flag, or the WhatsApp session of a number without an account).
 async function isOptedOut(phone, user) {
   if (user?.whatsappOptOut) return true;
   return Boolean(await ChatSession.exists({ channel: 'whatsapp', phone, whatsappOptOut: true }));
 }
 
-const clientLink = (path) => `${config.clientUrl}${path}`;
-
-// Google Maps link for a location pin.
+// Google Maps link for a location pin (saved on the visit for the portal; WhatsApp messages carry no links).
 const mapsLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 // Message text for "Reply 1 / 2": the customer's lower-case words without the ticket id and end punctuation.
@@ -348,24 +257,26 @@ async function handleLocation({ user, phone, location, lang, replies }) {
         .populate('ticket', 'ticketId')
     : null;
   if (!job) {
-    replies.push({ to: phone, text: REPLIES.locationNotNeeded[lang], event: 'location_received' });
+    replies.push({ to: phone, text: say(lang, 'locationNotNeeded'), event: 'location_received' });
     return 'location_not_needed';
   }
   const link = mapsLink(location.latitude, location.longitude);
   const reference = job.ticket?.ticketId || job.order?.orderId || '';
-  const what = job.type === 'service' ? 'service visit' : 'installation';
+  const technicianLang = (await chatLanguages([job.technician?.phone]))[job.technician?.phone];
   replies.push({
     to: job.technician?.phone || '',
     role: 'technician',
     event: 'location_forwarded',
-    text: [
-      `Location pin from ${user.name} (+${phone}) for the ${what} ${reference}:`,
-      link,
-      ...(location.address || location.name ? [`Place: ${[location.name, location.address].filter(Boolean).join(', ')}`] : []),
-      ...(job.location?.address ? [`Address on file: ${job.location.address}`] : []),
-    ].join('\n'),
+    text: say(technicianLang, 'locationForward', {
+      reference,
+      customer: user.name,
+      phone,
+      coordinates: `${location.latitude}, ${location.longitude}`,
+      place: [location.name, location.address].filter(Boolean).join(', '),
+      address: job.location?.address || '',
+    }),
   });
-  replies.push({ to: phone, text: REPLIES.locationThanks[lang](job.technician?.name || 'your technician', reference), event: 'location_received' });
+  replies.push({ to: phone, text: say(lang, 'locationThanks', job.technician?.name || 'your technician', reference), event: 'location_received' });
   job.location = { ...(job.location?.toObject?.() || job.location || {}), lat: location.latitude, lng: location.longitude, mapUrl: link };
   await job.save();
   await User.updateOne({ _id: user._id }, { $unset: { awaitingLocationFor: 1 } });
@@ -388,10 +299,10 @@ async function handleVisitAnswer({ user, phone, text, lang, replies }) {
   await recordVisitResponse({ ticket, visit, customer: user, response, note, channel: 'whatsapp' });
 
   const lines = [response === 'confirm'
-    ? REPLIES.visitConfirmed[lang](ticket.ticketId, pkWhen(visit.scheduledAt), visit.technician?.name || 'SolarCare technician')
-    : REPLIES.visitChange[lang](ticket.ticketId)];
+    ? say(lang, 'visitConfirmed', ticket.ticketId, pkWhen(visit.scheduledAt), visit.technician?.name || 'SolarCare technician')
+    : say(lang, 'visitChange', ticket.ticketId)];
   const others = waiting.filter((t) => t.ticketId !== ticket.ticketId);
-  if (others.length) lines.push('', REPLIES.otherVisits[lang](others.map((t) => `${t.ticketId} (${pkWhen(t.appointment.scheduledAt)})`).join(', '), others.length));
+  if (others.length) lines.push('', say(lang, 'otherVisits', others.map((t) => `${t.ticketId} (${pkWhen(t.appointment.scheduledAt)})`).join(', '), others.length));
   replies.push({ to: phone, text: lines.join('\n'), event: response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested' });
   return response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested';
 }
@@ -404,7 +315,7 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     || orders.find((o) => o.status === 'completed')
     || orders.find((o) => ['in_progress', 'scheduled'].includes(o.status))
     || orders[0];
-  if (!order) return { lines: [REPLIES.noOrderForTicket[lang](support)] };
+  if (!order) return { lines: [say(lang, 'noOrderForTicket', support)] };
 
   const category = CATEGORY_LABELS[answer.category] ? answer.category : answer.safetyRelated ? 'wiring' : 'other';
 
@@ -414,7 +325,7 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     const open = await Ticket.findOne({ _id: session.ticket, status: { $in: OPEN_TICKET_STATUSES } });
     if (open && (open.category === category || category === 'other')) {
       if (wantsHuman) emitBotEscalation({ ticket: open, customer: user, categoryLabel: CATEGORY_LABELS[open.category], channel: 'whatsapp' });
-      return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
+      return { lines: [say(lang, 'ticketExisting', open.ticketId)], ticketId: open.ticketId, existing: true };
     }
   }
   // An overdue payment refuses a normal ticket: the customer is told why (never a silent failure).
@@ -434,7 +345,7 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     if (!err.walletBalance) throw err;
     return { walletBalance: err.walletBalance };
   });
-  if (created.walletBalance) return { lines: [say(lang, 'walletBlocked', created.walletBalance, clientLink('/customer/wallet'))], walletBlocked: true };
+  if (created.walletBalance) return { lines: [say(lang, 'walletBlocked', created.walletBalance)], walletBlocked: true };
   const { ticket, duplicate } = created;
   session.ticket = ticket._id;
   session.escalated = true;
@@ -442,12 +353,18 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
 
   const fresh = await Ticket.findById(ticket._id, 'ticketId safetyRelated appointment visitConfirmation')
     .populate({ path: 'appointment', select: 'scheduledAt status technician', populate: { path: 'technician', select: 'name' } });
-  const lines = [duplicate ? REPLIES.ticketExisting[lang](ticket.ticketId) : REPLIES.ticketCreated[lang](ticket.ticketId, order.orderCode)];
+  const lines = [duplicate ? say(lang, 'ticketExisting', ticket.ticketId) : say(lang, 'ticketCreated', ticket.ticketId, order.orderCode)];
   if (fresh.appointment?.status === 'scheduled' && fresh.visitConfirmation?.status === 'pending') {
-    lines.push(REPLIES.visitBooked[lang](pkWhen(fresh.appointment.scheduledAt), fresh.appointment.technician?.name || 'a SolarCare technician'));
+    lines.push(say(lang, 'visitBooked', pkWhen(fresh.appointment.scheduledAt), fresh.appointment.technician?.name || 'a SolarCare technician'));
   }
-  lines.push(REPLIES.nextSteps[lang](Boolean(fresh.safetyRelated || answer.safetyRelated), clientLink(`/customer/tickets/${ticket.ticketId}`)));
+  lines.push(say(lang, 'nextSteps', Boolean(fresh.safetyRelated || answer.safetyRelated)));
   return { lines, ticketId: ticket.ticketId, duplicate, visitBooked: Boolean(fresh.appointment) };
+}
+
+// The assistant's answer in the WhatsApp style: its fixed answers (safety, greeting, ...) come from
+// whatsappMessages.js in the chat's language, a Gemini answer gets the title line and no links.
+function assistantText(lang, answer) {
+  return answer.fixedReply ? say(lang, answer.fixedReply) : say(lang, 'assistantAnswer', formatAnswer(answer.answer));
 }
 
 // POST /api/internal/whatsapp/inbound — one incoming WhatsApp message, already filtered by n8n (no own
@@ -508,7 +425,7 @@ export async function handleInbound(req, res) {
   // 1. Rate limit: after 20 messages in an hour, one notice, then silence until the hour has passed.
   const inLastHour = session.recentInbound.filter((m) => m.at >= new Date(now - 3600000)).length;
   if (inLastHour > INBOUND_LIMIT_PER_HOUR) {
-    if (inLastHour === INBOUND_LIMIT_PER_HOUR + 1) replies.push({ to: phone, text: REPLIES.rateLimited[lang](support), event: 'rate_limited' });
+    if (inLastHour === INBOUND_LIMIT_PER_HOUR + 1) replies.push({ to: phone, text: say(lang, 'rateLimited', support), event: 'rate_limited' });
     return finish('rate_limited');
   }
 
@@ -517,13 +434,13 @@ export async function handleInbound(req, res) {
   if (STOP_PATTERN.test(command)) {
     session.whatsappOptOut = true;
     if (user) await User.updateOne({ _id: user._id }, { $set: { whatsappOptOut: true } });
-    replies.push({ to: phone, text: REPLIES.optOut[lang], event: 'whatsapp_opt_out' });
+    replies.push({ to: phone, text: say(lang, 'optOut'), event: 'whatsapp_opt_out' });
     return finish('opt_out');
   }
   if (START_PATTERN.test(command)) {
     session.whatsappOptOut = false;
     if (user) await User.updateOne({ _id: user._id }, { $set: { whatsappOptOut: false } });
-    replies.push({ to: phone, text: REPLIES.optIn[lang], event: 'whatsapp_opt_in' });
+    replies.push({ to: phone, text: say(lang, 'optIn'), event: 'whatsapp_opt_in' });
     return finish('opt_in');
   }
   if (user?.whatsappOptOut || session.whatsappOptOut) return finish('opted_out');
@@ -531,7 +448,7 @@ export async function handleInbound(req, res) {
   // 3. Location pin -> the technician of the visit we asked about.
   if (type === 'location' && location) {
     if (!user) {
-      replies.push({ to: phone, text: REPLIES.locationNotNeeded[lang], event: 'location_received' });
+      replies.push({ to: phone, text: say(lang, 'locationNotNeeded'), event: 'location_received' });
       return finish('location_not_needed');
     }
     return finish(await handleLocation({ user, phone, location, lang, replies }));
@@ -552,7 +469,7 @@ export async function handleInbound(req, res) {
     if (job && (!visitAskedAt || job.ratingRequestSentAt > visitAskedAt || stars === 0 || stars > 2)) ratingJob = job;
     otherPromptAt = job && (!visitAskedAt || job.ratingRequestSentAt > visitAskedAt) ? job.ratingRequestSentAt : visitAskedAt;
   }
-  const routed = await routeFlow({ session, user, phone, lang, text, image: type === 'image' ? media : null, now, link: clientLink, isNewChat, otherPromptAt });
+  const routed = await routeFlow({ session, user, phone, lang, text, image: type === 'image' ? media : null, now, isNewChat, otherPromptAt });
   if (routed?.texts) {
     replies.push({ to: phone, text: routed.texts.filter(Boolean).join('\n\n'), event: 'flow_reply' });
     return finish(routed.handled, { flow: activeFlow(session) ? { name: session.flow.name, step: session.flow.step } : null });
@@ -560,7 +477,7 @@ export async function handleInbound(req, res) {
 
   // 5. A photo / voice note / file without a caption: the bot reads text only.
   if (!text) {
-    replies.push({ to: phone, text: REPLIES.media[lang](clientLink(user ? '/customer/tickets/new' : '/register')), event: 'bot_reply' });
+    replies.push({ to: phone, text: say(lang, 'media'), event: 'bot_reply' });
     return finish('media');
   }
 
@@ -583,12 +500,12 @@ export async function handleInbound(req, res) {
     if (user) {
       const { orders } = await buildCustomerContext(user);
       result = await escalateFromWhatsapp({ user, session, answer: {}, text: 'The customer asked on WhatsApp to talk to a person.', orders, wantsHuman: true, lang, support });
-      lines.push(...(result.ticketId ? [REPLIES.handoff[lang]] : []), ...result.lines);
+      lines.push(...(result.ticketId ? [say(lang, 'handoff')] : []), ...result.lines);
     } else {
-      lines.push(...[REPLIES.guestSupport[lang](support), REPLIES.guestInvite[lang](clientLink('/register'))].filter(Boolean));
+      lines.push(...[say(lang, 'guestSupport', support), say(lang, 'guestInvite')].filter(Boolean));
     }
-    if (routed.resumeText) lines.push('', routed.resumeText);
-    replies.push({ to: phone, text: lines.join('\n').trim(), event: result.ticketId ? 'bot_escalation_reply' : 'bot_reply' });
+    if (routed.resumeText) lines.push(routed.resumeText);
+    replies.push({ to: phone, text: lines.filter(Boolean).join('\n\n'), event: result.ticketId ? 'bot_escalation_reply' : 'bot_reply' });
     return finish(result.ticketId ? 'escalated' : user ? 'bot' : 'guest_bot', {
       ticketId: result.ticketId || null,
       duplicateTicket: Boolean(result.duplicate || result.existing),
@@ -605,24 +522,24 @@ export async function handleInbound(req, res) {
   const escalate = !answer.outOfScope && (answer.escalationNeeded || answer.safetyRelated || wantsHuman);
   let extra = {};
   let walletBlocked = false;
-  const lines = [answer.answer];
+  const lines = [assistantText(lang, answer)];
 
   if (user && escalate) {
     // WhatsApp opens the ticket at once, so drop a closing "Would you like me to create a ticket?" question.
-    lines[0] = answer.answer.replace(/\n*[^\n]*\b(would you like|shall i|should i|do you want|kya main|kya aap chahte)\b[^\n]*\?\s*$/i, '').trim() || answer.answer;
+    lines[0] = assistantText(lang, { ...answer, answer: answer.answer.replace(/\n*[^\n]*\b(would you like|shall i|should i|do you want|kya main|kya aap chahte)\b[^\n]*\?\s*$/i, '').trim() || answer.answer });
     const result = await escalateFromWhatsapp({ user, session, answer, text, orders, knownOrder, wantsHuman, lang, support });
-    lines.push('', ...result.lines);
+    lines.push(...result.lines);
     walletBlocked = Boolean(result.walletBlocked);
     extra = { ticketId: result.ticketId || null, duplicateTicket: Boolean(result.duplicate || result.existing), visitBooked: Boolean(result.visitBooked) };
   } else if (!user) {
-    if (escalate) lines.push('', REPLIES.guestSupport[lang](support));
+    if (escalate) lines.push(say(lang, 'guestSupport', support));
     const firstReply = !session.messages.some((m) => m.role === 'bot');
-    if (firstReply || ACCOUNT_QUESTION_PATTERN.test(text)) lines.push('', REPLIES.guestInvite[lang](clientLink('/register')));
+    if (firstReply || ACCOUNT_QUESTION_PATTERN.test(text)) lines.push(say(lang, 'guestInvite'));
   }
   // After a question in the middle of a flow, the open step is asked again; a new chat learns about the menu.
-  if (routed?.resumeText) lines.push('', routed.resumeText);
-  else if (isNewChat) lines.push('', say(lang, 'menuHint'));
-  replies.push({ to: phone, text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), event: walletBlocked ? 'wallet_blocked' : escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
+  if (routed?.resumeText) lines.push(routed.resumeText);
+  else if (isNewChat) lines.push(say(lang, 'menuHint'));
+  replies.push({ to: phone, text: lines.filter(Boolean).join('\n\n').replace(/\n{3,}/g, '\n\n'), event: walletBlocked ? 'wallet_blocked' : escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
   return finish(walletBlocked ? 'wallet_blocked' : user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
     ...extra,
     bot: { safetyRelated: Boolean(answer.safetyRelated), escalationNeeded: Boolean(answer.escalationNeeded), outOfScope: Boolean(answer.outOfScope), category: answer.category, wantsHuman },

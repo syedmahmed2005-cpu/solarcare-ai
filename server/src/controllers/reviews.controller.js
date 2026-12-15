@@ -13,6 +13,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
 import { summarizeTechnicianReviews } from '../services/ai.js';
 import { saveReview, jobLabel } from '../services/reviews.js';
+import { withLanguages } from '../services/events.js';
 import { STEP_FLOWS, FLOW_EXPIRY_HOURS } from '../services/whatsappFlows.js';
 import { followUpMessagesToSend } from './notifications.controller.js';
 
@@ -218,7 +219,8 @@ export async function listRatingRequestsDue(req, res) {
       customer: j.customer && { name: j.customer.name, email: j.customer.email, phone: j.customer.phone },
       reviewUrl: `${base}/customer/reviews?job=${j._id}`,
     }));
-  res.json({ success: true, days, count: due.length, jobs: due });
+  const customers = await withLanguages(due.map((j) => j.customer || {}));
+  res.json({ success: true, days, count: due.length, jobs: due.map((j, i) => ({ ...j, customer: j.customer && customers[i] })) });
 }
 
 // POST /api/internal/reviews/requests/:appointmentId/sent — n8n marks a rating request as sent

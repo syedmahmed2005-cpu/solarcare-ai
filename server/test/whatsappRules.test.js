@@ -68,8 +68,8 @@ test('a payment is overdue only after the end of its due day, and only its own o
 
 test('the overdue payment is explained in the language of the chat', () => {
   for (const [lang, word] of [['en', 'due date'], ['roman', 'due date guzar'], ['ur', 'آخری تاریخ گزر']]) {
-    const text = say(lang, 'walletBlocked', 1912105, 'https://site.test/customer/wallet');
-    assert.ok(text.includes(word) && text.includes('1,912,105') && text.includes('agent') && text.includes('/customer/wallet'));
+    const text = say(lang, 'walletBlocked', 1912105);
+    assert.ok(text.includes(word) && text.includes('1,912,105') && text.includes('agent') && text.includes('*Wallet*') && !/https?:|\/customer/.test(text));
   }
 });
 

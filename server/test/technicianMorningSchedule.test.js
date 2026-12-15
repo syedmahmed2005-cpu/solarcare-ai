@@ -14,5 +14,5 @@ test('technicians receive their daily WhatsApp schedule at 04:59 Pakistan time',
   assert.match(messageNode.parameters.jsCode, /t\.phone/);
   assert.match(messageNode.parameters.jsCode, /j\.time/);
   assert.match(messageNode.parameters.jsCode, /j\.address/);
-  assert.match(messageNode.parameters.jsCode, /j\.mapUrl/);
+  assert.doesNotMatch(messageNode.parameters.jsCode, /mapUrl|jobLink/); // no links in WhatsApp messages
 });

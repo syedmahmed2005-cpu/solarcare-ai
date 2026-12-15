@@ -6,6 +6,7 @@ import { config } from '../config/env.js';
 import Setting from '../models/Setting.js';
 import Order from '../models/Order.js';
 import Warranty from '../models/Warranty.js';
+import ChatSession from '../models/ChatSession.js';
 
 const TIMEOUT_MS = 5000;
 
@@ -23,13 +24,31 @@ const person = (role, user) => ({ role, name: user?.name || null, phone: user?.p
 // Name of what an order is for (designed system or package).
 const systemNameOf = (order) => order?.system?.name || order?.package?.name || 'Solar system';
 
+/**
+ * The language each number last used in the WhatsApp chat: { '923...': 'en' | 'roman' | 'ur' }.
+ * Numbers that never wrote are missing; their messages are in English.
+ */
+export async function chatLanguages(phones) {
+  const list = [...new Set(phones.filter(Boolean))];
+  if (!list.length) return {};
+  const sessions = await ChatSession.find({ channel: 'whatsapp', phone: { $in: list } }, 'phone language').lean();
+  return Object.fromEntries(sessions.filter((s) => s.language).map((s) => [s.phone, s.language]));
+}
+
+// Adds `language` to people ({ phone }) so n8n writes to each one in their own language.
+export async function withLanguages(people) {
+  const languages = await chatLanguages(people.map((p) => p.phone)).catch(() => ({}));
+  return people.map((p) => ({ ...p, language: languages[p.phone] || 'en' }));
+}
+
 // Support and admin WhatsApp numbers from the settings (admin page or .env fallback).
 export async function staffNumbers() {
   const { supportWhatsapp, adminWhatsapp } = await Setting.getMany(['supportWhatsapp', 'adminWhatsapp']);
-  return {
-    support: { role: 'support', name: 'SolarCare Support', phone: supportWhatsapp || null },
-    admin: { role: 'admin', name: 'SolarCare Admin', phone: adminWhatsapp || null },
-  };
+  const [support, admin] = await withLanguages([
+    { role: 'support', name: 'SolarCare Support', phone: supportWhatsapp || null },
+    { role: 'admin', name: 'SolarCare Admin', phone: adminWhatsapp || null },
+  ]);
+  return { support, admin };
 }
 
 /**
@@ -60,7 +79,7 @@ export async function emitEvent(name, data) {
 function fire(name, build) {
   Promise.resolve()
     .then(build)
-    .then((data) => data && emitEvent(name, data))
+    .then(async (data) => data && emitEvent(name, { ...data, recipients: await withLanguages(data.recipients) }))
     .catch((err) => console.warn(`[events] ${name} not sent: ${err.message}`));
 }
 

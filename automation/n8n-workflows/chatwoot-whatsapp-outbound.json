@@ -44,7 +44,7 @@
       "position": [260, 120],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const body = $input.first().json.body || {};\nconst to = String(body.to || '').replace(/\\D/g, '');\nconst text = String(body.text || '').trim();\nif (!/^923\\d{9}$/.test(to) || !text) return [];\nreturn [{ json: { to, text: text.slice(0, 4096), mediaUrl: '', event: 'chatwoot_human_reply', sourceWorkflow: 'Chatwoot WhatsApp Inbox' } }];\n"
+        "jsCode": "const body = $input.first().json.body || {};\nconst to = String(body.to || '').replace(/\\D/g, '');\nconst text = String(body.text || '').trim();\nif (!/^923\\d{9}$/.test(to) || !text) return [];\nreturn [{ json: { to, text: `💬 *SolarCare Support*\\n\\n${text.slice(0, 4096)}`, mediaUrl: '', event: 'chatwoot_human_reply', sourceWorkflow: 'Chatwoot WhatsApp Inbox' } }];"
       }
     },
     {

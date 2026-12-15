@@ -140,7 +140,7 @@ async function ensureWhatsAppCustomer(phone, name, address) {
 }
 
 // End of a booking that is refused because of an overdue payment: the reason, how to pay and how to get help.
-const walletEnd = (ctx, balance) => ({ end: [say(ctx.lang, 'walletBlocked', balance, ctx.link('/customer/wallet'))], handled: 'wallet_blocked' });
+const walletEnd = (ctx, balance) => ({ end: [say(ctx.lang, 'walletBlocked', balance)], handled: 'wallet_blocked' });
 
 // The wallet rule as soon as the problem is known, so nobody answers every question only to be refused
 // at the end. Returns the step result, marked urgent when it is a safety report, or the refusal.
@@ -235,7 +235,7 @@ async function completeBooking(ctx, chosen = null, noVisit = false) {
   }
   if (!order) texts.push(say(ctx.lang, 'bookInspection'));
   if (ticket.safetyRelated) texts.push(say(ctx.lang, 'bookSafetyAdvice'));
-  if (customer.source !== 'whatsapp') texts.push(say(ctx.lang, 'bookTrack', ctx.link(`/customer/tickets/${ticket.ticketId}`)));
+  if (customer.source !== 'whatsapp') texts.push(say(ctx.lang, 'bookTrack'));
   return { end: texts };
 }
 
