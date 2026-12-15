@@ -1,6 +1,6 @@
 # SolarCare automation server (Azure VM)
 
-The production n8n, WAHA and Chatwoot run in Docker on one Azure VM. The website (Vercel) and the API (Railway, `https://api.solarcares.tech`) are hosted elsewhere and talk to this server over HTTPS.
+The production n8n, WAHA and Chatwoot run in Docker on one Azure VM. The website (Vercel) and the API (Railway, Singapore region, `https://api.solarcares.tech`) are hosted elsewhere and talk to this server over HTTPS.
 
 | | |
 |---|---|
