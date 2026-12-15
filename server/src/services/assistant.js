@@ -251,8 +251,14 @@ function groundedExcerpt(question, results) {
   return selected.map((item) => item.text).join(' ').slice(0, 1200);
 }
 
+// Urdu words for the account topics below, so the keyword rules also understand Urdu script.
+const URDU_TOPICS = [['وارنٹی', 'warranty'], ['آرڈر', 'order'], ['ادائیگی', 'payment'], ['ٹکٹ', 'ticket'], ['شکایت', 'complaint'], ['پیکج', 'package'], ['قیمت', 'price'], ['انسٹالیشن', 'installation']];
+const withEnglishTopics = (question) => [question, ...URDU_TOPICS.filter(([urdu]) => question.includes(urdu)).map(([, english]) => english)].join(' ');
+
 // Deterministic safe answer for emergencies, security/injection checks, greetings, or AI outage.
-// fixedReply names the same answer in whatsappMessages.js (three languages, WhatsApp style).
+// fixedReply names the same answer in whatsappMessages.js (three languages, WhatsApp style); facts =
+// the plain lines (tickets, packages, orders) that WhatsApp shows under a title in the chat's language.
+// englishOnly = text from the English knowledge base.
 function fallbackAnswer(question, results, account, { forceSafety = false } = {}) {
   const orders = account.orders || [];
   const tickets = account.tickets || [];
@@ -327,13 +333,15 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
     };
   }
 
-  const lower = question.toLowerCase();
+  const topics = withEnglishTopics(question);
+  const lower = topics.toLowerCase();
   if (/\bticket\b|\bcomplaint\b|\bvisit\b/.test(lower) && tickets.length) {
     const summary = tickets.slice(0, 4).map((t) => {
       const visit = t.appointment ? ` · visit ${t.appointment.scheduledAt} (${t.appointment.status.replaceAll('_', ' ')})` : '';
       return `${t.ticketId} (${t.orderCode || 'order'}): ${t.status.replaceAll('_', ' ')}${visit}`;
     }).join('\n');
     return {
+      facts: { kind: 'tickets', lines: summary },
       answer: `Here are your recent support tickets:\n${summary}\n\nOpen Support Tickets in the portal to reply or confirm a visit time.`,
       outOfScope: false,
       escalationNeeded: false,
@@ -350,6 +358,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   if (/\bpackage\b|\bprice\b/.test(lower) && packages.length && !orders.length) {
     const list = packages.map((p) => `${p.name} (${p.systemType}, ${p.capacityKw} kW): Rs ${Math.round(p.pricePkr).toLocaleString('en-PK')}`).join('\n');
     return {
+      facts: { kind: 'packages', lines: list },
       answer: `Here are SolarCare's active standard packages:\n${list}\n\nYou can also use Get Estimate for a custom system sized to your monthly electricity units.`,
       outOfScope: false,
       escalationNeeded: false,
@@ -363,7 +372,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
       suggestedQuestions: ['What is the difference between on-grid and hybrid?', 'How much advance payment is required?'],
     };
   }
-  if (ACCOUNT_PATTERN.test(question) && orders.length) {
+  if (ACCOUNT_PATTERN.test(topics) && orders.length) {
     const summary = orders.slice(0, 4).map((order) => {
       if (lower.includes('warranty')) {
         if (!order.warranty) return `${order.orderCode}: warranty is not active yet (order status: ${order.status.replaceAll('_', ' ')}).`;
@@ -381,6 +390,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
       return `${order.orderCode}: ${order.system} — ${order.status.replaceAll('_', ' ')}.`;
     }).join('\n');
     return {
+      facts: { kind: 'orders', lines: summary },
       answer: `Here are your latest order details:\n${summary}\n\nYou can open My Orders for the full timeline.`,
       outOfScope: false,
       escalationNeeded: false,
@@ -397,6 +407,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   if (results.length) {
     const excerpt = groundedExcerpt(question, results);
     return {
+      englishOnly: true,
       answer: excerpt || 'I found approved SolarCare guidance, but I could not turn it into a reliable answer. Please rephrase the question or ask for support.',
       outOfScope: false,
       escalationNeeded: false,
@@ -410,7 +421,9 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
       suggestedQuestions: ['Would you like the safe checks in a short list?', 'Do you have an error code or order number?'],
     };
   }
-  const inSolarDomain = SOLAR_TOPIC_PATTERN.test(question) || ACCOUNT_PATTERN.test(question);
+  const urduScript = /[\u0600-\u06FF]/.test(question);
+  // The topic words are English, so an Urdu-script question is never called off-topic here.
+  const inSolarDomain = urduScript || SOLAR_TOPIC_PATTERN.test(question) || ACCOUNT_PATTERN.test(question);
   if (!inSolarDomain) {
     return {
       fixedReply: 'assistantOutOfScope',
@@ -431,7 +444,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
     fixedReply: 'assistantUnverified',
     answer: 'I could not verify a safe answer from the SolarCare knowledge base just now. You can rephrase your question or let our support team take over.',
     outOfScope: false,
-    escalationNeeded: true,
+    escalationNeeded: !urduScript, // not understood without Gemini: no automatic ticket
     needsTechnician: false,
     safetyRelated: false,
     category: 'other',
@@ -485,28 +498,26 @@ function enforceAssistantGuardrails(question, history, answer, knowledge, accoun
 }
 
 // Runs the full RAG + Gemini + guardrail pipeline for any channel (portal, Chatwoot, WhatsApp).
-export async function generateAssistantReply({ user, question, history = [] }) {
-  const { orders, account } = user ? await buildCustomerContext(user) : await buildPublicContext();
-  let knowledge = [];
+export async function generateAssistantReply({ user, question, history = [], language }) {
   const directFallback = isHazard(question)
     || SECRET_VALUE_PATTERN.test(question)
     || INJECTION_PATTERN.test(question)
     || CASUAL_PATTERN.test(question);
 
-  if (!directFallback) {
-    const retrievalQuery = buildRetrievalQuery(question, history);
-    try {
-      knowledge = await searchKnowledgeHybrid(retrievalQuery, 5);
-    } catch (error) {
+  // The customer's records and the knowledge passages are loaded at the same time.
+  const [{ orders, account }, knowledge] = await Promise.all([
+    user ? buildCustomerContext(user) : buildPublicContext(),
+    directFallback ? [] : searchKnowledgeHybrid(buildRetrievalQuery(question, history), 5).catch((error) => {
       console.warn('[assistant] knowledge retrieval failed:', error.message);
-    }
-  }
+      return [];
+    }),
+  ]);
 
   let usedKnowledge = false;
   let answer = directFallback ? fallbackAnswer(question, knowledge, account) : null;
   if (!answer) {
     try {
-      answer = await answerCustomerAssistant({ question, history, knowledge, account });
+      answer = await answerCustomerAssistant({ question, history, knowledge, account, language });
       answer = enforceAssistantGuardrails(question, history, answer, knowledge, account);
       usedKnowledge = !answer.outOfScope && knowledge.length > 0;
     } catch (error) {

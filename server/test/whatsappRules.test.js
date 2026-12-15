@@ -4,10 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import Order from '../src/models/Order.js';
-import { sendBlockReason } from '../src/controllers/whatsapp.controller.js';
+import { sendBlockReason, assistantText } from '../src/controllers/whatsapp.controller.js';
 import { walletSummary } from '../src/services/wallet.js';
 import { checkWalletRule, SAFETY_KEYWORDS } from '../src/services/tickets.js';
 import { say } from '../src/services/whatsappMessages.js';
+import { pickLanguage } from '../src/services/whatsappFlows.js';
 
 const REAL = '923211234567';
 const DEMO = '923451140001';
@@ -85,10 +86,47 @@ test('n8n inbound keeps @c.us and @lid people, drops the rest, and uses the numb
   for (const from of ['120363000000@g.us', 'status@broadcast', '123@newsletter']) assert.equal(filter(message(from)).length, 0);
   assert.equal(filter(message('150000000008301@lid', { fromMe: true })).length, 0);
 
-  const resolve = (pn) => new Function('$input', '$', code('Use the phone number'))({ first: () => ({ json: { pn } }) }, () => ({ first: () => lid }));
-  assert.equal(resolve('923211234567@c.us')[0].json.from, '923211234567@c.us');
-  assert.equal(resolve('923211234567@c.us')[0].json.text, 'Hi');
+  const resolve = (pn, dryRun = 'false') => new Function('$input', '$', '$env', code('Use the phone number'))({ first: () => ({ json: { pn } }) }, () => ({ first: () => lid }), { WHATSAPP_DRY_RUN: dryRun });
+  assert.equal(resolve('923211234567@c.us')[0].json.message.from, '923211234567@c.us');
+  assert.equal(resolve('923211234567@c.us')[0].json.message.text, 'Hi');
   assert.throws(() => resolve(null), /no phone number/);
+  // Seen and typing only for a real person in live mode.
+  assert.equal(resolve('923211234567@c.us')[0].json.showTyping, true);
+  assert.equal(resolve('923211234567@c.us', 'true')[0].json.showTyping, false);
+  lid.json.messageId = 'false_150000000008301@lid_SIM0123456789ABCDEF';
+  assert.equal(resolve('923211234567@c.us')[0].json.showTyping, false);
+});
+
+test('n8n sends a reply 2 to 3 seconds after typing started and keeps 8 seconds for everything else', () => {
+  const read = (file) => JSON.parse(fs.readFileSync(new URL(`../../automation/n8n-workflows/${file}.json`, import.meta.url), 'utf8')).nodes;
+  // Only the reply to the person who wrote is fast; the technician's location message is not.
+  const items = new Function('$', read('whatsapp-inbound').find((n) => n.name === 'One item per reply').parameters.jsCode)((name) => ({ first: () => ({
+    json: name === 'Ask the backend' ? { replies: [{ to: '923007654321' }, { to: '923211234567' }] } : { message: { from: '923211234567@c.us' }, receivedAt: 5 },
+  }) }));
+  assert.deepEqual(items.map((i) => i.json), [{ to: '923211234567', typingSince: '5' }, { to: '923007654321', typingSince: '' }]);
+
+  const expression = read('send-whatsapp').find((n) => n.name === 'Wait before sending').parameters.amount.replace(/^=\{\{|\}\}$/g, '');
+  const wait = (typingSince) => new Function('$', '$env', `return ${expression}`)(() => ({ item: { json: { typingSince } } }), { WHATSAPP_DELAY_SECONDS: '8' });
+  for (let i = 0; i < 50; i += 1) {
+    const seconds = wait(Date.now());
+    assert.ok(seconds > 1.9 && seconds <= 3, `${seconds} s`);
+  }
+  assert.equal(wait(Date.now() - 10000), 0); // the answer took longer than the pause
+  assert.equal(wait(0), 8);
+});
+
+test('the chat language is found in everyday messages, and without Gemini nobody gets English text by mistake', () => {
+  const roman = ['Mere panels saf karne hain', 'system band ho gaya', 'inverter kharab', 'acha', 'kal tak', 'light chali gayi', 'qeemat batain', 'order ka status batao', 'units kam ban rahe', 'panel toot gaya', 'humara meter slow chal rha'];
+  const english = ['Where is my order?', 'My inverter shows error 05', 'Can you clean the panels tomorrow?', 'The price of 5 kW system', 'Low output since Monday', 'Main menu please', 'Is the sun too hot for the battery?'];
+  for (const text of roman) assert.equal(pickLanguage(text, null), 'roman', text);
+  for (const text of english) assert.equal(pickLanguage(text, 'ur'), 'en', text);
+  for (const text of ['میرا انورٹر خراب ہے', '5kw قیمت']) assert.equal(pickLanguage(text, null), 'ur', text);
+  assert.equal(pickLanguage('2', 'ur'), 'ur');
+
+  const excerpt = { answer: 'SolarCare offers five packages.', englishOnly: true };
+  assert.match(assistantText('en', excerpt), /five packages/);
+  assert.doesNotMatch(assistantText('roman', excerpt), /five packages/);
+  assert.match(assistantText('ur', { answer: 'x', facts: { kind: 'orders', lines: 'SC-2026-0001: completed.' } }), /آرڈر[\s\S]*SC-2026-0001/);
 });
 
 test('danger words are recognised in all three languages without Gemini', () => {

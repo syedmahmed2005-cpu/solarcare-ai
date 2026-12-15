@@ -11,7 +11,7 @@ const WELCOME_BACK_MINUTES = 30; // a longer pause gets "welcome back" and the f
 export const STEP_FLOWS = ['booking', 'rating'];
 const FLOW_LABEL_KEYS = { booking: 'flowBooking', rating: 'flowRating' };
 
-const ROMAN_URDU_PATTERN = /\b(hai|hain|nahi|nahin|kya|kia|mera|meri|mere|mujhe|aap|ap ka|karo|karein|kijiye|raha|rahi|kab|kyun|kaise|theek|shukriya|haan|bijli|chal raha|band hai|masla|kaam nahi|chahiye|kitn[ai]|karn[ai]|salam|assalam|lekin|abhi|bhi|mein|aur|ki|ka|ke|se)\b/i;
+const ROMAN_URDU_PATTERN = /\b(hai|hain|nahi|nahin|kya|kia|mera|meri|mere|mujhe|aap|ap ka|karo|karein|kijiye|raha|rahi|kab|kyun|kaise|theek|shukriya|haan|bijli|chal raha|band hai|masla|kaam nahi|chahiye|kitn[ai]|karn[ai]|salam|assalam|lekin|abhi|bhi|acha|theek|tak|kal|gay[aie]|gai|rahe|rh[aie]|chal[aie]|kharab|bata(?:o|ye?n|in|yein|dein?)|kes[aei]|kaisa|kaisi|toot|h[au]mar[aie]|qeemat|keemat|zyada|ziada|jaldi|safai|saaf|lagwana|karwana|boh[ao]t|yeh|ye|woh|hum|mera|tumhara|paise|dobara|pehle|baad|mein|aur|ki|ka|ke|se)\b/i;
 const QUESTION_PATTERN = /\?\s*$|^(what|how|why|when|where|which|who|can|could|do|does|is|are|will|kya|kab|kaise|kyun|kitna|kitne|kitni|kahan|kon|kaun)\b/i;
 
 // Words that work in every step (checked on the whole message, never inside a longer sentence).

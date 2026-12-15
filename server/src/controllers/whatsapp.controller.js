@@ -77,10 +77,15 @@ export async function canSend(req, res) {
   const event = String(req.query.event || '');
   const to = normalizePkPhone(String(req.query.to || ''));
   const dailyCap = config.whatsapp.dailyCap;
-  const sentToday = await Notification.countDocuments({ channel: 'whatsapp', mode, status: 'sent', createdAt: { $gte: startOfPkDay() } });
-  const user = isValidPkMobile(to) ? await userByPhone(to) : null;
+  // All checks at once: a customer may be waiting for this reply.
+  const valid = isValidPkMobile(to);
+  const [sentToday, user, chatOptedOut] = await Promise.all([
+    Notification.countDocuments({ channel: 'whatsapp', mode, status: 'sent', createdAt: { $gte: startOfPkDay() } }),
+    valid ? userByPhone(to) : null,
+    valid ? isOptedOut(to) : false,
+  ]);
 
-  const reason = sendBlockReason({ to, mode, event, optedOut: await isOptedOut(to, user), allowlist: config.whatsapp.allowlist, sentToday, dailyCap });
+  const reason = sendBlockReason({ to, mode, event, optedOut: chatOptedOut || Boolean(user?.whatsappOptOut), allowlist: config.whatsapp.allowlist, sentToday, dailyCap });
 
   const messages = {
     invalid_number: 'Not a Pakistani mobile number (923XXXXXXXXX).',
@@ -223,8 +228,7 @@ const CHANGE_PATTERN = /^(2|another time|other time|change|change time|change th
 const ACCOUNT_QUESTION_PATTERN = /\b(order|warranty|payment|paid|ticket|visit|installation|receipt|my system|mera|meri)\b/i;
 
 // True when this number said STOP (customer account flag, or the WhatsApp session of a number without an account).
-async function isOptedOut(phone, user) {
-  if (user?.whatsappOptOut) return true;
+async function isOptedOut(phone) {
   return Boolean(await ChatSession.exists({ channel: 'whatsapp', phone, whatsappOptOut: true }));
 }
 
@@ -365,7 +369,10 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
 
 // The assistant's answer in the WhatsApp style: its fixed answers (safety, greeting, ...) come from
 // whatsappMessages.js in the chat's language, a Gemini answer gets the title line and no links.
-function assistantText(lang, answer) {
+// Without Gemini, an Urdu or Roman Urdu chat gets no English knowledge-base text.
+export function assistantText(lang, answer) {
+  if (answer.facts) return say(lang, 'assistantFacts', { ...answer.facts, lines: formatAnswer(answer.facts.lines) });
+  if (answer.englishOnly && lang !== 'en') return say(lang, 'assistantUnverified');
   return answer.fixedReply ? say(lang, answer.fixedReply) : say(lang, 'assistantAnswer', formatAnswer(answer.answer));
 }
 
@@ -378,21 +385,31 @@ export async function handleInbound(req, res) {
   if (!isValidPkMobile(phone)) return res.json({ success: true, handled: 'unknown_number', replies: [] });
 
   // One WhatsApp conversation per number; the message id is stored once (duplicates are ignored).
-  await ChatSession.updateOne({ channel: 'whatsapp', phone }, { $setOnInsert: { messages: [] } }, { upsert: true });
+  // Everything the reply needs is loaded at the same time.
   const now = new Date();
-  const session = await ChatSession.findOneAndUpdate(
+  const takeMessage = () => ChatSession.findOneAndUpdate(
     { channel: 'whatsapp', phone, 'recentInbound.id': { $ne: messageId } },
     { $push: { recentInbound: { $each: [{ id: messageId, at: now }], $slice: -100 } } },
     { returnDocument: 'after' },
   );
+  const openSession = async () => {
+    const known = await takeMessage();
+    if (known) return known;
+    // No match: a new number (create its chat and try again) or a message that was already handled.
+    await ChatSession.updateOne({ channel: 'whatsapp', phone }, { $setOnInsert: { messages: [] } }, { upsert: true });
+    return takeMessage();
+  };
+  const [session, user, { supportWhatsapp }] = await Promise.all([
+    openSession(),
+    User.findOne({ phone, role: 'customer', isActive: true }),
+    Setting.getMany(['supportWhatsapp']),
+  ]);
   if (!session) return res.json({ success: true, handled: 'duplicate', replies: [] });
 
-  const user = await User.findOne({ phone, role: 'customer', isActive: true });
   if (user && !session.customer) session.customer = user._id;
   const lang = pickLanguage(text, session.language);
   session.language = lang;
   const isNewChat = !session.messages.some((m) => m.role === 'bot');
-  const { supportWhatsapp } = await Setting.getMany(['supportWhatsapp']);
   const support = normalizePkPhone(String(supportWhatsapp || '')) || '';
   const replies = [];
   const shown = type === 'location' ? `[Location pin ${location?.latitude}, ${location?.longitude}]` : text || `[${type || 'media'}]`;
@@ -518,7 +535,7 @@ export async function handleInbound(req, res) {
 
   // 8. The Gemini bot (RAG over the knowledge base; customer data only for a known customer).
   const history = session.messages.slice(-11, -1).map((m) => ({ role: m.role, text: m.text }));
-  const { answer, orders, knownOrder, storedQuestion } = await generateAssistantReply({ user, question: text, history });
+  const { answer, orders, knownOrder, storedQuestion } = await generateAssistantReply({ user, question: text, history, language: lang });
   session.messages[session.messages.length - 1].text = storedQuestion.slice(0, 2000);
   const wantsHuman = HUMAN_PATTERN.test(text);
   const escalate = !answer.outOfScope && (answer.escalationNeeded || answer.safetyRelated || wantsHuman);

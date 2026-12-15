@@ -39,6 +39,7 @@ const ARGS = {
   visitConfirmed: ['TK-2026-0008', WHEN, 'Bilal'], visitChange: ['TK-2026-0008'], otherVisits: [[{ ticketId: 'TK-2026-0009', when: WHEN }]],
   ticketCreated: ['TK-2026-0008', 'SC-2026-0022'], ticketExisting: ['TK-2026-0008'], visitBooked: [WHEN, 'Bilal'],
   nextSteps: [true], noOrderForTicket: ['923001234567'], guestSupport: ['923001234567'], assistantAnswer: ['Your warranty is active.'],
+  assistantFacts: [{ kind: 'orders', lines: 'SC-2026-0022: installation completed.' }],
   cancelled: ['your booking'], restarted: ['your booking'], expired: ['your booking'], welcomeBack: ['your booking'], resume: ['your booking'],
 };
 // Short parts that joinCards puts inside another message: no title of their own.

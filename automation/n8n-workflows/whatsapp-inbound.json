@@ -13,9 +13,9 @@
         -440
       ],
       "parameters": {
-        "content": "## WhatsApp Inbound\nWAHA posts every incoming **message** event to `/webhook/waha-inbound` (`WHATSAPP_HOOK_URL` / `WHATSAPP_HOOK_EVENTS` / `WHATSAPP_HOOK_CUSTOM_HEADERS` in `automation/docker-compose.yml`). The webhook checks the `X-Internal-Key` header (credential **SolarCare internal key**; a wrong key gets 403).\n\n1. **Filter**: ignore our own messages, groups (`@g.us`), status broadcasts, channels and duplicate message ids (last 300 ids in the workflow's static data; the backend checks ids again).\n2. **Private ids**: WhatsApp shows many senders as `<digits>@lid` instead of the phone number. WAHA (`GET /api/{session}/lids/{lid}`) gives the number, and the reply goes to that number's chat. A number WAHA cannot find stops the run with an error, so it shows under failed executions.\n3. `POST /api/internal/whatsapp/inbound` with the text, location pin or media: the backend identifies the customer by phone, runs the same Gemini bot as the web assistant, handles STOP / START, location pins, visit confirmation and escalation, and returns the replies.\n4. Each reply goes out through **Send WhatsApp** (dry-run to the outbox while `WHATSAPP_DRY_RUN=true`).\n\nTest without a phone: admin **WhatsApp Simulator** page (posts a WAHA-shaped payload here).",
+        "content": "## WhatsApp Inbound\nWAHA posts every incoming **message** event to `/webhook/waha-inbound` (`WHATSAPP_HOOK_URL` / `WHATSAPP_HOOK_EVENTS` / `WHATSAPP_HOOK_CUSTOM_HEADERS` in `automation/docker-compose.yml`). The webhook checks the `X-Internal-Key` header (credential **SolarCare internal key**; a wrong key gets 403).\n\n1. **Filter**: ignore our own messages, groups (`@g.us`), status broadcasts, channels and duplicate message ids (last 300 ids in the workflow's static data; the backend checks ids again).\n2. **Private ids**: WhatsApp shows many senders as `<digits>@lid` instead of the phone number. WAHA (`GET /api/{session}/lids/{lid}`) gives the number, and the reply goes to that number's chat. A number WAHA cannot find stops the run with an error, so it shows under failed executions.\n3. In live mode the chat is marked as **seen** and shows **typing...** at once (WAHA `sendSeen`, `startTyping`); if one of these fails the reply still goes out. Not for the Simulator or dry-run.\n4. `POST /api/internal/whatsapp/inbound` with the text, location pin or media: the backend identifies the customer by phone, runs the same Gemini bot as the web assistant, handles STOP / START, location pins, visit confirmation and escalation, and returns the replies.\n5. Each reply goes out through **Send WhatsApp**, 2 to 3 seconds after typing started (`typingSince`) (dry-run to the outbox while `WHATSAPP_DRY_RUN=true`).\n\nTest without a phone: admin **WhatsApp Simulator** page (posts a WAHA-shaped payload here).",
         "width": 760,
-        "height": 500
+        "height": 580
       }
     },
     {
@@ -62,7 +62,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1120,
+        1780,
         200
       ],
       "parameters": {
@@ -79,7 +79,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json) }}",
+        "jsonBody": "={{ JSON.stringify($('Use the phone number').first().json.message) }}",
         "options": {}
       }
     },
@@ -89,12 +89,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1340,
-        200
+        2220,
+        260
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// The backend returns the replies (customer, and the technician for a forwarded location pin).\nreturn ($input.first().json.replies || []).map((reply) => ({ json: reply }));\n"
+        "jsCode": "// The backend returns the replies (customer, and the technician for a forwarded location pin). The reply\n// to the person who just wrote goes first and carries typingSince, so \"Send WhatsApp\" keeps it fast.\nconst { message, receivedAt } = $('Use the phone number').first().json;\nconst direct = (reply) => reply.to === message.from.replace(/@.*$/, '');\nconst replies = $('Ask the backend').first().json.replies || [];\nreturn [...replies.filter(direct), ...replies.filter((r) => !direct(r))]\n  .map((reply) => ({ json: { ...reply, typingSince: direct(reply) ? String(receivedAt) : '' } }));"
       }
     },
     {
@@ -103,8 +103,8 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1560,
-        200
+        2440,
+        260
       ],
       "parameters": {
         "workflowId": {
@@ -120,7 +120,8 @@
             "text": "={{ $json.text }}",
             "mediaUrl": "={{ $json.mediaUrl }}",
             "event": "={{ $json.event }}",
-            "sourceWorkflow": "={{ $json.sourceWorkflow }}"
+            "sourceWorkflow": "={{ $json.sourceWorkflow }}",
+            "typingSince": "={{ $json.typingSince }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -167,6 +168,16 @@
             {
               "id": "sourceWorkflow",
               "displayName": "sourceWorkflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "typingSince",
+              "displayName": "typingSince",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -256,7 +267,180 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Puts the phone number from WAHA in place of the private id, so the backend knows the customer and\n// the reply goes to the right chat. No number = a visible error instead of a silently lost message.\nconst pn = String($input.first().json.pn || '');\nif (!/^\\d{8,15}@c\\.us$/.test(pn)) throw new Error('WAHA has no phone number for this private id (@lid), so the message was not answered.');\nreturn [{ json: { ...$('Filter and prepare').first().json, from: pn } }];\n"
+        "jsCode": "// Puts the phone number from WAHA in place of a private id, so the backend knows the customer and\n// the reply goes to the right chat. No number = a visible error instead of a silently lost message.\nconst message = $('Filter and prepare').first().json;\nconst from = message.from.endsWith('@lid') ? String($input.first().json.pn || '') : message.from;\nif (!/^\\d{8,15}@c\\.us$/.test(from)) throw new Error('WAHA has no phone number for this private id (@lid), so the message was not answered.');\n// Seen and \"typing...\" are shown only in live mode and never for the admin Simulator (ids ending in _SIM...).\nconst showTyping = String($env.WHATSAPP_DRY_RUN).toLowerCase() === 'false' && !/_SIM[0-9A-F]{16}$/.test(message.messageId);\nreturn [{ json: { message: { ...message, from }, showTyping, receivedAt: Date.now() } }];"
+      }
+    },
+    {
+      "id": "5b1d0a52-0010-4f00-9000-showtyping01",
+      "name": "Show typing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b1d0a52-0010-4f00-9000-showtyping01",
+              "leftValue": "={{ $json.showTyping }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1d0a52-0011-4f00-9000-marksseen001",
+      "name": "Mark as seen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        60
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/sendSeen",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $env.WAHA_SESSION || 'default', chatId: $('Use the phone number').first().json.message.from }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 4000
+        }
+      }
+    },
+    {
+      "id": "5b1d0a52-0012-4f00-9000-starttyping1",
+      "name": "Start typing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        60
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/startTyping",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $env.WAHA_SESSION || 'default', chatId: $('Use the phone number').first().json.message.from }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 4000
+        }
+      }
+    },
+    {
+      "id": "5b1d0a52-0013-4f00-9000-noreply00001",
+      "name": "Typing without a reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b1d0a52-0013-4f00-9000-noreply00001",
+              "leftValue": "={{ $('Use the phone number').first().json.showTyping && !($json.replies || []).length }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1d0a52-0014-4f00-9000-stoptyping01",
+      "name": "Stop typing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        60
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/stopTyping",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $env.WAHA_SESSION || 'default', chatId: $('Use the phone number').first().json.message.from }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 4000
+        }
       }
     }
   ],
@@ -287,7 +471,7 @@
       "main": [
         [
           {
-            "node": "One item per reply",
+            "node": "Typing without a reply?",
             "type": "main",
             "index": 0
           }
@@ -316,7 +500,7 @@
         ],
         [
           {
-            "node": "Ask the backend",
+            "node": "Use the phone number",
             "type": "main",
             "index": 0
           }
@@ -338,7 +522,65 @@
       "main": [
         [
           {
+            "node": "Show typing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show typing?": {
+      "main": [
+        [
+          {
+            "node": "Mark as seen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Ask the backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as seen": {
+      "main": [
+        [
+          {
+            "node": "Start typing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start typing": {
+      "main": [
+        [
+          {
+            "node": "Ask the backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typing without a reply?": {
+      "main": [
+        [
+          {
+            "node": "Stop typing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "One item per reply",
             "type": "main",
             "index": 0
           }

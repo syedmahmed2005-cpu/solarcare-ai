@@ -7,7 +7,7 @@ import cloudinary, { uploadBuffer } from '../config/cloudinary.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/helpers.js';
 import {
-  extractKnowledgeFile, indexKnowledgeDocument, searchKnowledgeHybrid, syncStarterDocuments,
+  extractKnowledgeFile, indexKnowledgeDocument, searchKnowledgeHybrid, syncStarterDocuments, clearKnowledgeCache,
 } from '../services/knowledge.js';
 
 // Finds one document, including its editable source text when requested.
@@ -122,6 +122,7 @@ export async function reindexDocument(req, res) {
 export async function deleteDocument(req, res) {
   const document = await findDocument(req.params.id);
   await KnowledgeChunk.deleteMany({ doc: document._id });
+  clearKnowledgeCache();
   await document.deleteOne();
   if (document.sourcePublicId) {
     cloudinary.uploader.destroy(document.sourcePublicId, { resource_type: 'raw' }).catch((error) => {

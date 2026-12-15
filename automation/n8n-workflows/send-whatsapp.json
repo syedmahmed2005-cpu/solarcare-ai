@@ -35,6 +35,10 @@
             {
               "name": "sourceWorkflow",
               "type": "string"
+            },
+            {
+              "name": "typingSince",
+              "type": "string"
             }
           ]
         }
@@ -51,7 +55,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Cleans the inputs, removes links, makes sure there is a title, and decides the mode. Only WHATSAPP_DRY_RUN=false means live.\nconst input = $json;\nconst mediaUrl = String(input.mediaUrl || '').trim();\nconst ext = (mediaUrl.split('?')[0].split('.').pop() || '').toLowerCase();\nconst images = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };\nconst files = { pdf: 'application/pdf' };\nconst event = String(input.event || 'message');\nconst rawText = String(input.text || '').trim();\n// Last check for every message: no links. Our own site becomes \"the SolarCare website\", any other address is\n// removed (same rule as withoutLinks in server/src/services/whatsappMessages.js).\nconst linkPattern = /\\b(?:https?:\\/\\/|www\\.)[^\\s*]+|(?<![@\\w.-])(?:[a-z0-9-]+\\.)+(?:com|net|org|pk|tech|app|io)\\b(?:\\/[^\\s*]*)?/gi;\nconst clean = rawText\n  .replace(/\\[([^\\]]+)\\]\\((?:https?:\\/\\/|www\\.|\\/)[^)]*\\)/gi, '$1')\n  .replace(linkPattern, (url) => (/solarcare/i.test(url) ? 'the SolarCare website' : '') + (/[.,;:!?)\\]،۔]+$/.exec(url)?.[0] || ''))\n  .replace(/(\\S)[ \\t]{2,}/g, '$1 ')\n  .trim();\n// Every message has the SolarCare design: title, divider, content, divider, footer. Messages are built\n// that way already; one that is not (for example a new text) gets the frame here.\nconst LINE = '━━━━━━━━━━━━━━';\nconst urdu = /[\\u0600-\\u06FF]/.test(clean);\nconst [, title, rest] = /^(\\p{Extended_Pictographic}\\uFE0F? \\*[^*\\n]+\\*)\\s*\\n([\\s\\S]+)$/u.exec(clean) || [null, urdu ? '☀️ *سولر کیئر AI*' : '☀️ *SolarCare AI*', clean];\nconst footer = urdu ? '_سولر کیئر AI · صاف توانائی، پورا خیال_ ☀️' : '_SolarCare AI · Clean energy, cared for_ ☀️';\nconst text = !clean || clean.includes(LINE) ? clean : [title, LINE, rest.trim(), LINE, footer].join('\\n');\nreturn {\n  json: {\n    to: String(input.to || '').trim(),\n    text,\n    mediaUrl,\n    mediaKind: !mediaUrl ? 'none' : images[ext] ? 'image' : 'file',\n    mimetype: images[ext] || files[ext] || 'application/octet-stream',\n    filename: mediaUrl ? decodeURIComponent(mediaUrl.split('?')[0].split('/').pop() || 'file') : '',\n    event,\n    sourceWorkflow: String(input.sourceWorkflow || 'unknown'),\n    mode: String($env.WHATSAPP_DRY_RUN).toLowerCase() === 'false' ? 'live' : 'dry-run',\n  },\n};"
+        "jsCode": "// Cleans the inputs, removes links, makes sure there is a title, and decides the mode. Only WHATSAPP_DRY_RUN=false means live.\nconst input = $json;\nconst mediaUrl = String(input.mediaUrl || '').trim();\nconst ext = (mediaUrl.split('?')[0].split('.').pop() || '').toLowerCase();\nconst images = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };\nconst files = { pdf: 'application/pdf' };\nconst event = String(input.event || 'message');\nconst rawText = String(input.text || '').trim();\n// Last check for every message: no links. Our own site becomes \"the SolarCare website\", any other address is\n// removed (same rule as withoutLinks in server/src/services/whatsappMessages.js).\nconst linkPattern = /\\b(?:https?:\\/\\/|www\\.)[^\\s*]+|(?<![@\\w.-])(?:[a-z0-9-]+\\.)+(?:com|net|org|pk|tech|app|io)\\b(?:\\/[^\\s*]*)?/gi;\nconst clean = rawText\n  .replace(/\\[([^\\]]+)\\]\\((?:https?:\\/\\/|www\\.|\\/)[^)]*\\)/gi, '$1')\n  .replace(linkPattern, (url) => (/solarcare/i.test(url) ? 'the SolarCare website' : '') + (/[.,;:!?)\\]،۔]+$/.exec(url)?.[0] || ''))\n  .replace(/(\\S)[ \\t]{2,}/g, '$1 ')\n  .trim();\n// Every message has the SolarCare design: title, divider, content, divider, footer. Messages are built\n// that way already; one that is not (for example a new text) gets the frame here.\nconst LINE = '━━━━━━━━━━━━━━';\nconst urdu = /[\\u0600-\\u06FF]/.test(clean);\nconst [, title, rest] = /^(\\p{Extended_Pictographic}\\uFE0F? \\*[^*\\n]+\\*)\\s*\\n([\\s\\S]+)$/u.exec(clean) || [null, urdu ? '☀️ *سولر کیئر AI*' : '☀️ *SolarCare AI*', clean];\nconst footer = urdu ? '_سولر کیئر AI · صاف توانائی، پورا خیال_ ☀️' : '_SolarCare AI · Clean energy, cared for_ ☀️';\nconst text = !clean || clean.includes(LINE) ? clean : [title, LINE, rest.trim(), LINE, footer].join('\\n');\nreturn {\n  json: {\n    to: String(input.to || '').trim(),\n    text,\n    mediaUrl,\n    mediaKind: !mediaUrl ? 'none' : images[ext] ? 'image' : 'file',\n    mimetype: images[ext] || files[ext] || 'application/octet-stream',\n    filename: mediaUrl ? decodeURIComponent(mediaUrl.split('?')[0].split('/').pop() || 'file') : '',\n    event,\n    sourceWorkflow: String(input.sourceWorkflow || 'unknown'),\n    // Set only for a reply to a message the person just sent: when the chat started to show \"typing...\".\n    typingSince: Number(input.typingSince) || 0,\n    mode: String($env.WHATSAPP_DRY_RUN).toLowerCase() === 'false' ? 'live' : 'dry-run',\n  },\n};"
       }
     },
     {
@@ -218,7 +222,7 @@
     },
     {
       "id": "8b0c4c1e-0008-4a7e-9a10-sendwhatsapp08",
-      "name": "Wait between messages",
+      "name": "Wait before sending",
       "webhookId": "5f0a7a1e-0008-4c3e-8a1b-waitdelay0001",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -227,7 +231,7 @@
         300
       ],
       "parameters": {
-        "amount": "={{ Number($env.WHATSAPP_DELAY_SECONDS || 8) }}",
+        "amount": "={{ $('Prepare message').item.json.typingSince ? Math.max(0, 2000 + Math.random() * 1000 - (Date.now() - $('Prepare message').item.json.typingSince)) / 1000 : Number($env.WHATSAPP_DELAY_SECONDS || 8) }}",
         "unit": "seconds"
       }
     },
@@ -237,7 +241,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        1760,
         300
       ],
       "parameters": {
@@ -252,7 +256,7 @@
       "typeVersion": 4.2,
       "onError": "continueRegularOutput",
       "position": [
-        1540,
+        1980,
         300
       ],
       "parameters": {
@@ -287,7 +291,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        2200,
         300
       ],
       "parameters": {
@@ -306,6 +310,75 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ to: $('Prepare message').item.json.to, chatId: $('Can send?').item.json.chatId, text: $('Prepare message').item.json.text, mediaUrl: $('Prepare message').item.json.mediaUrl || undefined, event: $('Prepare message').item.json.event, mode: 'live', status: ($json.statusCode >= 200 && $json.statusCode < 300) ? 'sent' : 'failed', error: ($json.statusCode >= 200 && $json.statusCode < 300) ? undefined : String($json.statusCode ? JSON.stringify($json.body) : (($json.error && $json.error.message) || $json.error || 'WAHA did not respond')).slice(0, 900), providerId: ($json.body && $json.body.id) ? String($json.body.id._serialized || $json.body.id) : undefined, sourceWorkflow: $('Prepare message').item.json.sourceWorkflow }) }}",
         "options": {}
+      }
+    },
+    {
+      "id": "c1a1f0b2-0012-4f00-9000-isreply00001",
+      "name": "Typing shown?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a1f0b2-0012-4f00-9000-isreply00001",
+              "leftValue": "={{ $('Prepare message').item.json.typingSince > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1a1f0b2-0013-4f00-9000-stoptyping01",
+      "name": "Stop typing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        160
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/stopTyping",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $env.WAHA_SESSION || 'default', chatId: $('Can send?').item.json.chatId }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 4000
+        }
       }
     }
   ],
@@ -372,18 +445,7 @@
         ],
         [
           {
-            "node": "Wait between messages",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait between messages": {
-      "main": [
-        [
-          {
-            "node": "Build WAHA request",
+            "node": "Wait before sending",
             "type": "main",
             "index": 0
           }
@@ -406,6 +468,46 @@
         [
           {
             "node": "Log live result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before sending": {
+      "main": [
+        [
+          {
+            "node": "Typing shown?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typing shown?": {
+      "main": [
+        [
+          {
+            "node": "Stop typing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build WAHA request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop typing": {
+      "main": [
+        [
+          {
+            "node": "Build WAHA request",
             "type": "main",
             "index": 0
           }

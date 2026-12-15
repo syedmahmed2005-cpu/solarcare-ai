@@ -323,11 +323,13 @@ export async function indexKnowledgeDocument(doc, content = doc.content) {
     doc.status = 'indexed';
     doc.error = undefined;
     await doc.save();
+    clearKnowledgeCache();
     return doc;
   } catch (error) {
     doc.status = 'failed';
     doc.error = String(error.message || error).slice(0, 500);
     await doc.save().catch(() => {});
+    clearKnowledgeCache();
     throw error;
   }
 }
@@ -379,10 +381,25 @@ function cosineSimilarity(a, b) {
   return normA && normB ? dot / Math.sqrt(normA * normB) : 0;
 }
 
+// All passages with their vectors, kept in memory for 5 minutes: the database is far from the backend
+// and every chat question needs them. Cleared when a document is indexed or deleted.
+const CHUNK_CACHE_MS = 5 * 60000;
+let chunkCache = null;
+export function clearKnowledgeCache() {
+  chunkCache = null;
+}
+function loadChunks() {
+  if (!chunkCache || Date.now() - chunkCache.at > CHUNK_CACHE_MS) {
+    const entry = { at: Date.now(), chunks: KnowledgeChunk.find().select('+embedding').populate('doc', 'title type sourceUrl status').lean().exec() };
+    entry.chunks.catch(() => { if (chunkCache === entry) chunkCache = null; });
+    chunkCache = entry;
+  }
+  return chunkCache.chunks;
+}
+
 // Returns the most relevant indexed passages; this same function will feed the chatbot.
 export async function searchKnowledge(query, limit = 5) {
-  const queryEmbedding = await embedText(query, 'RETRIEVAL_QUERY');
-  const chunks = await KnowledgeChunk.find().select('+embedding').populate('doc', 'title type sourceUrl status').lean();
+  const [queryEmbedding, chunks] = await Promise.all([embedText(query, 'RETRIEVAL_QUERY'), loadChunks()]);
   return chunks
     .filter((chunk) => chunk.doc?.status === 'indexed' && chunk.embedding?.length)
     .map((chunk) => ({
@@ -400,7 +417,7 @@ export async function searchKnowledge(query, limit = 5) {
 export async function searchKnowledgeLexical(query, limit = 6) {
   const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter((word) => !LEXICAL_STOP_WORDS.has(word));
   if (!words.length) return [];
-  const chunks = await KnowledgeChunk.find().populate('doc', 'title type sourceUrl status').lean();
+  const chunks = await loadChunks();
   return chunks
     .filter((chunk) => chunk.doc?.status === 'indexed')
     .map((chunk) => {

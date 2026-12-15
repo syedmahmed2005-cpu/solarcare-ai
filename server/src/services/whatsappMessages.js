@@ -176,6 +176,12 @@ export const TEXTS = {
     roman: (answer) => assistantCard('roman', answer),
     ur: (answer) => assistantCard('ur', answer),
   },
+  // Account and package lines shown when Gemini cannot answer. facts: { kind, lines }
+  assistantFacts: {
+    en: ({ kind, lines }) => assistantCard('en', [{ tickets: '🎫 Your recent support tickets:', packages: '☀️ Our standard packages:', orders: '📦 Your latest orders:' }[kind], '', lines]),
+    roman: ({ kind, lines }) => assistantCard('roman', [{ tickets: '🎫 Aap ke haaliya support tickets:', packages: '☀️ Hamare standard packages:', orders: '📦 Aap ke haaliya orders:' }[kind], '', lines]),
+    ur: ({ kind, lines }) => assistantCard('ur', [{ tickets: '🎫 آپ کے حالیہ سپورٹ ٹکٹ:', packages: '☀️ ہمارے معیاری پیکجز:', orders: '📦 آپ کے حالیہ آرڈر:' }[kind], '', lines]),
+  },
   // Fixed assistant answers (assistant.js names one of these in answer.fixedReply).
   assistantHazard: {
     en: card('⚠️', 'Safety First', ['This may be an electrical danger.', '', '🚷 Keep everyone away from the system', '✋ Do not touch the panels, wires, inverter, battery or breakers', '', RESCUE.en], BRAND.en),
