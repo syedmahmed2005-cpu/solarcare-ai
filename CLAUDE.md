@@ -214,6 +214,11 @@ Keep this list updated as we build (status: done / partial / pending).
 - Photos in the WhatsApp technician booking.
 - The full documentation and regression pass for the WhatsApp upgrade.
 
+**In the repo but intentionally not deployed to the live n8n (decided 16 Dec 2026):**
+- `low-stock-alerts.json`: the repo version checks every 15 minutes and also sends reorder WhatsApps to suppliers. Live stays daily at 09:00 PKT, admin only (WhatsApp + email), because of the ban risk and the daily cap of 30 messages.
+- `technician-morning-schedule.json`: the repo version sends at 04:59 PKT, which looks like a time-zone mistake. Live stays at 07:30 PKT.
+- So do not `push` these two files, or run `deploy`, against the production n8n: that would turn both changes on. Change only the needed node there (the live low-stock "Alert message" node keeps only the admin message).
+
 **Known limits until then:** a customer created from WhatsApp (`User.source = 'whatsapp'`, email `wa-<phone>@whatsapp.solarcare.test`) has no password, so the portal pages named in messages do not work for them, and registering on the website with the same phone creates a second account.
 
 ## 9. UI theme (from the proposal cover page) — light AND dark
