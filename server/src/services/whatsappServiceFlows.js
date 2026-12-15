@@ -139,7 +139,7 @@ async function ensureWhatsAppCustomer(phone, name, address) {
   return user.save();
 }
 
-// End of a booking that is refused because of an unpaid balance: the reason, how to pay and how to get help.
+// End of a booking that is refused because of an overdue payment: the reason, how to pay and how to get help.
 const walletEnd = (ctx, balance) => ({ end: [say(ctx.lang, 'walletBlocked', balance, ctx.link('/customer/wallet'))], handled: 'wallet_blocked' });
 
 // The wallet rule as soon as the problem is known, so nobody answers every question only to be refused

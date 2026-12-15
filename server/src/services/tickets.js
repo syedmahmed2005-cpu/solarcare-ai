@@ -32,7 +32,7 @@ export const CATEGORY_LABELS = {
 };
 
 // Words that make a complaint safety-related, in the three chat languages. They also work when
-// Gemini is down, so a danger is never missed or refused because of an unpaid balance.
+// Gemini is down, so a danger is never missed or refused because of an overdue payment.
 const SAFETY_WORDS = [
   /\b(sparks?|sparking|burn(ing|t)?|smell of burning|smoke|smoking|fire|flames?|shocks?|shocked|electrocut\w*|melt(ed|ing)?|short[- ]circuit)\b/, // English
   /\b(ch[ie]ngar(i|ee|iyan|iya|ian)|dhu+w?a+n?|aag|jal(ne|nay) ki (boo?|bu|badbu|badboo|smell)|jal (raha|rahi|gaya|gayi|gai)|(current|karant|karent|bijli ka jhatka) (lag|laga|lagi|lagta|lagti|lagna|lag raha|maar|mar)\w*|jhatk[ae]|pighal\w*)\b/, // Roman Urdu
@@ -121,27 +121,27 @@ async function classify({ category, description, openTickets }) {
   }
 }
 
-// The customer's unpaid balance over all active orders (0 = everything is paid).
-async function unpaidBalance(customerId) {
-  const orders = await Order.find({ customer: customerId, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment').lean();
-  const wallet = walletSummary(orders);
-  return wallet.settled ? 0 : wallet.totalRemaining;
+// What the customer still owes on orders whose payment due date has passed (0 = nothing is overdue).
+async function overdueBalance(customerId) {
+  const orders = await Order.find({ customer: customerId, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment paymentDueDate').lean();
+  return walletSummary(orders).overdueAmount;
 }
 
-// Refusal of a normal ticket for an unpaid balance. `walletBalance` lets the WhatsApp bot explain it in the chat's language.
+// Refusal of a normal ticket for an overdue payment. `walletBalance` lets the WhatsApp bot explain it in the chat's language.
 function walletError(balance) {
-  const error = ApiError.forbidden(`Please clear your wallet balance of PKR ${Math.round(balance).toLocaleString('en-PK')} before submitting a complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported.`);
+  const error = ApiError.forbidden(`Please pay your overdue balance of PKR ${Math.round(balance).toLocaleString('en-PK')} before submitting a complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported.`);
   error.walletBalance = balance;
   return error;
 }
 
 /**
- * Wallet rule, checked before the customer answers more questions (WhatsApp booking): an unpaid
- * balance blocks a normal ticket, never a safety report. Gemini is asked only when money is due.
+ * Wallet rule, checked before the customer answers more questions (WhatsApp booking): an overdue
+ * payment blocks a normal ticket, never a safety report. A balance that is not due yet blocks nothing.
+ * Gemini is asked only when a payment is overdue.
  * @returns {Promise<{ blockedBalance: number, safetyRelated: boolean }>}
  */
 export async function checkWalletRule({ customerId, category, description }) {
-  const balance = await unpaidBalance(customerId);
+  const balance = await overdueBalance(customerId);
   if (!balance) return { blockedBalance: 0, safetyRelated: false };
   const safetyRelated = category === 'wiring' || SAFETY_KEYWORDS.test(description)
     || (await classify({ category, description, openTickets: [] })).safetyRelated;
@@ -154,7 +154,7 @@ export async function checkWalletRule({ customerId, category, description }) {
  */
 // `address` (instead of orderId) is for a system SolarCare did not install; autoBook = false leaves
 // the visit to the caller (the WhatsApp booking books the time the customer chose).
-// Wallet rule: an unpaid balance refuses a normal ticket. Safety reports (safetyReported = the bot or
+// Wallet rule: an overdue payment refuses a normal ticket. Safety reports (safetyReported = the bot or
 // the booking already found a danger) and a handoff to a person (handoff) are always allowed.
 // uploadPhotos() is called only for an accepted report, so a refused one leaves no files behind.
 export async function createTicket({ customerId, orderId, address = null, category, description, photos = [], uploadPhotos = null, source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false, autoBook = true, safetyReported = false, handoff = false }) {
@@ -177,9 +177,9 @@ export async function createTicket({ customerId, orderId, address = null, catego
     || (category === 'wiring' ? 'Wiring / electrical faults can cause shocks or fire.' : safetyReported ? 'The customer reported a possible danger in the chat.' : '');
 
   if (!safetyRelated) {
-    const balance = await unpaidBalance(customerId);
+    const balance = await overdueBalance(customerId);
     if (balance && !handoff) throw walletError(balance);
-    // A handoff with money due reaches the team, but does not book a technician by itself.
+    // A handoff with an overdue payment reaches the team, but does not book a technician by itself.
     if (balance) needsTechnician = false;
   }
   if (uploadPhotos) photos = await uploadPhotos();

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import {
   createOrder, listMyOrders, getMyOrder, getMyWallet, submitPayment, retryPaymentVerification, listMyReceipts, getMyReceipt, getMyServiceHistory,
-  listOrders, getOrder, approvePayment, rejectPayment, approvePaymentReview, rejectPaymentReview, getScheduleSuggestions, scheduleOrder,
+  listOrders, getOrder, approvePayment, rejectPayment, approvePaymentReview, rejectPaymentReview, setPaymentDueDate, getScheduleSuggestions, scheduleOrder,
 } from '../controllers/orders.controller.js';
 import { allow } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -59,6 +59,11 @@ const rejectPaymentSchema = z.object({
     .max(300, { error: 'Keep the reason under 300 characters' }),
 });
 
+// Admin: last day to pay the order balance (null removes the due date).
+const paymentDueSchema = z.object({
+  dueDate: z.iso.date({ error: 'Choose a valid due date' }).nullable(),
+});
+
 // Admin: confirm an installation slot.
 const scheduleSchema = z.object({
   technicianId: objectIdField('technician'),
@@ -87,6 +92,7 @@ router.post('/admin/orders/:orderId/payment/approve', allow('admin'), approvePay
 router.post('/admin/orders/:orderId/payment/reject', allow('admin'), validate(rejectPaymentSchema), rejectPayment);
 router.post('/admin/orders/:orderId/payment-reviews/:reviewId/approve', allow('admin'), approvePaymentReview);
 router.post('/admin/orders/:orderId/payment-reviews/:reviewId/reject', allow('admin'), validate(rejectPaymentSchema), rejectPaymentReview);
+router.patch('/admin/orders/:orderId/payment-due', allow('admin'), validate(paymentDueSchema), setPaymentDueDate);
 router.get('/admin/orders/:orderId/schedule-suggestions', allow('admin'), getScheduleSuggestions);
 router.post('/admin/orders/:orderId/schedule', allow('admin'), validate(scheduleSchema), scheduleOrder);
 

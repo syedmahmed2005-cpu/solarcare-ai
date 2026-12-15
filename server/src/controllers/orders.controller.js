@@ -271,6 +271,7 @@ export async function getMyWallet(req, res) {
       totalReceived: summary.totalReceived,
       advanceRemaining: summary.advanceRemaining,
       totalRemaining: summary.totalRemaining,
+      overdueAmount: summary.overdueAmount,
       settled: summary.settled,
       orders: summary.lines.map(({ order, ...line }) => ({ ...line, order })),
     },
@@ -919,4 +920,13 @@ export async function scheduleOrder(req, res) {
   });
 
   res.json({ success: true, order, appointment, stockWarning: !stock.ok });
+}
+
+// PATCH /api/admin/orders/:orderId/payment-due { dueDate: "YYYY-MM-DD" | null } — last day to pay the
+// balance. Only a passed due date with money still unpaid stops the customer's normal tickets.
+export async function setPaymentDueDate(req, res) {
+  const order = await findOrder(req.params.orderId);
+  order.paymentDueDate = req.body.dueDate ? pkDateFromString(req.body.dueDate) : undefined;
+  await order.save();
+  res.json({ success: true, paymentDueDate: order.paymentDueDate || null });
 }

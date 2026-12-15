@@ -1,10 +1,11 @@
-// Tests for the WhatsApp sending rules (can-send), the wallet rule (an unpaid balance refuses a
+// Tests for the WhatsApp sending rules (can-send), the wallet rule (an overdue payment refuses a
 // normal ticket, never a safety report or a handoff) and the @lid step of the n8n inbound workflow.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import Order from '../src/models/Order.js';
 import { sendBlockReason } from '../src/controllers/whatsapp.controller.js';
+import { walletSummary } from '../src/services/wallet.js';
 import { checkWalletRule, SAFETY_KEYWORDS } from '../src/services/tickets.js';
 import { say } from '../src/services/whatsappMessages.js';
 
@@ -34,8 +35,8 @@ test('the other sending rules still apply', () => {
   assert.equal(sendBlockReason({ to: REAL, mode: 'live', sentToday: 50, dailyCap: 50 }), 'daily_cap_reached');
 });
 
-test('wallet rule: safety reports pass with an unpaid balance, a paid customer is never blocked', async (t) => {
-  const owes = (totalAmount) => t.mock.method(Order, 'find', () => ({ lean: async () => [{ status: 'completed', totalAmount, advanceAmount: 0, payment: {} }] }));
+test('wallet rule: safety reports pass with an overdue payment, a paid customer is never blocked', async (t) => {
+  const owes = (totalAmount) => t.mock.method(Order, 'find', () => ({ lean: async () => [{ status: 'completed', totalAmount, advanceAmount: 0, payment: {}, paymentDueDate: new Date(Date.now() - 3 * 86400000) }] }));
   owes(5000);
   assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'There are sparks near the inverter' }), { blockedBalance: 0, safetyRelated: true });
   assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'wiring', description: 'loose cable' }), { blockedBalance: 0, safetyRelated: true });
@@ -43,8 +44,30 @@ test('wallet rule: safety reports pass with an unpaid balance, a paid customer i
   assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'cleaning' }), { blockedBalance: 0, safetyRelated: false });
 });
 
-test('the unpaid balance is explained in the language of the chat', () => {
-  for (const [lang, word] of [['en', 'unpaid balance'], ['roman', 'raqam baqi'], ['ur', 'معذرت']]) {
+test('wallet rule: a balance that is not due yet blocks nothing', async (t) => {
+  for (const paymentDueDate of [undefined, new Date(Date.now() + 5 * 86400000)]) {
+    t.mock.method(Order, 'find', () => ({ lean: async () => [{ status: 'completed', totalAmount: 5000, advanceAmount: 1000, payment: {}, paymentDueDate }] }));
+    assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'cleaning' }), { blockedBalance: 0, safetyRelated: false });
+  }
+});
+
+test('wallet rule: an overdue payment blocks a normal ticket (Gemini mocked)', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('Gemini is mocked'); });
+  t.mock.method(Order, 'find', () => ({ lean: async () => [{ status: 'completed', totalAmount: 5000, advanceAmount: 1000, payment: { receivedAmount: 1500 }, paymentDueDate: new Date(Date.now() - 3 * 86400000) }] }));
+  assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'cleaning' }), { blockedBalance: 3500, safetyRelated: false });
+});
+
+test('a payment is overdue only after the end of its due day, and only its own order counts', () => {
+  const due = { status: 'completed', totalAmount: 5000, advanceAmount: 0, payment: {}, paymentDueDate: new Date('2026-12-20T12:00:00+05:00') };
+  const later = { ...due, totalAmount: 9000, paymentDueDate: undefined };
+  assert.equal(walletSummary([due, later], new Date('2026-12-20T23:59:00+05:00')).overdueAmount, 0);
+  assert.equal(walletSummary([due, later], new Date('2026-12-21T00:00:00+05:00')).overdueAmount, 5000);
+  assert.equal(walletSummary([{ ...due, payment: { receivedAmount: 5000 } }], new Date('2027-01-01')).overdueAmount, 0);
+  assert.equal(walletSummary([{ ...due, status: 'cancelled' }], new Date('2027-01-01')).overdueAmount, 0);
+});
+
+test('the overdue payment is explained in the language of the chat', () => {
+  for (const [lang, word] of [['en', 'due date'], ['roman', 'due date guzar'], ['ur', 'آخری تاریخ گزر']]) {
     const text = say(lang, 'walletBlocked', 1912105, 'https://site.test/customer/wallet');
     assert.ok(text.includes(word) && text.includes('1,912,105') && text.includes('agent') && text.includes('/customer/wallet'));
   }

@@ -10,7 +10,7 @@ import { Alert, Badge, EmptyState, ErrorState, LoadingState, PageHeader, TicketS
 export default function CustomerTickets() {
   const { data, error, loading, reload } = useApiData('/customer/tickets');
   const wallet = useApiData('/customer/wallet');
-  const complaintsBlocked = wallet.data?.wallet && !wallet.data.wallet.settled;
+  const complaintsBlocked = wallet.data?.wallet?.overdueAmount > 0;
 
   return (
     <div>
@@ -20,14 +20,14 @@ export default function CustomerTickets() {
         subtitle="Report a problem with your system and follow it until it is resolved."
         actions={
           complaintsBlocked
-            ? <Link to="/customer/wallet" className="btn-primary">Clear wallet balance</Link>
+            ? <Link to="/customer/wallet" className="btn-primary">Pay overdue balance</Link>
             : <Link to="/customer/tickets/new" className="btn-primary"><Plus className="h-4 w-4" /> Report a problem</Link>
         }
       />
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {complaintsBlocked && (
-        <Alert type="info" className="mb-6">Clear your wallet balance of {formatPKR(wallet.data.wallet.totalRemaining)} before submitting a new complaint. If there are sparks, smoke, a burning smell or an electric shock, <Link to="/customer/tickets/new" className="font-semibold underline">report the safety problem now</Link>.</Alert>
+        <Alert type="info" className="mb-6">Pay your overdue balance of {formatPKR(wallet.data.wallet.overdueAmount)} before submitting a new complaint. If there are sparks, smoke, a burning smell or an electric shock, <Link to="/customer/tickets/new" className="font-semibold underline">report the safety problem now</Link>.</Alert>
       )}
       {data?.tickets.length === 0 && (
         <EmptyState

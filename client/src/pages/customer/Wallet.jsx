@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { CheckCircle2, CreditCard, WalletCards } from 'lucide-react';
 import { useApiData } from '../../lib/api.js';
-import { formatPKR, systemName } from '../../lib/format.js';
+import { formatDate, formatPKR, systemName } from '../../lib/format.js';
 import { Alert, EmptyState, ErrorState, LoadingState, PageHeader, PaymentStatusBadge } from '../../components/ui.jsx';
 
 function BalanceCard({ label, value, hint, tone = 'leaf' }) {
@@ -51,6 +51,9 @@ export default function Wallet() {
                     <div>
                       <p className="font-display text-lg font-semibold text-white">{order.orderId} · {systemName(order)}</p>
                       <p className="mt-1 text-sm text-mist-400">Order total {formatPKR(line.totalAmount)}</p>
+                      {order.paymentDueDate && !line.paidInFull && (
+                        <p className={`mt-1 text-sm ${line.overdue ? 'font-semibold text-danger-fg' : 'text-mist-400'}`}>{line.overdue ? 'Overdue since' : 'Pay by'} {formatDate(order.paymentDueDate)}</p>
+                      )}
                     </div>
                     <PaymentStatusBadge status={order.payment?.status} />
                   </div>

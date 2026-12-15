@@ -98,6 +98,42 @@ function PaymentReview({ order, payment = order.payment, reviewId, onDone }) {
   );
 }
 
+// Last day to pay the order balance. After it passes with money unpaid, the customer cannot open normal tickets.
+function PaymentDueDate({ order, onDone }) {
+  // The stored date is a Pakistan calendar day; en-CA gives YYYY-MM-DD for the date input.
+  const saved = order.paymentDueDate ? new Date(order.paymentDueDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : '';
+  const [value, setValue] = useState(saved);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Saves the date; an empty date removes it.
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/admin/orders/${order.orderId}/payment-due`, { method: 'PATCH', body: { dueDate: value || null } });
+      onDone(value ? 'Payment due date saved.' : 'Payment due date removed.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-4">
+      <label htmlFor="payment-due" className="field-label">Balance due date</label>
+      <div className="flex gap-2">
+        <input id="payment-due" type="date" className="input" value={value} onChange={(e) => setValue(e.target.value)} />
+        <button className="btn-ghost" disabled={busy || value === saved}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+      <p className="mt-1.5 text-xs text-mist-500">After this day, an unpaid balance stops normal support tickets (never safety reports). Empty = no due date.</p>
+      {error && <Alert type="error" className="mt-2">{error}</Alert>}
+    </form>
+  );
+}
+
 // Merges order status changes and payment events into one activity log.
 function activityLog(order) {
   const events = [
@@ -264,6 +300,7 @@ export default function AdminOrderDetail() {
                   {order.customerNotes && <InfoRow label="Customer notes">{order.customerNotes}</InfoRow>}
                   {order.quote && <InfoRow label="From quote">{order.quote.inputs?.monthlyUnits} units/month · needed {order.quote.result?.requiredKw} kW</InfoRow>}
                 </dl>
+                {order.status !== 'cancelled' && <PaymentDueDate key={order.paymentDueDate || 'none'} order={order} onDone={done} />}
                 {order.payment?.status === 'rejected' && <Alert type="error" className="mt-4">Last proof rejected: {order.payment.rejectReason}</Alert>}
               </section>
 

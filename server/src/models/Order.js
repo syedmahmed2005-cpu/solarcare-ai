@@ -46,6 +46,8 @@ const orderSchema = new mongoose.Schema(
     ],
     advancePercent: { type: Number, default: 30, min: 0, max: 100 },
     advanceAmount: Number,
+    // Last day (Pakistan time) to pay the full order balance, set by an admin. Empty = no due date, never overdue.
+    paymentDueDate: Date,
     payment: {
       reference: String,
       amount: Number,

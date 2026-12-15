@@ -417,7 +417,7 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
       return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
     }
   }
-  // An unpaid balance refuses a normal ticket: the customer is told why (never a silent failure).
+  // An overdue payment refuses a normal ticket: the customer is told why (never a silent failure).
   // "agent" / asking for a person and safety reports are always allowed.
   const created = await createTicketFromBot({
     customerId: user._id,

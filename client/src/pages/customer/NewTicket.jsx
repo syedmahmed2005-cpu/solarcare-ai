@@ -75,9 +75,9 @@ export default function NewTicket() {
           You have no orders yet. <Link to="/customer/quote" className="font-semibold underline">Get a quote</Link> first.
         </Alert>
       )}
-      {wallet.data?.wallet && !wallet.data.wallet.settled && (
+      {wallet.data?.wallet?.overdueAmount > 0 && (
         <Alert type="info" className="mb-5 max-w-3xl">
-          Please clear your wallet balance before submitting a normal complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported below. <Link to="/customer/wallet" className="font-semibold underline">Open wallet</Link>
+          A payment on your account is overdue. Please pay it before submitting a normal complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported below. <Link to="/customer/wallet" className="font-semibold underline">Open wallet</Link>
         </Alert>
       )}
       {list.length > 0 && wallet.data?.wallet && (
