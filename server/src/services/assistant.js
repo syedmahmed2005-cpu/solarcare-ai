@@ -19,6 +19,8 @@ import { answerCustomerAssistant } from './ai.js';
 import { createTicketFromBot } from './tickets.js';
 
 export const MAX_CHAT_MESSAGES = 60;
+// The customer asks to talk to a person (web assistant and WhatsApp).
+export const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative|customer care|talk to (someone|support|staff)|speak to (someone|support|staff)|call me|kisi (insaan|banday|bande) se|insaan se baat)\b|انسان سے بات|کسی سے بات/i;
 const SAFETY_PATTERN = /\b(spark|sparks|arcing|arc flash|smoke|burning|burnt|fire|shock|electrocut|melted|exposed wire|damaged cable|hot wire|buzzing.{0,20}(wire|breaker|inverter)|water.{0,25}(inverter|battery|wire|electric)|flood.{0,25}(solar|inverter|battery|electric)|breaker.{0,20}(trip|tripping)|battery.{0,20}(swell|swollen|leak|hiss|hot))\b/i;
 const ACCOUNT_PATTERN = /\b(order|payment|paid|warranty|receipt|installation|install|appointment|schedule|booking|technician|status|ticket|quote|quotation|package|price|office|visit|address|hours|whatsapp)\b/i;
 const SOLAR_TOPIC_PATTERN = /\b(solar|panel|inverter|battery|backup|watt|kw|kwh|unit|net[- ]?meter|wapda|grid|roof|shade|shading|estimate|estimator|clean|cleaning|maintenance|fault|error|outage|breaker|wiring|earthing|solarcare|sc-\d|tk-\d|rc-\d|ir-\d)\b/i;
@@ -633,6 +635,7 @@ export async function processChatwootWebhook(payload) {
           escalationReason: answer.escalationReason || 'Safety hazard reported via Chatwoot assistant.',
           channel: 'bot',
           needsTechnician: true,
+          safetyReported: true,
         });
         session.ticket = ticket._id;
         ticketCreated = ticket.ticketId;

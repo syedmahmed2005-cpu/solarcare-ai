@@ -39,11 +39,12 @@ const inboundSchema = z.object({
   media: z.object({ url: z.string().max(2000).optional(), mimetype: z.string().max(120).optional() }).optional(),
 });
 
-// Admin: one simulated incoming WhatsApp message (a customer or any number; text or a location pin).
+// Admin: one simulated incoming WhatsApp message (a customer, any number or a private @lid id; text or a location pin).
 const simulateSchema = z
   .object({
     customerId: z.string().refine((v) => mongoose.isValidObjectId(v), { error: 'Choose a customer' }).optional(),
     phone: z.string().trim().max(20).optional(),
+    lid: z.string().trim().regex(/^\d{8,20}(@lid)?$/i, { error: 'Enter a WhatsApp private id such as 123456789012345@lid' }).optional(),
     type: z.enum(['text', 'location']).default('text'),
     text: z.string().trim().max(1000).optional().default(''),
     latitude: z.coerce.number().min(-90).max(90).optional(),
@@ -51,7 +52,7 @@ const simulateSchema = z
     name: z.string().trim().max(120).optional(),
     address: z.string().trim().max(300).optional(),
   })
-  .refine((b) => b.customerId || b.phone, { error: 'Choose a customer or enter a number', path: ['phone'] })
+  .refine((b) => b.customerId || b.phone || b.lid, { error: 'Choose a customer or enter a number', path: ['phone'] })
   .refine((b) => (b.type === 'location' ? b.latitude !== undefined && b.longitude !== undefined : b.text.length > 0), {
     error: 'Write a message (or send a location pin)', path: ['text'],
   });

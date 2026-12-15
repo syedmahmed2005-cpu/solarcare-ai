@@ -31,6 +31,8 @@ const chatSessionSchema = new mongoose.Schema(
       attemptedSteps: [String],
       reason: String,
       needsTechnician: Boolean,
+      safetyRelated: Boolean,
+      wantsHuman: Boolean,
       relatedOrderCode: String,
     },
     lastMessageAt: { type: Date, default: Date.now },

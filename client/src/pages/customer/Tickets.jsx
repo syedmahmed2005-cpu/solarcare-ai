@@ -27,7 +27,7 @@ export default function CustomerTickets() {
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {complaintsBlocked && (
-        <Alert type="info" className="mb-6">Clear your wallet balance of {formatPKR(wallet.data.wallet.totalRemaining)} before submitting a new complaint.</Alert>
+        <Alert type="info" className="mb-6">Clear your wallet balance of {formatPKR(wallet.data.wallet.totalRemaining)} before submitting a new complaint. If there are sparks, smoke, a burning smell or an electric shock, <Link to="/customer/tickets/new" className="font-semibold underline">report the safety problem now</Link>.</Alert>
       )}
       {data?.tickets.length === 0 && (
         <EmptyState

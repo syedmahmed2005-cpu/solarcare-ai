@@ -25,7 +25,6 @@ import {
 import { suggestTechnicians, SERVICE_VISIT_HOURS } from '../services/scheduling.js';
 import { notifyTicketResolved, notifyVisitChangeRequested } from '../services/notify.js';
 import { emitTicketResolved, staffNumbers } from '../services/events.js';
-import { walletSummary } from '../services/wallet.js';
 
 const ACTIVE_VISIT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
 // Which statuses the admin may move a ticket to (visit_scheduled is set by booking a visit).
@@ -94,14 +93,9 @@ function customerView(ticket, hours) {
 // POST /api/customer/tickets — new complaint, or linked to an open duplicate.
 export async function createMyTicket(req, res) {
   const { orderId, category, description } = req.body;
-  // Refuse before uploading photos; createTicket repeats this centrally for bot/WhatsApp paths.
-  const customerOrders = await Order.find({ customer: req.user._id, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment').lean();
-  const wallet = walletSummary(customerOrders);
-  if (!wallet.settled) {
-    throw ApiError.forbidden(`Please clear your wallet balance of PKR ${Math.round(wallet.totalRemaining).toLocaleString('en-PK')} before submitting a complaint.`);
-  }
-  const photos = await uploadTicketPhotos(req.files, `customer-${req.user._id}`);
-  const { ticket, duplicate, reason } = await createTicket({ customerId: req.user._id, orderId, category, description, photos, source: 'web' });
+  // createTicket applies the wallet rule and uploads the photos only when the report is accepted.
+  const uploadPhotos = () => uploadTicketPhotos(req.files, `customer-${req.user._id}`);
+  const { ticket, duplicate, reason } = await createTicket({ customerId: req.user._id, orderId, category, description, uploadPhotos, source: 'web' });
   await ticket.populate(TICKET_POPULATE);
   const view = customerView(ticket, await overdueHours());
   res.status(duplicate ? 200 : 201).json({

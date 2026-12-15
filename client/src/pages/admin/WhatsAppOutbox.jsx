@@ -108,7 +108,7 @@ export default function AdminWhatsAppOutbox() {
           <Badge tone="green">{c.status.sent || 0} sent</Badge>
           <Badge tone="gray">{c.status.skipped || 0} skipped</Badge>
           <Badge tone="red">{c.status.failed || 0} failed</Badge>
-          <span className="text-mist-500">· daily cap {data.dailyCap} per mode · {data.allowlistSize} number{data.allowlistSize === 1 ? '' : 's'} on the live allowlist</span>
+          <span className="text-mist-500">· daily cap {data.dailyCap} per mode · {data.allowlistSize ? `${data.allowlistSize} number${data.allowlistSize === 1 ? '' : 's'} on the live allowlist` : 'no allowlist (live mode may message every real number)'}</span>
         </div>
       )}
 

@@ -10,12 +10,12 @@
       "typeVersion": 1,
       "position": [
         -40,
-        -360
+        -440
       ],
       "parameters": {
-        "content": "## WhatsApp Inbound\nWAHA posts every incoming **message** event to `/webhook/waha-inbound` (`WHATSAPP_HOOK_URL` / `WHATSAPP_HOOK_EVENTS` / `WHATSAPP_HOOK_CUSTOM_HEADERS` in `automation/docker-compose.yml`). The webhook checks the `X-Internal-Key` header (credential **SolarCare internal key**; a wrong key gets 403).\n\n1. **Filter**: ignore our own messages, groups (`@g.us`), status broadcasts, channels and duplicate message ids (last 300 ids in the workflow's static data; the backend checks ids again).\n2. `POST /api/internal/whatsapp/inbound` with the text, location pin or media: the backend identifies the customer by phone, runs the same Gemini bot as the web assistant, handles STOP / START, location pins, visit confirmation and escalation, and returns the replies.\n3. Each reply goes out through **Send WhatsApp** (dry-run to the outbox while `WHATSAPP_DRY_RUN=true`).\n\nTest without a phone: admin **WhatsApp Simulator** page (posts a WAHA-shaped payload here).",
-        "width": 680,
-        "height": 420
+        "content": "## WhatsApp Inbound\nWAHA posts every incoming **message** event to `/webhook/waha-inbound` (`WHATSAPP_HOOK_URL` / `WHATSAPP_HOOK_EVENTS` / `WHATSAPP_HOOK_CUSTOM_HEADERS` in `automation/docker-compose.yml`). The webhook checks the `X-Internal-Key` header (credential **SolarCare internal key**; a wrong key gets 403).\n\n1. **Filter**: ignore our own messages, groups (`@g.us`), status broadcasts, channels and duplicate message ids (last 300 ids in the workflow's static data; the backend checks ids again).\n2. **Private ids**: WhatsApp shows many senders as `<digits>@lid` instead of the phone number. WAHA (`GET /api/{session}/lids/{lid}`) gives the number, and the reply goes to that number's chat. A number WAHA cannot find stops the run with an error, so it shows under failed executions.\n3. `POST /api/internal/whatsapp/inbound` with the text, location pin or media: the backend identifies the customer by phone, runs the same Gemini bot as the web assistant, handles STOP / START, location pins, visit confirmation and escalation, and returns the replies.\n4. Each reply goes out through **Send WhatsApp** (dry-run to the outbox while `WHATSAPP_DRY_RUN=true`).\n\nTest without a phone: admin **WhatsApp Simulator** page (posts a WAHA-shaped payload here).",
+        "width": 760,
+        "height": 500
       }
     },
     {
@@ -53,7 +53,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Keeps only new messages from a person: not ours, not a group, status broadcast or channel, not a\n// message id seen before. Turns the WAHA payload into { messageId, from, type, text, location, media }.\nconst event = $input.first().json.body || {};\nif (event.event !== 'message') return [];\nconst p = event.payload || {};\nconst from = String(p.from || '');\nif (!p.id || p.fromMe || !from.endsWith('@c.us')) return []; // groups @g.us, status@broadcast, @newsletter, ...\n\n// Duplicates (WAHA retries a webhook it thinks failed): remember the last 300 ids.\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nif (store.seen.includes(p.id)) return [];\nstore.seen = [...store.seen, p.id].slice(-300);\n\nconst pin = p.location || (p._data && p._data.type === 'location' ? { latitude: p._data.lat, longitude: p._data.lng, description: p._data.loc } : null);\nlet type = 'text';\nif (pin && pin.latitude != null && pin.longitude != null) type = 'location';\nelse if (p.hasMedia) {\n  const mime = String((p.media && p.media.mimetype) || '');\n  type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document';\n}\nconst message = { messageId: String(p.id), from, type, text: type === 'location' ? '' : String(p.body || '').slice(0, 4096) };\nif (type === 'location') {\n  const [name, ...rest] = String(pin.description || '').split('\\n');\n  message.location = { latitude: Number(pin.latitude), longitude: Number(pin.longitude), name: name || '', address: rest.join(', ') };\n}\nif (p.hasMedia) message.media = { url: String((p.media && p.media.url) || ''), mimetype: String((p.media && p.media.mimetype) || '') };\nreturn [{ json: message }];\n"
+        "jsCode": "// Keeps only new messages from a person: not ours, not a group, status broadcast or channel, not a\n// message id seen before. Turns the WAHA payload into { messageId, from, type, text, location, media }.\nconst event = $input.first().json.body || {};\nif (event.event !== 'message') return [];\nconst p = event.payload || {};\nconst from = String(p.from || '');\nif (!p.id || p.fromMe || !/@(c\\.us|lid)$/.test(from)) return []; // groups @g.us, status@broadcast, @newsletter, ...\n// An @lid sender (WhatsApp private id) is turned into the phone number by the next nodes.\n\n// Duplicates (WAHA retries a webhook it thinks failed): remember the last 300 ids.\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nif (store.seen.includes(p.id)) return [];\nstore.seen = [...store.seen, p.id].slice(-300);\n\nconst pin = p.location || (p._data && p._data.type === 'location' ? { latitude: p._data.lat, longitude: p._data.lng, description: p._data.loc } : null);\nlet type = 'text';\nif (pin && pin.latitude != null && pin.longitude != null) type = 'location';\nelse if (p.hasMedia) {\n  const mime = String((p.media && p.media.mimetype) || '');\n  type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document';\n}\nconst message = { messageId: String(p.id), from, type, text: type === 'location' ? '' : String(p.body || '').slice(0, 4096) };\nif (type === 'location') {\n  const [name, ...rest] = String(pin.description || '').split('\\n');\n  message.location = { latitude: Number(pin.latitude), longitude: Number(pin.longitude), name: name || '', address: rest.join(', ') };\n}\nif (p.hasMedia) message.media = { url: String((p.media && p.media.url) || ''), mimetype: String((p.media && p.media.mimetype) || '') };\nreturn [{ json: message }];\n"
       }
     },
     {
@@ -62,7 +62,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
+        1120,
         200
       ],
       "parameters": {
@@ -89,7 +89,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        720,
+        1340,
         200
       ],
       "parameters": {
@@ -103,7 +103,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        960,
+        1560,
         200
       ],
       "parameters": {
@@ -182,6 +182,82 @@
           "waitForSubWorkflow": true
         }
       }
+    },
+    {
+      "id": "5b1d0a52-6c1e-4a53-9d0e-0a1b2c3d4e01",
+      "name": "Private id (@lid)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b1d0a52-0001-4f00-9000-privateid001",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "@lid",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1d0a52-6c1e-4a53-9d0e-0a1b2c3d4e02",
+      "name": "Look up phone in WAHA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.WAHA_URL }}/api/{{ $env.WAHA_SESSION || 'default' }}/lids/{{ encodeURIComponent($json.from) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "5b1d0a52-6c1e-4a53-9d0e-0a1b2c3d4e03",
+      "name": "Use the phone number",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Puts the phone number from WAHA in place of the private id, so the backend knows the customer and\n// the reply goes to the right chat. No number = a visible error instead of a silently lost message.\nconst pn = String($input.first().json.pn || '');\nif (!/^\\d{8,15}@c\\.us$/.test(pn)) throw new Error('WAHA has no phone number for this private id (@lid), so the message was not answered.');\nreturn [{ json: { ...$('Filter and prepare').first().json, from: pn } }];\n"
+      }
     }
   ],
   "connections": {
@@ -200,7 +276,7 @@
       "main": [
         [
           {
-            "node": "Ask the backend",
+            "node": "Private id (@lid)?",
             "type": "main",
             "index": 0
           }
@@ -223,6 +299,46 @@
         [
           {
             "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Private id (@lid)?": {
+      "main": [
+        [
+          {
+            "node": "Look up phone in WAHA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask the backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look up phone in WAHA": {
+      "main": [
+        [
+          {
+            "node": "Use the phone number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use the phone number": {
+      "main": [
+        [
+          {
+            "node": "Ask the backend",
             "type": "main",
             "index": 0
           }

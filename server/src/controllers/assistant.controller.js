@@ -10,6 +10,7 @@ import { verifyChatwootWebhook } from '../utils/chatwootWebhook.js';
 import { processChatwootWhatsAppWebhook } from '../services/chatwootWhatsapp.js';
 import {
   MAX_CHAT_MESSAGES,
+  HUMAN_PATTERN,
   buildCustomerContext,
   chatwootIdentityFor,
   generateAssistantReply,
@@ -83,6 +84,8 @@ export async function sendAssistantMessage(req, res) {
         attemptedSteps: answer.attemptedSteps,
         reason: answer.escalationReason || 'The customer requested support.',
         needsTechnician: answer.needsTechnician || answer.safetyRelated,
+        safetyRelated: answer.safetyRelated,
+        wantsHuman: HUMAN_PATTERN.test(question),
         relatedOrderCode: knownOrder?.orderCode || '',
       }
     : undefined;
@@ -115,6 +118,8 @@ export async function escalateAssistant(req, res) {
     escalationReason: pending.reason,
     channel: 'bot',
     needsTechnician: Boolean(pending.needsTechnician),
+    safetyReported: Boolean(pending.safetyRelated),
+    handoff: Boolean(pending.wantsHuman),
   });
   session.escalated = true;
   session.escalationReason = pending.reason;

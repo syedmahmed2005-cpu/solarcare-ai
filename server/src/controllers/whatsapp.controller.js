@@ -15,7 +15,7 @@ import Setting from '../models/Setting.js';
 import { config } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { normalizePkPhone, isValidPkMobile, pkDateString, escapeRegex, runInBackground } from '../utils/helpers.js';
-import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES } from '../services/assistant.js';
+import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES, HUMAN_PATTERN } from '../services/assistant.js';
 import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
 import { routeFlow, pickLanguage, activeFlow, isFlowExpired, STEP_FLOWS } from '../services/whatsappFlows.js';
@@ -32,6 +32,24 @@ const MODES = ['dry-run', 'live'];
 // one digit repeated, or 123456789-style sequences after the 923 prefix.
 export function isPlaceholderNumber(phone) {
   return /^923(0{6}\d{3}|(\d)\2{8}|123456789|012345678)$/.test(phone);
+}
+
+// Phone numbers the seed scripts made up (923451140xxx). They are valid mobile numbers that may
+// belong to strangers, so they work in dry-run but never get a real message.
+export function isDemoNumber(phone) {
+  return /^923451140\d{3}$/.test(phone);
+}
+
+// Why a message may not be sent (the first rule that fails), or null. An empty allowlist means no
+// restriction; with numbers in it, live mode sends only to those.
+export function sendBlockReason({ to, mode, event = '', optedOut = false, allowlist = [], sentToday = 0, dailyCap = Infinity }) {
+  if (!isValidPkMobile(to)) return 'invalid_number';
+  if (isPlaceholderNumber(to)) return 'placeholder_number';
+  if (mode !== 'dry-run' && isDemoNumber(to)) return 'demo_number';
+  if (event !== 'whatsapp_opt_out' && optedOut) return 'opted_out';
+  if (mode !== 'dry-run' && allowlist.length && !allowlist.map(normalizePkPhone).includes(to)) return 'not_on_allowlist';
+  if (sentToday >= dailyCap) return 'daily_cap_reached';
+  return null;
 }
 
 // "923001234567" -> "+92 300 ***4567" for lists (full numbers stay in the database).
@@ -51,8 +69,8 @@ const userByPhone = (phone) => User.findOne({ phone }, 'name role whatsappOptOut
 // =====================================================================
 
 // GET /api/internal/whatsapp/can-send?to=923XXXXXXXXX&mode=dry-run|live — may this number get a
-// message? Checks the format, placeholder numbers, opt-out, the allowlist (live only) and the
-// daily cap (per mode). An unknown mode is treated as live, the stricter case.
+// message? Checks the format, placeholder numbers, demo numbers (live only), opt-out, the allowlist
+// (live only, when it is not empty) and the daily cap (per mode). An unknown mode is treated as live, the stricter case.
 // The STOP confirmation (event whatsapp_opt_out) is the one message an opted-out number still gets.
 export async function canSend(req, res) {
   const mode = req.query.mode === 'dry-run' ? 'dry-run' : 'live';
@@ -62,17 +80,12 @@ export async function canSend(req, res) {
   const sentToday = await Notification.countDocuments({ channel: 'whatsapp', mode, status: 'sent', createdAt: { $gte: startOfPkDay() } });
   const user = isValidPkMobile(to) ? await userByPhone(to) : null;
 
-  // The first rule that fails decides the answer.
-  let reason = null;
-  if (!isValidPkMobile(to)) reason = 'invalid_number';
-  else if (isPlaceholderNumber(to)) reason = 'placeholder_number';
-  else if (event !== 'whatsapp_opt_out' && (await isOptedOut(to, user))) reason = 'opted_out';
-  else if (mode === 'live' && !config.whatsapp.allowlist.map(normalizePkPhone).includes(to)) reason = 'not_on_allowlist';
-  else if (sentToday >= dailyCap) reason = 'daily_cap_reached';
+  const reason = sendBlockReason({ to, mode, event, optedOut: await isOptedOut(to, user), allowlist: config.whatsapp.allowlist, sentToday, dailyCap });
 
   const messages = {
     invalid_number: 'Not a Pakistani mobile number (923XXXXXXXXX).',
     placeholder_number: 'This is a demo/placeholder number.',
+    demo_number: 'This number was made up for the demo data, so it never gets a real message.',
     opted_out: 'The customer opted out of WhatsApp messages.',
     not_on_allowlist: 'Live mode only sends to numbers in WHATSAPP_ALLOWLIST.',
     daily_cap_reached: `The daily cap of ${dailyCap} ${mode} messages is reached.`,
@@ -207,7 +220,6 @@ const STOP_PATTERN = /^(stop|unsubscribe|stop messages|band karo|bund karo|بن�
 const START_PATTERN = /^(start|subscribe|unstop|resume|shuru karo|شروع کریں|شروع کرو)$/i;
 const CONFIRM_PATTERN = /^(1|confirm|confirmed|i confirm|confirm visit|confirm the visit|ok confirm|yes confirm|haan confirm|تصدیق|تصدیق کریں)$/i;
 const CHANGE_PATTERN = /^(2|another time|other time|change|change time|change the time|reschedule|dusra time|doosra time|dusra waqt|time change|وقت تبدیل کریں|دوسرا وقت)\b/i;
-const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative|customer care|talk to (someone|support|staff)|speak to (someone|support|staff)|call me|kisi (insaan|banday|bande) se|insaan se baat)\b|انسان سے بات|کسی سے بات/i;
 const ACCOUNT_QUESTION_PATTERN = /\b(order|warranty|payment|paid|ticket|visit|installation|receipt|my system|mera|meri)\b/i;
 
 // Fixed WhatsApp replies in English, Roman Urdu and Urdu (the Gemini answers follow the customer's language by themselves).
@@ -405,7 +417,9 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
       return { lines: [REPLIES.ticketExisting[lang](open.ticketId)], ticketId: open.ticketId, existing: true };
     }
   }
-  const { ticket, duplicate } = await createTicketFromBot({
+  // An unpaid balance refuses a normal ticket: the customer is told why (never a silent failure).
+  // "agent" / asking for a person and safety reports are always allowed.
+  const created = await createTicketFromBot({
     customerId: user._id,
     orderId: order.id,
     category,
@@ -414,7 +428,14 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     escalationReason: answer.escalationReason || (wantsHuman ? 'The customer asked on WhatsApp to talk to a person.' : 'Escalated by the WhatsApp assistant.'),
     channel: 'whatsapp',
     needsTechnician: Boolean(answer.needsTechnician || answer.safetyRelated),
+    safetyReported: Boolean(answer.safetyRelated),
+    handoff: Boolean(wantsHuman),
+  }).catch((err) => {
+    if (!err.walletBalance) throw err;
+    return { walletBalance: err.walletBalance };
   });
+  if (created.walletBalance) return { lines: [say(lang, 'walletBlocked', created.walletBalance, clientLink('/customer/wallet'))], walletBlocked: true };
+  const { ticket, duplicate } = created;
   session.ticket = ticket._id;
   session.escalated = true;
   session.escalationReason = answer.escalationReason || 'Customer asked for a person on WhatsApp.';
@@ -583,6 +604,7 @@ export async function handleInbound(req, res) {
   const wantsHuman = HUMAN_PATTERN.test(text);
   const escalate = !answer.outOfScope && (answer.escalationNeeded || answer.safetyRelated || wantsHuman);
   let extra = {};
+  let walletBlocked = false;
   const lines = [answer.answer];
 
   if (user && escalate) {
@@ -590,6 +612,7 @@ export async function handleInbound(req, res) {
     lines[0] = answer.answer.replace(/\n*[^\n]*\b(would you like|shall i|should i|do you want|kya main|kya aap chahte)\b[^\n]*\?\s*$/i, '').trim() || answer.answer;
     const result = await escalateFromWhatsapp({ user, session, answer, text, orders, knownOrder, wantsHuman, lang, support });
     lines.push('', ...result.lines);
+    walletBlocked = Boolean(result.walletBlocked);
     extra = { ticketId: result.ticketId || null, duplicateTicket: Boolean(result.duplicate || result.existing), visitBooked: Boolean(result.visitBooked) };
   } else if (!user) {
     if (escalate) lines.push('', REPLIES.guestSupport[lang](support));
@@ -599,8 +622,8 @@ export async function handleInbound(req, res) {
   // After a question in the middle of a flow, the open step is asked again; a new chat learns about the menu.
   if (routed?.resumeText) lines.push('', routed.resumeText);
   else if (isNewChat) lines.push('', say(lang, 'menuHint'));
-  replies.push({ to: phone, text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), event: escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
-  return finish(user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
+  replies.push({ to: phone, text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), event: walletBlocked ? 'wallet_blocked' : escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
+  return finish(walletBlocked ? 'wallet_blocked' : user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
     ...extra,
     bot: { safetyRelated: Boolean(answer.safetyRelated), escalationNeeded: Boolean(answer.escalationNeeded), outOfScope: Boolean(answer.outOfScope), category: answer.category, wantsHuman },
   });
@@ -610,8 +633,9 @@ export async function handleInbound(req, res) {
 // Admin interface: WhatsApp Simulator (tests the real inbound path without a phone)
 // =====================================================================
 
-// Simulated WAHA message ids look like real ones: false_923XXXXXXXXX@c.us_SIM<hex>.
-const SIMULATED_ID_PATTERN = /^false_(92\d{10})@c\.us_SIM[0-9A-F]{16}$/;
+// Simulated WAHA message ids look like real ones: false_923XXXXXXXXX@c.us_SIM<hex>, or
+// false_<digits>@lid_SIM<hex> for a sender WhatsApp shows by a private id instead of the number.
+const SIMULATED_ID_PATTERN = /^false_\d{8,20}@(?:c\.us|lid)_SIM[0-9A-F]{16}$/;
 
 // Masks an email address for lists ("syed...@gmail.com" -> "sye***@gmail.com").
 const maskEmail = (email = '') => email.replace(/^(.{3}).*(@.*)$/, '$1***$2');
@@ -628,21 +652,24 @@ export async function simulatorOptions(req, res) {
   });
 }
 
-// POST /api/admin/whatsapp/simulate { customerId | phone, type: text|location, text, latitude, longitude, name, address }
+// POST /api/admin/whatsapp/simulate { customerId | phone | lid, type: text|location, text, latitude, longitude, name, address }
 // Posts a WAHA-shaped "message" event to the n8n "WhatsApp Inbound" webhook, so the whole real
-// path runs: n8n filters -> backend bot -> Send WhatsApp (dry-run outbox).
+// path runs: n8n filters -> backend bot -> Send WhatsApp (dry-run outbox). With `lid` (a WhatsApp
+// private id, 123456789@lid) n8n first looks up the phone number in WAHA, like for a real message.
 export async function simulateInbound(req, res) {
   const { customerId, type, text, latitude, longitude, name, address } = req.body;
+  const lid = String(req.body.lid || '').replace(/@lid$/i, '');
   let phone = normalizePkPhone(String(req.body.phone || ''));
   if (customerId) {
     const customer = await User.findOne({ _id: customerId, role: 'customer' }, 'phone').lean();
     if (!customer?.phone) throw ApiError.badRequest('This customer has no WhatsApp number', [{ field: 'customerId', message: 'No WhatsApp number' }]);
     phone = customer.phone;
   }
-  if (!isValidPkMobile(phone)) throw ApiError.badRequest('Enter a Pakistani mobile number (03XXXXXXXXX)', [{ field: 'phone', message: 'Not a valid mobile number' }]);
+  if (!lid && !isValidPkMobile(phone)) throw ApiError.badRequest('Enter a Pakistani mobile number (03XXXXXXXXX)', [{ field: 'phone', message: 'Not a valid mobile number' }]);
   if (!config.n8nWebhookBase) throw new ApiError(503, 'N8N_WEBHOOK_BASE is not set, so the simulator cannot reach n8n');
 
-  const messageId = `false_${phone}@c.us_SIM${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
+  const sender = lid ? `${lid}@lid` : `${phone}@c.us`;
+  const messageId = `false_${sender}_SIM${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
   const event = {
     id: `evt_sim_${crypto.randomBytes(6).toString('hex')}`,
     timestamp: Date.now(),
@@ -652,7 +679,7 @@ export async function simulateInbound(req, res) {
     payload: {
       id: messageId,
       timestamp: Math.floor(Date.now() / 1000),
-      from: `${phone}@c.us`,
+      from: sender,
       fromMe: false,
       to: 'solarcare@c.us',
       body: type === 'location' ? '' : text,
@@ -677,25 +704,24 @@ export async function simulateInbound(req, res) {
       ? 'The n8n "WhatsApp Inbound" workflow is not active (webhook /webhook/waha-inbound not found).'
       : `n8n answered HTTP ${response.status}`);
   }
-  res.status(201).json({ success: true, messageId, sentAt, to: maskNumber(phone), payload: event });
+  res.status(201).json({ success: true, messageId, sentAt, to: lid ? `${lid}@lid` : maskNumber(phone), payload: event });
 }
 
 // GET /api/admin/whatsapp/simulate/:messageId?since=ISO — what happened to a simulated message: did
 // the backend receive it (and how it was handled), the conversation since then, and every WhatsApp
 // outbox entry and email logged since it was sent (bot replies, technician forward, support alerts).
 export async function simulateResult(req, res) {
-  const match = SIMULATED_ID_PATTERN.exec(String(req.params.messageId));
-  if (!match) throw ApiError.notFound('Simulated message not found');
-  const phone = match[1];
+  const messageId = String(req.params.messageId);
+  if (!SIMULATED_ID_PATTERN.test(messageId)) throw ApiError.notFound('Simulated message not found');
   const since = new Date(String(req.query.since || ''));
   const from = Number.isNaN(since.getTime()) ? new Date(Date.now() - 120000) : since;
 
   const [session, outbox, emails] = await Promise.all([
-    ChatSession.findOne({ channel: 'whatsapp', phone }, 'recentInbound messages ticket flow language').populate('ticket', 'ticketId').lean(),
+    ChatSession.findOne({ channel: 'whatsapp', 'recentInbound.id': messageId }, 'phone recentInbound messages ticket flow language').populate('ticket', 'ticketId').lean(),
     Notification.find({ channel: 'whatsapp', createdAt: { $gte: from } }).sort({ createdAt: 1 }).populate('user', 'name role').lean(),
     Notification.find({ channel: 'email', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
   ]);
-  const inbound = session?.recentInbound?.find((m) => m.id === req.params.messageId);
+  const inbound = session?.recentInbound?.find((m) => m.id === messageId);
   res.json({
     success: true,
     received: Boolean(inbound),
@@ -714,7 +740,7 @@ export async function simulateResult(req, res) {
       createdAt: m.createdAt,
       event: m.type,
       to: maskNumber(m.to),
-      toSender: m.to === phone,
+      toSender: Boolean(session) && m.to === session.phone,
       recipientName: m.user?.name || null,
       recipientRole: m.user?.role || null,
       text: m.text || '',

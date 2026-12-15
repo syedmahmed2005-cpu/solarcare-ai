@@ -115,21 +115,45 @@ async function classify({ category, description, openTickets }) {
   }
 }
 
+// The customer's unpaid balance over all active orders (0 = everything is paid).
+async function unpaidBalance(customerId) {
+  const orders = await Order.find({ customer: customerId, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment').lean();
+  const wallet = walletSummary(orders);
+  return wallet.settled ? 0 : wallet.totalRemaining;
+}
+
+// Refusal of a normal ticket for an unpaid balance. `walletBalance` lets the WhatsApp bot explain it in the chat's language.
+function walletError(balance) {
+  const error = ApiError.forbidden(`Please clear your wallet balance of PKR ${Math.round(balance).toLocaleString('en-PK')} before submitting a complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported.`);
+  error.walletBalance = balance;
+  return error;
+}
+
+/**
+ * Wallet rule, checked before the customer answers more questions (WhatsApp booking): an unpaid
+ * balance blocks a normal ticket, never a safety report. Gemini is asked only when money is due.
+ * @returns {Promise<{ blockedBalance: number, safetyRelated: boolean }>}
+ */
+export async function checkWalletRule({ customerId, category, description }) {
+  const balance = await unpaidBalance(customerId);
+  if (!balance) return { blockedBalance: 0, safetyRelated: false };
+  const safetyRelated = category === 'wiring' || SAFETY_KEYWORDS.test(description)
+    || (await classify({ category, description, openTickets: [] })).safetyRelated;
+  return { blockedBalance: safetyRelated ? 0 : balance, safetyRelated };
+}
+
 /**
  * Creates a ticket, or links the report to an existing open ticket when it is a duplicate.
  * @returns {Promise<{ ticket, duplicate: boolean, reason?: string }>}
  */
 // `address` (instead of orderId) is for a system SolarCare did not install; autoBook = false leaves
 // the visit to the caller (the WhatsApp booking books the time the customer chose).
-export async function createTicket({ customerId, orderId, address = null, category, description, photos = [], source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false, autoBook = true }) {
+// Wallet rule: an unpaid balance refuses a normal ticket. Safety reports (safetyReported = the bot or
+// the booking already found a danger) and a handoff to a person (handoff) are always allowed.
+// uploadPhotos() is called only for an accepted report, so a refused one leaves no files behind.
+export async function createTicket({ customerId, orderId, address = null, category, description, photos = [], uploadPhotos = null, source = 'web', attemptedSteps = [], escalationReason = '', needsTechnician = false, autoBook = true, safetyReported = false, handoff = false }) {
   const order = orderId ? await Order.findOne({ _id: orderId, customer: customerId }) : null;
   if (!order && (orderId || !address?.line1)) throw ApiError.badRequest('Choose one of your orders', [{ field: 'orderId', message: 'Choose one of your orders' }]);
-
-  const customerOrders = await Order.find({ customer: customerId, status: { $ne: 'cancelled' } }, 'orderId status totalAmount advanceAmount payment').lean();
-  const wallet = walletSummary(customerOrders);
-  if (!wallet.settled) {
-    throw ApiError.forbidden(`Please clear your wallet balance of PKR ${Math.round(wallet.totalRemaining).toLocaleString('en-PK')} before submitting a complaint.`);
-  }
 
   // Open tickets for the same order (or, without an order, the same customer) in the last 7 days (for both duplicate checks).
   const since = new Date(Date.now() - DUPLICATE_WINDOW_DAYS * DAY_MS);
@@ -142,8 +166,17 @@ export async function createTicket({ customerId, orderId, address = null, catego
     openTickets: recentOpen.map((t) => ({ ticketId: t.ticketId, category: t.category, summary: t.aiSummary || t.description.slice(0, 160) })),
   });
   // Wiring / electrical complaints are always safety-related (category rule).
-  const safetyRelated = result.safetyRelated || category === 'wiring';
-  const safetyReason = result.safetyReason || (category === 'wiring' ? 'Wiring / electrical faults can cause shocks or fire.' : '');
+  const safetyRelated = result.safetyRelated || category === 'wiring' || safetyReported;
+  const safetyReason = result.safetyReason
+    || (category === 'wiring' ? 'Wiring / electrical faults can cause shocks or fire.' : safetyReported ? 'The customer reported a possible danger in the chat.' : '');
+
+  if (!safetyRelated) {
+    const balance = await unpaidBalance(customerId);
+    if (balance && !handoff) throw walletError(balance);
+    // A handoff with money due reaches the team, but does not book a technician by itself.
+    if (balance) needsTechnician = false;
+  }
+  if (uploadPhotos) photos = await uploadPhotos();
 
   // 1. Duplicate: link the report to the existing ticket instead of creating a new one.
   const duplicate = sameCategory || recentOpen.find((t) => t.ticketId === result.duplicateOf);
@@ -414,7 +447,7 @@ export async function autoBookVisit(ticket) {
 // For the chatbot (Day 3): opens a ticket for a case the bot could not resolve, with the steps
 // the customer already tried and the AI escalation reason (shown to support and in the alert).
 // needsTechnician = true books a visit automatically (like a safety ticket).
-export function createTicketFromBot({ customerId, orderId, category = 'other', description, attemptedSteps = [], escalationReason, channel = 'bot', needsTechnician = false }) {
+export function createTicketFromBot({ customerId, orderId, category = 'other', description, attemptedSteps = [], escalationReason, channel = 'bot', needsTechnician = false, safetyReported = false, handoff = false }) {
   return createTicket({
     customerId,
     orderId,
@@ -424,5 +457,7 @@ export function createTicketFromBot({ customerId, orderId, category = 'other', d
     attemptedSteps,
     escalationReason,
     needsTechnician,
+    safetyReported,
+    handoff,
   });
 }

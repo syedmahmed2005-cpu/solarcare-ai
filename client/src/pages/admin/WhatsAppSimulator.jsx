@@ -28,6 +28,8 @@ const HANDLED_LABELS = {
   rate_limited: 'Rate limited (over 20 messages in an hour)',
   duplicate: 'Duplicate message id (ignored)',
   menu: 'Main menu shown',
+  wallet_blocked: 'Unpaid balance: no normal ticket, reason explained to the customer',
+  unknown_number: 'Ignored: not a Pakistani mobile number',
   booking_started: 'Technician booking started',
   booking_done: 'Technician booking finished',
   rating_saved: 'Rating saved, review asked',
@@ -115,6 +117,7 @@ export default function AdminWhatsAppSimulator() {
   const [senderMode, setSenderMode] = useState('customer');
   const [customerId, setCustomerId] = useState('');
   const [phone, setPhone] = useState('');
+  const [lid, setLid] = useState('');
   const [text, setText] = useState('');
   const [pin, setPin] = useState(DEFAULT_PIN);
   const [showPin, setShowPin] = useState(false);
@@ -126,7 +129,7 @@ export default function AdminWhatsAppSimulator() {
   const pollRef = useRef(null);
   const threadEnd = useRef(null);
 
-  const senderKey = senderMode === 'customer' ? customerId : phone.trim();
+  const senderKey = { customer: customerId, number: phone.trim(), lid: lid.trim() }[senderMode];
   const customer = options?.customers.find((c) => String(c.id) === customerId);
 
   // A new sender starts an empty thread.
@@ -177,14 +180,14 @@ export default function AdminWhatsAppSimulator() {
   // Sends one simulated message (text or location pin) through n8n.
   const send = async (message) => {
     if (!senderKey) {
-      setError(senderMode === 'customer' ? 'Choose a customer first.' : 'Enter a mobile number first.');
+      setError({ customer: 'Choose a customer first.', number: 'Enter a mobile number first.', lid: 'Enter a WhatsApp private id first.' }[senderMode]);
       return;
     }
     setError('');
     setSending(true);
     clearTimeout(pollRef.current);
     try {
-      const body = { ...(senderMode === 'customer' ? { customerId } : { phone: phone.trim() }), ...message };
+      const body = { ...{ customer: { customerId }, number: { phone: phone.trim() }, lid: { lid: lid.trim() } }[senderMode], ...message };
       const res = await api('/admin/whatsapp/simulate', { method: 'POST', body });
       const shown = message.type === 'location' ? `📍 Location pin ${message.latitude}, ${message.longitude}${message.address ? ` (${message.address})` : ''}` : message.text;
       setThread((t) => [...t, { id: res.messageId, side: 'me', text: shown, at: res.sentAt }]);
@@ -222,28 +225,35 @@ export default function AdminWhatsAppSimulator() {
           <div className="card space-y-3 p-4">
             <p className="label-caps">Sender</p>
             <div className="flex gap-2" role="radiogroup" aria-label="Sender type">
-              {[['customer', 'Customer'], ['number', 'Any number']].map(([value, label]) => (
+              {[['customer', 'Customer'], ['number', 'Any number'], ['lid', 'Private ID']].map(([value, label]) => (
                 <button key={value} type="button" role="radio" aria-checked={senderMode === value} onClick={() => setSenderMode(value)}
                   className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold ring-1 ${senderMode === value ? 'bg-leaf-500/15 text-leaf-fg ring-leaf-500/30' : 'text-mist-300 ring-white/10 hover:bg-white/5'}`}>
                   {label}
                 </button>
               ))}
             </div>
-            {senderMode === 'customer' ? (
+            {senderMode === 'lid' && (
+              <input className="input" placeholder="123456789012345@lid" value={lid}
+                onChange={(e) => setLid(e.target.value)} onBlur={() => { setThread([]); setResult(null); }} aria-label="WhatsApp private ID" />
+            )}
+            {senderMode === 'customer' && (
               <select className="input" value={customerId} onChange={(e) => setCustomerId(e.target.value)} aria-label="Customer">
                 <option value="">Choose a customer…</option>
                 {options.customers.map((c) => (
                   <option key={c.id} value={c.id}>{c.name} · {c.phone}{c.optedOut ? ' · opted out' : ''}</option>
                 ))}
               </select>
-            ) : (
+            )}
+            {senderMode === 'number' && (
               <input className="input" placeholder="03XX XXXXXXX or 923XXXXXXXXX" value={phone} inputMode="tel"
                 onChange={(e) => setPhone(e.target.value)} onBlur={() => { setThread([]); setResult(null); }} aria-label="Mobile number" />
             )}
             <p className="text-xs text-mist-500">
-              {senderMode === 'customer'
-                ? 'The bot identifies the customer by this number and can use their orders, warranty and tickets.'
-                : 'An unknown number is a guest: general answers from the knowledge base and an invitation to register.'}
+              {{
+                customer: 'The bot identifies the customer by this number and can use their orders, warranty and tickets.',
+                number: 'An unknown number is a guest: general answers from the knowledge base and an invitation to register.',
+                lid: 'WhatsApp often shows a sender as a private ID (@lid). n8n looks up the phone number in WAHA first, so use an ID of someone who has messaged the SolarCare number.',
+              }[senderMode]}
             </p>
           </div>
 
@@ -252,7 +262,7 @@ export default function AdminWhatsAppSimulator() {
               <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-leaf-500 to-leaf-600 text-ink"><Bot className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="font-semibold text-white">SolarCare WhatsApp</p>
-                <p className="truncate text-xs text-mist-400">{senderMode === 'customer' ? (customer ? `Chatting as ${customer.name}` : 'Choose a sender') : phone.trim() ? `Chatting as ${phone.trim()}` : 'Enter a number'}</p>
+                <p className="truncate text-xs text-mist-400">{senderMode === 'customer' ? (customer ? `Chatting as ${customer.name}` : 'Choose a sender') : senderKey ? `Chatting as ${senderKey}` : 'Enter a sender'}</p>
               </div>
               {polling && <span className="ml-auto text-xs text-solar-fg">waiting for n8n…</span>}
             </div>

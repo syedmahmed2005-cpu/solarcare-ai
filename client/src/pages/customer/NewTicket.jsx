@@ -76,11 +76,11 @@ export default function NewTicket() {
         </Alert>
       )}
       {wallet.data?.wallet && !wallet.data.wallet.settled && (
-        <Alert type="info">
-          Please clear your wallet balance before submitting a complaint. <Link to="/customer/wallet" className="font-semibold underline">Open wallet</Link>
+        <Alert type="info" className="mb-5 max-w-3xl">
+          Please clear your wallet balance before submitting a normal complaint. Safety problems (sparks, smoke, burning smell, electric shock) can always be reported below. <Link to="/customer/wallet" className="font-semibold underline">Open wallet</Link>
         </Alert>
       )}
-      {list.length > 0 && wallet.data?.wallet?.settled && (
+      {list.length > 0 && wallet.data?.wallet && (
         <form onSubmit={submit} className="card max-w-3xl space-y-5" noValidate>
           {message && <Alert type="error">{message}</Alert>}
 

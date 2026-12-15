@@ -5,6 +5,9 @@
 // Flow prompts exist in two languages; an Urdu-script chat ('ur') uses Roman Urdu.
 export const flowLanguage = (lang) => (lang === 'en' ? 'en' : 'roman');
 
+// 1912105 -> "1,912,105".
+const money = (amount) => Math.round(amount).toLocaleString('en-PK');
+
 const TEXTS = {
   // ----- Main menu and global commands -----
   welcome: {
@@ -241,6 +244,13 @@ const TEXTS = {
     roman: (link) => `Ticket yahan dekhein: ${link}`,
   },
 
+  // ----- Unpaid balance: no normal service ticket, but always an explanation -----
+  walletBlocked: {
+    en: (balance, link) => `I am sorry, I cannot open a service request right now because your SolarCare account has an unpaid balance of PKR ${money(balance)}. Once it is paid, we will be happy to arrange the service. See and pay your balance here: ${link}\n\nIf there is any danger (sparks, smoke, burning smell or electric shock), tell me right away and we will help at once. To talk to our team, reply *agent*.`,
+    roman: (balance, link) => `Maazrat, main abhi service request nahi khol sakta kyun ke aap ke SolarCare account mein PKR ${money(balance)} ki raqam baqi hai. Adaigi ke baad hum khushi se service ka intezam karenge. Apna balance yahan dekhein aur ada karein: ${link}\n\nAgar koi khatra hai (chingari, dhuwan, jalne ki boo ya current lagna) to foran batayein, hum fori madad karenge. Hamari team se baat ke liye *agent* bhejein.`,
+    ur: (balance, link) => `معذرت، میں ابھی سروس کی درخواست نہیں کھول سکتا کیونکہ آپ کے سولر کیئر اکاؤنٹ میں PKR ${money(balance)} کی رقم باقی ہے۔ ادائیگی کے بعد ہم خوشی سے سروس کا انتظام کریں گے۔ اپنا بیلنس یہاں دیکھیں اور ادا کریں: ${link}\n\nاگر کوئی خطرہ ہے (چنگاری، دھواں، جلنے کی بو یا کرنٹ لگنا) تو فوراً بتائیں، ہم فوری مدد کریں گے۔ ہماری ٹیم سے بات کے لیے *agent* بھیجیں۔`,
+  },
+
   // ----- Rating in the chat (the request itself is sent by the n8n "Rating Requests" workflow) -----
   rateHint: {
     en: 'Please reply with a number from 1 (poor) to 5 (excellent) to rate the service.',
@@ -284,10 +294,11 @@ const TEXTS = {
   flowRating: { en: 'your rating', roman: 'aap ki rating' },
 };
 
-// The text for `key` in the chat's language (functions are called with the given values).
+// The text for `key` in the chat's language (functions are called with the given values). A text with
+// its own Urdu version uses it; the others fall back to Roman Urdu.
 export function say(lang, key, ...args) {
   const entry = TEXTS[key];
   if (!entry) throw new Error(`Unknown WhatsApp text: ${key}`);
-  const text = entry[flowLanguage(lang)];
+  const text = entry[lang] || entry[flowLanguage(lang)];
   return typeof text === 'function' ? text(...args) : text;
 }

@@ -1,0 +1,69 @@
+// Tests for the WhatsApp sending rules (can-send), the wallet rule (an unpaid balance refuses a
+// normal ticket, never a safety report or a handoff) and the @lid step of the n8n inbound workflow.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import Order from '../src/models/Order.js';
+import { sendBlockReason } from '../src/controllers/whatsapp.controller.js';
+import { checkWalletRule } from '../src/services/tickets.js';
+import { say } from '../src/services/whatsappMessages.js';
+
+const REAL = '923211234567';
+const DEMO = '923451140001';
+
+test('an empty allowlist means no restriction in live mode', () => {
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live' }), null);
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live', allowlist: ['03211234567'] }), null);
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live', allowlist: ['923000000001'] }), 'not_on_allowlist');
+});
+
+test('made-up demo numbers never get a live message but work in dry-run', () => {
+  assert.equal(sendBlockReason({ to: DEMO, mode: 'live' }), 'demo_number');
+  assert.equal(sendBlockReason({ to: DEMO, mode: 'live', allowlist: [DEMO] }), 'demo_number');
+  assert.equal(sendBlockReason({ to: DEMO, mode: 'live', event: 'whatsapp_opt_out', optedOut: true }), 'demo_number');
+  assert.equal(sendBlockReason({ to: DEMO, mode: 'unknown' }), 'demo_number');
+  assert.equal(sendBlockReason({ to: DEMO, mode: 'dry-run' }), null);
+  assert.equal(sendBlockReason({ to: '923451141001', mode: 'live' }), null);
+});
+
+test('the other sending rules still apply', () => {
+  assert.equal(sendBlockReason({ to: '12345', mode: 'live' }), 'invalid_number');
+  assert.equal(sendBlockReason({ to: '923000000001', mode: 'dry-run' }), 'placeholder_number');
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live', optedOut: true }), 'opted_out');
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live', optedOut: true, event: 'whatsapp_opt_out' }), null);
+  assert.equal(sendBlockReason({ to: REAL, mode: 'live', sentToday: 50, dailyCap: 50 }), 'daily_cap_reached');
+});
+
+test('wallet rule: safety reports pass with an unpaid balance, a paid customer is never blocked', async (t) => {
+  const owes = (totalAmount) => t.mock.method(Order, 'find', () => ({ lean: async () => [{ status: 'completed', totalAmount, advanceAmount: 0, payment: {} }] }));
+  owes(5000);
+  assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'There are sparks near the inverter' }), { blockedBalance: 0, safetyRelated: true });
+  assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'wiring', description: 'loose cable' }), { blockedBalance: 0, safetyRelated: true });
+  owes(0);
+  assert.deepEqual(await checkWalletRule({ customerId: 'x', category: 'other', description: 'cleaning' }), { blockedBalance: 0, safetyRelated: false });
+});
+
+test('the unpaid balance is explained in the language of the chat', () => {
+  for (const [lang, word] of [['en', 'unpaid balance'], ['roman', 'raqam baqi'], ['ur', 'معذرت']]) {
+    const text = say(lang, 'walletBlocked', 1912105, 'https://site.test/customer/wallet');
+    assert.ok(text.includes(word) && text.includes('1,912,105') && text.includes('agent') && text.includes('/customer/wallet'));
+  }
+});
+
+test('n8n inbound keeps @c.us and @lid people, drops the rest, and uses the number from WAHA', () => {
+  const wf = JSON.parse(fs.readFileSync(new URL('../../automation/n8n-workflows/whatsapp-inbound.json', import.meta.url), 'utf8'));
+  const code = (name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
+  const filter = (payload, store = {}) => new Function('$input', '$getWorkflowStaticData', code('Filter and prepare'))(
+    { first: () => ({ json: { body: { event: 'message', payload } } }) }, () => store);
+  const message = (from, extra = {}) => ({ id: `false_${from}_A1`, from, body: 'Hi', ...extra });
+  assert.equal(filter(message('923211234567@c.us')).length, 1);
+  const [lid] = filter(message('150000000008301@lid'));
+  assert.equal(lid.json.from, '150000000008301@lid');
+  for (const from of ['120363000000@g.us', 'status@broadcast', '123@newsletter']) assert.equal(filter(message(from)).length, 0);
+  assert.equal(filter(message('150000000008301@lid', { fromMe: true })).length, 0);
+
+  const resolve = (pn) => new Function('$input', '$', code('Use the phone number'))({ first: () => ({ json: { pn } }) }, () => ({ first: () => lid }));
+  assert.equal(resolve('923211234567@c.us')[0].json.from, '923211234567@c.us');
+  assert.equal(resolve('923211234567@c.us')[0].json.text, 'Hi');
+  assert.throws(() => resolve(null), /no phone number/);
+});

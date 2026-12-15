@@ -42,7 +42,7 @@ const FLOWS = {};
 //   { error }                       stay on the step and send the hint
 //   { value, goto?, note? }         save the answer and go to the next step (or to `goto`)
 //   { reply: [texts] }              answer without leaving the step
-//   { end: [texts], next? }         the flow is finished; `next` = { name, answers, refs } starts another
+//   { end: [texts], handled?, next? } the flow is finished; `next` = { name, answers, refs } starts another
 export function defineFlow(name, definition) {
   FLOWS[name] = definition;
 }
@@ -216,7 +216,7 @@ async function runStep(ctx) {
     const finished = flow.name;
     clearFlow(session);
     if (result.next) return startStepFlow(ctx, result.next.name, { answers: result.next.answers, refs: result.next.refs, before: result.end });
-    return { handled: `${finished}_done`, texts: result.end };
+    return { handled: result.handled || `${finished}_done`, texts: result.end };
   }
 
   const steps = FLOWS[flow.name].steps;

@@ -12,7 +12,7 @@ import { pkDateString, pkDateFromString } from '../utils/helpers.js';
 import { defineFlow, setFlow, parseChoice, normalizeInput, looksLikeQuestion } from './whatsappFlows.js';
 import { saveReview, addReviewText, jobLabel, LOW_RATING_STARS } from './reviews.js';
 import { say } from './whatsappMessages.js';
-import { createTicket, bookServiceVisit, CATEGORY_LABELS, SAFETY_KEYWORDS, VISIT_SKILLS } from './tickets.js';
+import { createTicket, checkWalletRule, bookServiceVisit, CATEGORY_LABELS, SAFETY_KEYWORDS, VISIT_SKILLS } from './tickets.js';
 import { findFreeSlots, checkSlotFree, addDays, weekday, VISIT_WINDOWS, SERVICE_VISIT_HOURS } from './scheduling.js';
 import { pkWhen } from './events.js';
 
@@ -44,7 +44,8 @@ const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const guessCategory = (text) => CATEGORY_WORDS.find(([, pattern]) => pattern.test(text))?.[0] || 'other';
 
 // True when the booking is a safety case: it then gets the earliest visit, without asking a day.
-const isUrgent = (answers) => answers.category === 'wiring' || SAFETY_KEYWORDS.test(answers.issue || '');
+// answers.safety = Gemini found a danger while checking the wallet rule.
+const isUrgent = (answers) => Boolean(answers.safety) || answers.category === 'wiring' || SAFETY_KEYWORDS.test(answers.issue || '');
 
 // "2026-12-09" -> "Wed 9 Dec".
 const dayLabel = (ymd) => pkDateFromString(ymd).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
@@ -138,6 +139,21 @@ async function ensureWhatsAppCustomer(phone, name, address) {
   return user.save();
 }
 
+// End of a booking that is refused because of an unpaid balance: the reason, how to pay and how to get help.
+const walletEnd = (ctx, balance) => ({ end: [say(ctx.lang, 'walletBlocked', balance, ctx.link('/customer/wallet'))], handled: 'wallet_blocked' });
+
+// The wallet rule as soon as the problem is known, so nobody answers every question only to be refused
+// at the end. Returns the step result, marked urgent when it is a safety report, or the refusal.
+async function withWalletRule(ctx, category, issue, result) {
+  delete ctx.answers.safety;
+  if (!ctx.user) return result;
+  const { blockedBalance, safetyRelated } = await checkWalletRule({ customerId: ctx.user._id, category, description: issue });
+  if (blockedBalance) return walletEnd(ctx, blockedBalance);
+  if (!safetyRelated) return result;
+  ctx.answers.safety = true;
+  return { ...result, note: say(ctx.lang, 'bookUrgent') };
+}
+
 // "confirm" (or a chosen slot): finds the visit time, then creates the ticket and books the visit.
 // Returns the engine result: the list of other free times, or the end of the flow.
 async function completeBooking(ctx, chosen = null, noVisit = false) {
@@ -171,7 +187,7 @@ async function completeBooking(ctx, chosen = null, noVisit = false) {
   // 2. From here the booking is saved: the account (new numbers), the ticket and the visit.
   const customer = ctx.user || (await ensureWhatsAppCustomer(ctx.phone, a.name, address));
   ctx.session.customer = customer._id;
-  const { ticket, duplicate } = await createTicket({
+  const created = await createTicket({
     customerId: customer._id,
     orderId: order?._id,
     address: order ? null : address,
@@ -181,7 +197,13 @@ async function completeBooking(ctx, chosen = null, noVisit = false) {
     escalationReason: 'The customer booked a technician visit on WhatsApp.',
     needsTechnician: true,
     autoBook: urgent, // a safety case gets the earliest visit; otherwise the time the customer chose is booked below
+    safetyReported: urgent,
+  }).catch((err) => {
+    if (!err.walletBalance) throw err;
+    return { walletBalance: err.walletBalance };
   });
+  if (created.walletBalance) return walletEnd(ctx, created.walletBalance);
+  const { ticket, duplicate } = created;
   ctx.session.ticket = ticket._id;
 
   // A visit the ticket already has: booked at once for a safety case, or from an earlier report of the same problem.
@@ -227,12 +249,15 @@ defineFlow('booking', {
       ask: (ctx) => say(ctx.lang, 'bookCategory'),
       read: (ctx, input) => {
         const n = parseChoice(input, BOOKING_CATEGORIES.length);
-        if (n) return { value: BOOKING_CATEGORIES[n - 1] };
+        if (n) {
+          const value = BOOKING_CATEGORIES[n - 1];
+          return ctx.answers.issue ? withWalletRule(ctx, value, ctx.answers.issue, { value }) : { value };
+        }
         const described = SAFETY_KEYWORDS.test(input) || (input.split(/\s+/).length >= 4 && !looksLikeQuestion(input));
         if (!described) return { error: say(ctx.lang, 'bookCategoryHint') };
         ctx.answers.issue = input.slice(0, 1000);
         const category = guessCategory(input);
-        return { value: category, note: isUrgent({ category, issue: input }) ? say(ctx.lang, 'bookUrgent') : undefined };
+        return withWalletRule(ctx, category, ctx.answers.issue, { value: category, note: isUrgent({ category, issue: input }) ? say(ctx.lang, 'bookUrgent') : undefined });
       },
     },
     {
@@ -245,7 +270,7 @@ defineFlow('booking', {
       read: (ctx, input) => {
         if (input.length < 10) return { error: say(ctx.lang, 'bookIssueHint') };
         const issue = input.slice(0, 1000);
-        return { value: issue, note: isUrgent({ ...ctx.answers, issue }) ? say(ctx.lang, 'bookUrgent') : undefined };
+        return withWalletRule(ctx, ctx.answers.category, issue, { value: issue, note: isUrgent({ ...ctx.answers, safety: false, issue }) ? say(ctx.lang, 'bookUrgent') : undefined });
       },
     },
     {
