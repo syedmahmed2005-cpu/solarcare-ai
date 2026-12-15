@@ -72,3 +72,14 @@ export function escapeRegex(text) {
 export function runInBackground(promise, label) {
   promise.catch((err) => console.error(`[background] ${label}:`, err.message));
 }
+
+// "Thu, 17 Dec" in Pakistan time (WhatsApp messages).
+export function pkShortDate(d) {
+  if (!d) return '';
+  const part = (options) => new Date(d).toLocaleDateString('en-GB', { ...options, timeZone: 'Asia/Karachi' });
+  return `${part({ weekday: 'short' })}, ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
+}
+
+// "3:00 PM" in Pakistan time (WhatsApp messages).
+export const pkClock = (d) =>
+  d ? new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' }).replace(/\s/g, ' ') : '';

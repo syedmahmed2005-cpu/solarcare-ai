@@ -3,7 +3,7 @@
 // booking and ratings are fixed steps run by this engine; Gemini never decides a step, a price or
 // a booking. Each flow file registers its steps with defineFlow(). Orders stay on the website.
 import { SAFETY_KEYWORDS } from './tickets.js';
-import { say } from './whatsappMessages.js';
+import { say, joinCards } from './whatsappMessages.js';
 
 export const FLOW_EXPIRY_HOURS = 24; // an unfinished flow is closed after this long
 const WELCOME_BACK_MINUTES = 30; // a longer pause gets "welcome back" and the full question again
@@ -111,11 +111,12 @@ export function clearFlow(session) {
 // The active flow of a conversation, or null.
 export const activeFlow = (session) => (session.flow?.name ? session.flow : null);
 
-// Welcome line (new chats and greetings) + the main menu; the chat then waits for a menu choice.
-function showMenu(ctx, { welcome = false, before = [] } = {}) {
+// The main menu (it carries the greeting, so a chat never gets a welcome and a menu); the chat then
+// waits for a menu choice. `before`: notes shown at the top of the menu instead of the greeting.
+function showMenu(ctx, { before = [] } = {}) {
   setFlow(ctx.session, 'menu', 'choose', {}, ctx.now);
   const firstName = String(ctx.user?.name || '').trim().split(' ')[0];
-  return [...before, ...(welcome ? [say(ctx.lang, 'welcome', firstName)] : []), say(ctx.lang, 'menu')];
+  return [...before, say(ctx.lang, 'menu', firstName, !before.length)];
 }
 
 // The name of a step flow inside a sentence ("your order").
@@ -191,14 +192,14 @@ async function runStep(ctx) {
 
   // A safety report always goes to the assistant (it escalates at once); the flow stays open.
   if (ctx.text && !step.acceptsAnyText && !step.handlesSafety && SAFETY_KEYWORDS.test(ctx.text)) {
-    return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n\n') };
+    return { pass: true, resumeText: joinCards(ctx.lang, [say(ctx.lang, 'resume', label), await step.ask(ctx)]) };
   }
 
   const result = await step.read(ctx, ctx.text);
   if (result.error) {
     // A question in the middle of a flow is answered by the assistant, then the step is asked again.
     if (!step.acceptsAnyText && looksLikeQuestion(ctx.text)) {
-      return { pass: true, resumeText: [say(ctx.lang, 'resume', label), await step.ask(ctx)].join('\n\n') };
+      return { pass: true, resumeText: joinCards(ctx.lang, [say(ctx.lang, 'resume', label), await step.ask(ctx)]) };
     }
     const texts = longPause ? await askAgain(say(ctx.lang, 'welcomeBack', label)) : [result.error];
     flow.updatedAt = ctx.now;
@@ -256,7 +257,7 @@ export async function routeFlow(ctx) {
 
   // 2. Global commands.
   if (command === 'menu' || (command === 'greeting' && !inSteps)) {
-    return { handled: 'menu', texts: showMenu(ctx, { welcome: command === 'greeting', before }) };
+    return { handled: 'menu', texts: showMenu(ctx, { before }) };
   }
   if (command === 'cancel') {
     const cancelled = inSteps ? FLOWS[flow.name]?.cancelText?.(ctx) || say(ctx.lang, 'cancelled', flowLabel(ctx, flow.name)) : null;
@@ -272,7 +273,7 @@ export async function routeFlow(ctx) {
     return goBack(ctx);
   }
   if (command === 'agent') {
-    const resumeText = inSteps ? [say(ctx.lang, 'resume', flowLabel(ctx, flow.name)), await currentStep(flow).ask(ctx)].join('\n\n') : '';
+    const resumeText = inSteps ? joinCards(ctx.lang, [say(ctx.lang, 'resume', flowLabel(ctx, flow.name)), await currentStep(flow).ask(ctx)]) : '';
     return { pass: true, wantsHuman: true, resumeText };
   }
 
@@ -303,7 +304,7 @@ export async function routeFlow(ctx) {
   // words answer a visit or rating request (the first WhatsApp message of many customers).
   if (before.length) return { handled: 'flow_expired', texts: showMenu(ctx, { before }) };
   if (ctx.isNewChat && !ctx.otherPromptAt && ctx.text.split(/\s+/).length <= 3 && !ctx.text.includes('?') && !SAFETY_KEYWORDS.test(ctx.text)) {
-    return { handled: 'menu', texts: showMenu(ctx, { welcome: true }) };
+    return { handled: 'menu', texts: showMenu(ctx) };
   }
   return null;
 }

@@ -8,13 +8,12 @@ import Order from '../models/Order.js';
 import Appointment from '../models/Appointment.js';
 import Review from '../models/Review.js';
 import '../models/Package.js'; // registers the model used by populate('package')
-import { pkDateString, pkDateFromString } from '../utils/helpers.js';
+import { pkDateString, pkDateFromString, pkShortDate } from '../utils/helpers.js';
 import { defineFlow, setFlow, parseChoice, normalizeInput, looksLikeQuestion } from './whatsappFlows.js';
 import { saveReview, addReviewText, jobLabel, LOW_RATING_STARS } from './reviews.js';
 import { say } from './whatsappMessages.js';
 import { createTicket, checkWalletRule, bookServiceVisit, CATEGORY_LABELS, SAFETY_KEYWORDS, VISIT_SKILLS } from './tickets.js';
 import { findFreeSlots, checkSlotFree, addDays, weekday, VISIT_WINDOWS, SERVICE_VISIT_HOURS } from './scheduling.js';
-import { pkWhen } from './events.js';
 
 // Menu order of the complaint categories a technician visit can be booked for.
 const BOOKING_CATEGORIES = ['no_power', 'low_output', 'inverter_error', 'panel_damage', 'wiring', 'other'];
@@ -47,8 +46,8 @@ export const guessCategory = (text) => CATEGORY_WORDS.find(([, pattern]) => patt
 // answers.safety = Gemini found a danger while checking the wallet rule.
 const isUrgent = (answers) => Boolean(answers.safety) || answers.category === 'wiring' || SAFETY_KEYWORDS.test(answers.issue || '');
 
-// "2026-12-09" -> "Wed 9 Dec".
-const dayLabel = (ymd) => pkDateFromString(ymd).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+// "2026-12-09" -> "Wed, 9 Dec".
+const dayLabel = (ymd) => pkShortDate(pkDateFromString(ymd));
 
 // A real calendar date as "YYYY-MM-DD", or null (for example 31 February).
 function toYmd(year, month, day) {
@@ -108,8 +107,7 @@ function installedOrders(user) {
     .lean();
 }
 
-// "SC-2026-0001 - Family 8 kW".
-const orderLabel = (order) => `${order.orderId} - ${order.system?.name || order.package?.name || 'Solar system'}`;
+const systemName = (order) => order.system?.name || order.package?.name || 'Solar system';
 const addressText = (a = {}) => [a.line1, a.area, a.city].filter(Boolean).join(', ');
 
 // The customer's saved profile address, when it is complete enough for a visit.
@@ -122,7 +120,7 @@ function linkedOrder(ctx) {
   return Order.findOne({ _id: id, customer: ctx.user._id }).select('orderId system.name package address').populate('package', 'name').lean();
 }
 
-// The preferred time in words: "Wed 9 Dec, morning".
+// The preferred time in words: "Wed, 9 Dec, morning".
 const preferredText = (ctx) => `${dayLabel(ctx.answers.date)}, ${say(ctx.lang, 'windowName', ctx.answers.window)}`;
 
 // A free slot as it is kept in the conversation state.
@@ -227,8 +225,7 @@ async function completeBooking(ctx, chosen = null, noVisit = false) {
   if (duplicate) texts.push(say(ctx.lang, 'bookExisting', ticket.ticketId));
   const upcoming = visit && visit.scheduledAt > ctx.now;
   if (upcoming) {
-    const technician = `${visit.technician?.name || 'SolarCare technician'}${visit.technician?.phone ? ` (+${visit.technician.phone})` : ''}`;
-    texts.push(say(ctx.lang, hadVisit ? 'bookExistingVisit' : 'bookDone', ticket.ticketId, pkWhen(visit.scheduledAt), technician));
+    texts.push(say(ctx.lang, hadVisit ? 'bookExistingVisit' : 'bookDone', ticket.ticketId, visit.scheduledAt, visit.technician?.name || 'SolarCare technician', visit.technician?.phone));
     if (ticket.visitConfirmation?.status === 'pending') texts.push(say(ctx.lang, 'bookAnswerVisit'));
   } else {
     texts.push(say(ctx.lang, 'bookNoVisit', ticket.ticketId));
@@ -278,7 +275,7 @@ defineFlow('booking', {
       key: 'system',
       expects: 'choice',
       skip: async (ctx) => !(await installedOrders(ctx.user)).length,
-      ask: async (ctx) => say(ctx.lang, 'bookSystem', (await installedOrders(ctx.user)).map(orderLabel)),
+      ask: async (ctx) => say(ctx.lang, 'bookSystem', (await installedOrders(ctx.user)).map((o) => ({ orderId: o.orderId, name: systemName(o) }))),
       read: async (ctx, input) => {
         const orders = await installedOrders(ctx.user);
         const n = parseChoice(input, orders.length + 1);
@@ -361,7 +358,7 @@ defineFlow('booking', {
         return say(ctx.lang, 'bookSummary', {
           category: CATEGORY_LABELS[ctx.answers.category],
           issue: ctx.answers.issue.length > 200 ? `${ctx.answers.issue.slice(0, 197)}...` : ctx.answers.issue,
-          system: order ? orderLabel(order) : say(ctx.lang, 'bookOtherSystem'),
+          system: order ? `${order.orderId} · ${systemName(order)}` : say(ctx.lang, 'bookOtherSystem'),
           address: addressText(order?.address || { line1: ctx.answers.address, area: ctx.answers.area, city: 'Lahore' }),
           when: isUrgent(ctx.answers) ? say(ctx.lang, 'bookEarliest') : preferredText(ctx),
           inspection: order ? '' : say(ctx.lang, 'bookInspection'),
@@ -374,7 +371,7 @@ defineFlow('booking', {
       key: 'slot',
       expects: 'choice',
       skip: () => true,
-      ask: (ctx) => say(ctx.lang, 'bookSlots', preferredText(ctx), (ctx.answers.slots || []).map((s) => pkWhen(s.start))),
+      ask: (ctx) => say(ctx.lang, 'bookSlots', preferredText(ctx), (ctx.answers.slots || []).map((s) => s.start)),
       read: (ctx, input) => {
         const slots = ctx.answers.slots || [];
         const n = parseChoice(input, slots.length + 1);

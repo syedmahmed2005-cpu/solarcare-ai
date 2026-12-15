@@ -11,7 +11,7 @@ test('technicians receive their daily WhatsApp schedule at 04:59 Pakistan time',
   assert.equal(trigger.parameters.rule.interval[0].expression, '59 4 * * *');
 
   const messageNode = workflow.nodes.find((node) => node.name === 'One message per technician');
-  assert.match(messageNode.parameters.jsCode, /t\.phone/);
+  assert.match(messageNode.parameters.jsCode, /tech\.phone/);
   assert.match(messageNode.parameters.jsCode, /j\.time/);
   assert.match(messageNode.parameters.jsCode, /j\.address/);
   assert.doesNotMatch(messageNode.parameters.jsCode, /mapUrl|jobLink/); // no links in WhatsApp messages

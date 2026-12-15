@@ -1,255 +1,300 @@
 // WhatsApp texts (WhatsApp module): every fixed message the backend writes, in English, Roman Urdu
-// and Urdu. House style: one emoji + *bold title*, a blank line, then short lines with numbered
-// choices. No links: the website is named, orders and tickets are given by number.
-// (Notifications sent by n8n follow the same style in automation/n8n-workflows.)
+// and Urdu. Design: emoji + *bold title*, a divider, the content, a divider, then a reply hint
+// (💬 ...) or the brand line. Choices use 1️⃣ 2️⃣ ... with an icon, a bold label and an italic line;
+// details are "icon Label: *value*"; notes are "> " quotes. No links: the website is only named.
+// The n8n notifications use the same design (automation/n8n-workflows).
+import { pkShortDate, pkClock } from '../utils/helpers.js';
+
+export const DIVIDER = '━━━━━━━━━━━━━━';
+const COMMANDS = '_menu · back · cancel · agent_';
+const BRAND = {
+  en: '_SolarCare AI · Clean energy, cared for_ ☀️',
+  roman: '_SolarCare AI · Saaf energy, poora khayal_ ☀️',
+  ur: '_سولر کیئر AI · صاف توانائی، پورا خیال_ ☀️',
+};
 
 // 1912105 -> "1,912,105".
 const money = (amount) => Math.round(amount).toLocaleString('en-PK');
 
-// Title line of a message: emoji + bold title + blank line.
-const head = (emoji, title) => `${emoji} *${title}*\n\n`;
+// A value for a bold or italic line: one line, without WhatsApp formatting characters.
+const plain = (value) => String(value ?? '').replace(/[*_~`]+/g, ' ').replace(/\s+/g, ' ').trim() || '-';
 
-// Numbered choices, one per line.
-const numbered = (items) => items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+// Building blocks of a message.
+const card = (icon, title, body, footer) => [`${icon} *${title}*`, DIVIDER, ...[body].flat(), DIVIDER, footer].join('\n');
+const row = (icon, label, value) => `${icon} ${label}: *${plain(value)}*`;
+const numberIcon = (n) => (n < 10 ? `${n}\uFE0F\u20E3` : n === 10 ? '🔟' : `*${n}.*`);
+// Choices: [icon, label, short line] each, numbered from 1, with a blank line between them.
+const options = (items) => items.map(([icon, label, line], i) => `${numberIcon(i + 1)} ${icon} *${plain(label)}*\n      _${plain(line)}_`).join('\n\n');
 
-// Title lines shared by several messages.
-const BOOKING = {
-  en: head('🔧', 'Technician Booking'),
-  roman: head('🔧', 'Technician Booking'),
-  ur: head('🔧', 'ٹیکنیشن بکنگ'),
+// Reply hints at the bottom of the booking questions.
+const hint = (text) => `💬 ${text}\n${COMMANDS}`;
+
+// Booking question: title, the question, and how to answer.
+const BOOKING = { en: 'Technician Booking', roman: 'Technician Booking', ur: 'ٹیکنیشن بکنگ' };
+const bookingCard = (lang, body, reply) => card('🔧', BOOKING[lang], body, hint(reply));
+// A reply that could not be used.
+const CHECK = { en: 'Please Check Your Reply', roman: 'Apna Jawab Check Karein', ur: 'اپنا جواب چیک کریں' };
+const checkCard = (lang, body, reply) => card('✏️', CHECK[lang], body, hint(reply));
+const ASSISTANT = { en: 'SolarCare AI Assistant', roman: 'SolarCare AI Assistant', ur: 'سولر کیئر AI اسسٹنٹ' };
+const ASSISTANT_HINT = {
+  en: '💬 Reply *menu* for options or *agent* for our team',
+  roman: '💬 Options ke liye *menu*, hamari team ke liye *agent* bhejein',
+  ur: '💬 آپشنز کے لیے *menu*، ہماری ٹیم کے لیے *agent* بھیجیں',
 };
-const CHECK = {
-  en: head('✏️', 'Please Check Your Reply'),
-  roman: head('✏️', 'Apna Jawab Check Karein'),
-  ur: head('✏️', 'اپنا جواب چیک کریں'),
+const assistantCard = (lang, body) => card('🤖', ASSISTANT[lang], body, ASSISTANT_HINT[lang]);
+const SUPPORT = { en: 'SolarCare Support', roman: 'SolarCare Support', ur: 'سولر کیئر سپورٹ' };
+const supportCard = (lang, body) => card('📞', SUPPORT[lang], body, BRAND[lang]);
+
+// The five ratings with their labels (the n8n rating request shows the same list).
+const STAR_LABELS = {
+  en: [['Poor', 'I am not satisfied'], ['Fair', 'It needs improvement'], ['Good', 'It was okay'], ['Very Good', 'I am happy with it'], ['Excellent', 'I loved the service']],
+  roman: [['Kharab', 'Main mutmain nahi'], ['Guzara', 'Behtari ki zaroorat hai'], ['Acha', 'Theek tha'], ['Bohat Acha', 'Main khush hoon'], ['Behtareen', 'Service bohat pasand aayi']],
+  ur: [['خراب', 'میں مطمئن نہیں'], ['گزارا', 'بہتری کی ضرورت ہے'], ['اچھا', 'ٹھیک تھا'], ['بہت اچھا', 'میں خوش ہوں'], ['بہترین', 'سروس بہت پسند آئی']],
 };
-const SUPPORT = {
-  en: head('📞', 'SolarCare Support'),
-  roman: head('📞', 'SolarCare Support'),
-  ur: head('📞', 'سولر کیئر سپورٹ'),
+const starOptions = (lang) => options(STAR_LABELS[lang].map(([label, line], i) => ['⭐'.repeat(i + 1), label, line]));
+const starRow = (lang, label, stars) => `${'⭐'.repeat(stars)} ${label}: *${stars} / 5 · ${STAR_LABELS[lang][stars - 1][0]}*`;
+
+// Ticket, date, time and technician lines of a visit.
+const VISIT_LABELS = {
+  en: ['Ticket', 'Date', 'Time', 'Technician', 'Phone'],
+  roman: ['Ticket', 'Tareekh', 'Waqt', 'Technician', 'Phone'],
+  ur: ['ٹکٹ', 'تاریخ', 'وقت', 'ٹیکنیشن', 'فون'],
 };
-const ASSISTANT = {
-  en: head('🤖', 'SolarCare Assistant'),
-  roman: head('🤖', 'SolarCare Assistant'),
-  ur: head('🤖', 'سولر کیئر اسسٹنٹ'),
-};
-const SAFETY = {
-  en: head('⚠️', 'Safety First'),
-  roman: head('⚠️', 'Pehle Safety'),
-  ur: head('⚠️', 'پہلے حفاظت'),
+const visitRows = (lang, ticketId, when, technician, phone) => {
+  const [ticket, date, time, tech, tel] = VISIT_LABELS[lang];
+  return [
+    ...(ticketId ? [row('🎫', ticket, ticketId)] : []),
+    row('📅', date, pkShortDate(when)),
+    row('⏰', time, pkClock(when)),
+    row('👷', tech, technician),
+    ...(phone ? [row('📞', tel, `+${phone}`)] : []),
+  ];
 };
 
+const SLOT_LINES = {
+  en: ['Morning visit', 'Afternoon visit', 'Evening visit'],
+  roman: ['Subah ki visit', 'Dopahar ki visit', 'Shaam ki visit'],
+  ur: ['صبح کا وزٹ', 'دوپہر کا وزٹ', 'شام کا وزٹ'],
+};
+// A free visit start as a choice: date and time, with the part of the day under it.
+const slotOption = (lang, start) => {
+  const hour = (new Date(start).getUTCHours() + 5) % 24; // Pakistan time
+  return ['🕒', `${pkShortDate(start)} · ${pkClock(start)}`, SLOT_LINES[lang][hour < 12 ? 0 : hour < 15 ? 1 : 2]];
+};
+
+const RESCUE = {
+  en: '> 🚨 Smoke, fire or a shock? Leave the area and call *Rescue 1122*.',
+  roman: '> 🚨 Dhuwan, aag ya current? Wahan se hat jayein aur *Rescue 1122* ko call karein.',
+  ur: '> 🚨 دھواں، آگ یا کرنٹ؟ وہاں سے ہٹ جائیں اور *ریسکیو 1122* کو کال کریں۔',
+};
+
+// A text is either a whole message (built with card) or a part: a line, a "> " note or a "💬" reply
+// hint that joinCards puts into the message it is sent with.
 export const TEXTS = {
   // ----- Main menu and global commands -----
-  welcome: {
-    en: (name) => `${head('👋', 'Welcome to SolarCare')}Assalam-o-Alaikum${name ? ` ${name}` : ''}! How can we help you today?`,
-    roman: (name) => `${head('👋', 'SolarCare Mein Khush Aamdeed')}Assalam-o-Alaikum${name ? ` ${name}` : ''}! Hum aap ki kya madad kar sakte hain?`,
-    ur: (name) => `${head('👋', 'سولر کیئر میں خوش آمدید')}السلام علیکم${name ? ` ${name}` : ''}! ہم آپ کی کیا مدد کر سکتے ہیں؟`,
-  },
   menu: {
-    en: `${head('☀️', 'SolarCare Menu')}${numbered(['Place an order (get your solar estimate)', 'Book a technician', 'Ask the AI assistant'])}\n\nReply with 1, 2 or 3.\n\nAt any time: *menu*, *back*, *cancel*, or *agent* to reach our team.`,
-    roman: `${head('☀️', 'SolarCare Menu')}${numbered(['Order karein (solar estimate lein)', 'Technician book karein', 'AI assistant se sawal poochein'])}\n\n1, 2 ya 3 likh kar bhejein.\n\nKisi bhi waqt: *menu*, *back*, *cancel*, ya hamari team se baat ke liye *agent*.`,
-    ur: `${head('☀️', 'سولر کیئر مینو')}${numbered(['آرڈر کریں (سولر تخمینہ لیں)', 'ٹیکنیشن بک کریں', 'اے آئی اسسٹنٹ سے سوال پوچھیں'])}\n\n1، 2 یا 3 لکھ کر بھیجیں۔\n\nکسی بھی وقت: *menu*، *back*، *cancel*، یا ہماری ٹیم سے بات کے لیے *agent*۔`,
+    en: (name, greet = true) => card('☀️', 'SolarCare AI', [
+      `${greet ? `Assalam-o-Alaikum${name ? ` ${name}` : ''}! 👋 ` : ''}How can we help you today?`, '',
+      options([['🛒', 'Place an Order', 'Get your solar estimate'], ['🔧', 'Book a Technician', 'Cleaning, repair or inspection'], ['🤖', 'AI Assistant', 'Ask anything about solar']]),
+    ], hint('Reply with *1*, *2* or *3*')),
+    roman: (name, greet = true) => card('☀️', 'SolarCare AI', [
+      `${greet ? `Assalam-o-Alaikum${name ? ` ${name}` : ''}! 👋 ` : ''}Aaj hum aap ki kya madad karein?`, '',
+      options([['🛒', 'Order Karein', 'Apna solar estimate lein'], ['🔧', 'Technician Book Karein', 'Safai, repair ya inspection'], ['🤖', 'AI Assistant', 'Solar ke baare mein kuch bhi poochein']]),
+    ], hint('*1*, *2* ya *3* likh kar bhejein')),
+    ur: (name, greet = true) => card('☀️', 'سولر کیئر AI', [
+      `${greet ? `السلام علیکم${name ? ` ${name}` : ''}! 👋 ` : ''}آج ہم آپ کی کیا مدد کریں؟`, '',
+      options([['🛒', 'آرڈر کریں', 'اپنا سولر تخمینہ لیں'], ['🔧', 'ٹیکنیشن بک کریں', 'صفائی، مرمت یا معائنہ'], ['🤖', 'AI اسسٹنٹ', 'سولر کے بارے میں کچھ بھی پوچھیں']]),
+    ], hint('*1*، *2* یا *3* لکھ کر بھیجیں')),
   },
   menuHint: {
-    en: '☀️ Reply *menu* to place an order, book a technician or see all options.',
-    roman: '☀️ Order, technician booking aur baqi options ke liye *menu* likh kar bhejein.',
-    ur: '☀️ آرڈر، ٹیکنیشن بکنگ اور باقی آپشنز کے لیے *menu* لکھ کر بھیجیں۔',
+    en: '💬 Reply *menu* to order, book a technician or see all options',
+    roman: '💬 Order, technician booking aur sab options ke liye *menu* bhejein',
+    ur: '💬 آرڈر، ٹیکنیشن بکنگ اور سب آپشنز کے لیے *menu* بھیجیں',
   },
   cancelled: {
-    en: (what) => `${head('❌', 'Cancelled')}We stopped ${what}. Nothing was saved.`,
-    roman: (what) => `${head('❌', 'Cancel Ho Gaya')}${what} rok di gayi hai. Kuch save nahi hua.`,
-    ur: (what) => `${head('❌', 'منسوخ ہو گیا')}${what} روک دی گئی ہے۔ کچھ محفوظ نہیں ہوا۔`,
+    en: (what) => `> ❌ We stopped ${what}. Nothing was saved.`,
+    roman: (what) => `> ❌ ${what} rok di gayi hai. Kuch save nahi hua.`,
+    ur: (what) => `> ❌ ${what} روک دی گئی ہے۔ کچھ محفوظ نہیں ہوا۔`,
   },
   restarted: {
-    en: (what) => `🔄 Starting again: ${what}.`,
-    roman: (what) => `🔄 Dobara shuru kar rahe hain: ${what}.`,
-    ur: (what) => `🔄 دوبارہ شروع کر رہے ہیں: ${what}۔`,
+    en: (what) => `> 🔄 Starting again: ${what}.`,
+    roman: (what) => `> 🔄 Dobara shuru: ${what}.`,
+    ur: (what) => `> 🔄 دوبارہ شروع: ${what}۔`,
   },
   firstStep: {
-    en: `${head('↩️', 'First Step')}There is nothing to go back to. Reply *cancel* to stop.`,
-    roman: `${head('↩️', 'Pehla Step')}Is se peeche kuch nahi. Rokne ke liye *cancel* bhejein.`,
-    ur: `${head('↩️', 'پہلا مرحلہ')}اس سے پیچھے کچھ نہیں۔ روکنے کے لیے *cancel* بھیجیں۔`,
+    en: card('↩️', 'First Step', 'This is the first question, so there is nothing to go back to.', hint('Answer the question, or reply *cancel* to stop')),
+    roman: card('↩️', 'Pehla Step', 'Yeh pehla sawal hai, is se peeche kuch nahi.', hint('Sawal ka jawab dein, ya rokne ke liye *cancel* bhejein')),
+    ur: card('↩️', 'پہلا مرحلہ', 'یہ پہلا سوال ہے، اس سے پیچھے کچھ نہیں۔', hint('سوال کا جواب دیں، یا روکنے کے لیے *cancel* بھیجیں')),
   },
   expired: {
-    en: (what) => `${head('⏳', 'Request Closed')}We closed ${what} because it was not finished within 24 hours. Nothing was saved.`,
-    roman: (what) => `${head('⏳', 'Request Band Ho Gayi')}${what} 24 ghante mein mukammal nahi hui, is liye band kar di gayi. Kuch save nahi hua.`,
-    ur: (what) => `${head('⏳', 'درخواست بند ہو گئی')}${what} 24 گھنٹے میں مکمل نہیں ہوئی، اس لیے بند کر دی گئی۔ کچھ محفوظ نہیں ہوا۔`,
+    en: (what) => `> ⏳ We closed ${what} because it was not finished within 24 hours. Nothing was saved.`,
+    roman: (what) => `> ⏳ ${what} 24 ghante mein mukammal nahi hui, is liye band kar di gayi. Kuch save nahi hua.`,
+    ur: (what) => `> ⏳ ${what} 24 گھنٹے میں مکمل نہیں ہوئی، اس لیے بند کر دی گئی۔ کچھ محفوظ نہیں ہوا۔`,
   },
   welcomeBack: {
-    en: (what) => `👋 Welcome back! Let's continue ${what}. (Reply *cancel* to stop.)`,
-    roman: (what) => `👋 Khush aamdeed! ${what} wahin se jari rakhte hain. (Rokne ke liye *cancel* bhejein.)`,
-    ur: (what) => `👋 خوش آمدید! ${what} وہیں سے جاری رکھتے ہیں۔ (روکنے کے لیے *cancel* بھیجیں۔)`,
+    en: (what) => `> 👋 Welcome back! Let's continue ${what}.`,
+    roman: (what) => `> 👋 Khush aamdeed! ${what} wahin se jari rakhte hain.`,
+    ur: (what) => `> 👋 خوش آمدید! ${what} وہیں سے جاری رکھتے ہیں۔`,
   },
   resume: {
-    en: (what) => `➡️ To continue ${what}:`,
-    roman: (what) => `➡️ ${what} jari rakhne ke liye:`,
-    ur: (what) => `➡️ ${what} جاری رکھنے کے لیے:`,
+    en: (what) => `> ➡️ Now let's continue ${what}.`,
+    roman: (what) => `> ➡️ Ab ${what} jari rakhte hain.`,
+    ur: (what) => `> ➡️ اب ${what} جاری رکھتے ہیں۔`,
   },
   imageNotExpected: {
-    en: `${CHECK.en}A picture is not needed at this step.`,
-    roman: `${CHECK.roman}Is step par tasveer ki zaroorat nahi hai.`,
-    ur: `${CHECK.ur}اس مرحلے پر تصویر کی ضرورت نہیں ہے۔`,
+    en: '> 🖼️ A picture is not needed at this step.',
+    roman: '> 🖼️ Is step par tasveer ki zaroorat nahi.',
+    ur: '> 🖼️ اس مرحلے پر تصویر کی ضرورت نہیں۔',
   },
   textExpected: {
-    en: `${CHECK.en}Please reply with text for this step.`,
-    roman: `${CHECK.roman}Is step ke liye text mein jawab dein.`,
-    ur: `${CHECK.ur}اس مرحلے کے لیے لکھ کر جواب دیں۔`,
+    en: '> ✏️ Please answer this step with text.',
+    roman: '> ✏️ Is step ka jawab likh kar dein.',
+    ur: '> ✏️ اس مرحلے کا جواب لکھ کر دیں۔',
   },
 
   // ----- Option 1: orders are placed on the website -----
   orderOnWebsite: {
-    en: `${head('📦', 'Place an Order')}Visit the SolarCare website and open *Get Estimate*. You will see the right system and price for your home, and you can place the order there.\n\nReply *menu* to go back.`,
-    roman: `${head('📦', 'Order Karein')}SolarCare website par *Get Estimate* kholein. Wahan aap ke ghar ke liye munasib system aur qeemat nazar aayegi, aur order bhi wahin se hoga.\n\nWapas jane ke liye *menu* bhejein.`,
-    ur: `${head('📦', 'آرڈر کریں')}سولر کیئر ویب سائٹ پر *Get Estimate* کھولیں۔ وہاں آپ کے گھر کے لیے مناسب سسٹم اور قیمت نظر آئے گی، اور آرڈر بھی وہیں سے ہوگا۔\n\nواپس جانے کے لیے *menu* بھیجیں۔`,
+    en: card('🛒', 'Place an Order', ['Your solar estimate takes about a minute:', '', '🌐 Visit the *SolarCare website*', '📝 Open *Get Estimate*', '💰 See your system and its price', '✅ Place your order there', '', '> Keep your electricity bill ready: we need your monthly units.'], '💬 Reply *menu* to go back'),
+    roman: card('🛒', 'Order Karein', ['Solar estimate mein taqreeban ek minute lagta hai:', '', '🌐 *SolarCare website* par jayein', '📝 *Get Estimate* kholein', '💰 Apna system aur qeemat dekhein', '✅ Wahin se order karein', '', '> Bijli ka bill sath rakhein: mahana units chahiye honge.'], '💬 Wapas jane ke liye *menu* bhejein'),
+    ur: card('🛒', 'آرڈر کریں', ['سولر تخمینے میں تقریباً ایک منٹ لگتا ہے:', '', '🌐 *سولر کیئر ویب سائٹ* پر جائیں', '📝 *Get Estimate* کھولیں', '💰 اپنا سسٹم اور قیمت دیکھیں', '✅ وہیں سے آرڈر کریں', '', '> بجلی کا بل ساتھ رکھیں: ماہانہ یونٹ درکار ہوں گے۔'], '💬 واپس جانے کے لیے *menu* بھیجیں'),
   },
   bookingOnWebsite: {
-    en: `${BOOKING.en}Please log in to the SolarCare website and open *Support Tickets* to report the problem and book a visit.`,
-    roman: `${BOOKING.roman}SolarCare website par login kar ke *Support Tickets* kholein, masla report karein aur visit book karein.`,
-    ur: `${BOOKING.ur}سولر کیئر ویب سائٹ پر لاگ اِن کر کے *Support Tickets* کھولیں، مسئلہ بتائیں اور وزٹ بک کریں۔`,
+    en: card('🔧', BOOKING.en, ['🌐 Log in to the *SolarCare website*', '🎫 Open *Support Tickets*', '📅 Report the problem and book a visit'], '💬 Reply *menu* to go back'),
+    roman: card('🔧', BOOKING.roman, ['🌐 *SolarCare website* par login karein', '🎫 *Support Tickets* kholein', '📅 Masla batayein aur visit book karein'], '💬 Wapas jane ke liye *menu* bhejein'),
+    ur: card('🔧', BOOKING.ur, ['🌐 *سولر کیئر ویب سائٹ* پر لاگ اِن کریں', '🎫 *Support Tickets* کھولیں', '📅 مسئلہ بتائیں اور وزٹ بک کریں'], '💬 واپس جانے کے لیے *menu* بھیجیں'),
   },
 
   // ----- Option 3: AI assistant -----
   assistantStart: {
-    en: `${ASSISTANT.en}Ask me about solar systems, your order, payment, warranty or a problem with your system.\n\nReply *menu* to go back.`,
-    roman: `${ASSISTANT.roman}Solar system, apne order, payment, warranty ya system ke kisi maslay ke baare mein poochein.\n\nWapas jane ke liye *menu* bhejein.`,
-    ur: `${ASSISTANT.ur}سولر سسٹم، اپنے آرڈر، ادائیگی، وارنٹی یا سسٹم کے کسی مسئلے کے بارے میں پوچھیں۔\n\nواپس جانے کے لیے *menu* بھیجیں۔`,
+    en: card('🤖', ASSISTANT.en, ['Ask me anything about:', '', '☀️ Solar systems and prices', '📦 Your order and payments', '🛡️ Your warranty', '🛠️ A problem with your system'], '💬 Type your question, or reply *menu* to go back'),
+    roman: card('🤖', ASSISTANT.roman, ['In ke baare mein poochein:', '', '☀️ Solar systems aur qeematein', '📦 Aap ka order aur payments', '🛡️ Aap ki warranty', '🛠️ System ka koi masla'], '💬 Apna sawal likhein, ya wapas jane ke liye *menu* bhejein'),
+    ur: card('🤖', ASSISTANT.ur, ['ان کے بارے میں پوچھیں:', '', '☀️ سولر سسٹم اور قیمتیں', '📦 آپ کا آرڈر اور ادائیگیاں', '🛡️ آپ کی وارنٹی', '🛠️ سسٹم کا کوئی مسئلہ'], '💬 اپنا سوال لکھیں، یا واپس جانے کے لیے *menu* بھیجیں'),
   },
-  // The title line above the assistant's own answer.
+  // The assistant's own answer (already cleaned by formatAnswer).
   assistantAnswer: {
-    en: (answer) => `${ASSISTANT.en}${answer}`,
-    roman: (answer) => `${ASSISTANT.roman}${answer}`,
-    ur: (answer) => `${ASSISTANT.ur}${answer}`,
+    en: (answer) => assistantCard('en', answer),
+    roman: (answer) => assistantCard('roman', answer),
+    ur: (answer) => assistantCard('ur', answer),
   },
   // Fixed assistant answers (assistant.js names one of these in answer.fixedReply).
   assistantHazard: {
-    en: `${SAFETY.en}This may be an electrical danger.\n\n• Keep everyone away from the system.\n• Do not touch the panels, wires, inverter, battery or breakers.\n• If there is fire, smoke or an electric shock, leave the area and call Rescue 1122.`,
-    roman: `${SAFETY.roman}Yeh bijli ka khatra ho sakta hai.\n\n• Sab ko system se door rakhein.\n• Panels, wires, inverter, battery ya breakers ko haath na lagayein.\n• Aag, dhuwan ya current lagne par wahan se hat jayein aur Rescue 1122 ko call karein.`,
-    ur: `${SAFETY.ur}یہ بجلی کا خطرہ ہو سکتا ہے۔\n\n• سب کو سسٹم سے دور رکھیں۔\n• پینل، تاروں، انورٹر، بیٹری یا بریکر کو ہاتھ نہ لگائیں۔\n• آگ، دھواں یا کرنٹ لگنے پر وہاں سے ہٹ جائیں اور ریسکیو 1122 کو کال کریں۔`,
+    en: card('⚠️', 'Safety First', ['This may be an electrical danger.', '', '🚷 Keep everyone away from the system', '✋ Do not touch the panels, wires, inverter, battery or breakers', '', RESCUE.en], BRAND.en),
+    roman: card('⚠️', 'Pehle Safety', ['Yeh bijli ka khatra ho sakta hai.', '', '🚷 Sab ko system se door rakhein', '✋ Panels, wires, inverter, battery ya breakers ko haath na lagayein', '', RESCUE.roman], BRAND.roman),
+    ur: card('⚠️', 'پہلے حفاظت', ['یہ بجلی کا خطرہ ہو سکتا ہے۔', '', '🚷 سب کو سسٹم سے دور رکھیں', '✋ پینل، تاروں، انورٹر، بیٹری یا بریکر کو ہاتھ نہ لگائیں', '', RESCUE.ur], BRAND.ur),
   },
   assistantSecret: {
-    en: `${head('🔒', 'Keep Your Details Safe')}Please do not share passwords, PINs, OTPs, your CNIC or full card and account numbers in this chat. If you already shared one, change it now.`,
-    roman: `${head('🔒', 'Apni Maloomat Mehfooz Rakhein')}Is chat mein password, PIN, OTP, CNIC ya poora card aur account number na bhejein. Agar bhej diya hai to usay foran tabdeel kar lein.`,
-    ur: `${head('🔒', 'اپنی معلومات محفوظ رکھیں')}اس چیٹ میں پاس ورڈ، PIN، OTP، شناختی کارڈ یا پورا کارڈ اور اکاؤنٹ نمبر نہ بھیجیں۔ اگر بھیج دیا ہے تو اسے فوراً تبدیل کر لیں۔`,
+    en: card('🔒', 'Keep Your Details Safe', ['Please never send these in this chat:', '', '🔑 Passwords, PINs or OTPs', '🪪 Your CNIC', '💳 Full card or account numbers', '', '> Already shared one? Change it now.'], BRAND.en),
+    roman: card('🔒', 'Apni Maloomat Mehfooz Rakhein', ['Is chat mein yeh kabhi na bhejein:', '', '🔑 Password, PIN ya OTP', '🪪 Apna CNIC', '💳 Poora card ya account number', '', '> Bhej diya hai? Usay foran tabdeel kar lein.'], BRAND.roman),
+    ur: card('🔒', 'اپنی معلومات محفوظ رکھیں', ['اس چیٹ میں یہ کبھی نہ بھیجیں:', '', '🔑 پاس ورڈ، PIN یا OTP', '🪪 اپنا شناختی کارڈ', '💳 پورا کارڈ یا اکاؤنٹ نمبر', '', '> بھیج دیا ہے؟ اسے فوراً تبدیل کر لیں۔'], BRAND.ur),
   },
   assistantPrivate: {
-    en: `${ASSISTANT.en}I cannot share internal or private information. I can help with packages, estimates, orders, payments, warranties and safe troubleshooting.`,
-    roman: `${ASSISTANT.roman}Main andaruni ya zaati maloomat nahi de sakta. Packages, estimate, orders, payments, warranty aur mehfooz troubleshooting mein madad kar sakta hoon.`,
-    ur: `${ASSISTANT.ur}میں اندرونی یا نجی معلومات نہیں دے سکتا۔ پیکجز، تخمینہ، آرڈر، ادائیگی، وارنٹی اور محفوظ ٹربل شوٹنگ میں مدد کر سکتا ہوں۔`,
+    en: assistantCard('en', ['I cannot share internal or private information.', '', '> I can help with packages, estimates, orders, payments, warranties and safe troubleshooting.']),
+    roman: assistantCard('roman', ['Main andaruni ya zaati maloomat nahi de sakta.', '', '> Packages, estimate, orders, payments, warranty aur mehfooz troubleshooting mein madad kar sakta hoon.']),
+    ur: assistantCard('ur', ['میں اندرونی یا نجی معلومات نہیں دے سکتا۔', '', '> پیکجز، تخمینہ، آرڈر، ادائیگی، وارنٹی اور محفوظ ٹربل شوٹنگ میں مدد کر سکتا ہوں۔']),
   },
   assistantGreeting: {
-    en: `${ASSISTANT.en}Assalam-o-Alaikum! I can help with packages, estimates, orders, payments, warranties, support tickets and safe troubleshooting.\n\nWhat would you like to know?`,
-    roman: `${ASSISTANT.roman}Assalam-o-Alaikum! Main packages, estimate, orders, payments, warranty, support tickets aur mehfooz troubleshooting mein madad kar sakta hoon.\n\nAap kya poochna chahte hain?`,
-    ur: `${ASSISTANT.ur}السلام علیکم! میں پیکجز، تخمینہ، آرڈر، ادائیگی، وارنٹی، سپورٹ ٹکٹ اور محفوظ ٹربل شوٹنگ میں مدد کر سکتا ہوں۔\n\nآپ کیا پوچھنا چاہتے ہیں؟`,
+    en: assistantCard('en', ['Assalam-o-Alaikum! 👋 What would you like to know?', '', '> I can help with packages, estimates, orders, payments, warranties, support tickets and safe troubleshooting.']),
+    roman: assistantCard('roman', ['Assalam-o-Alaikum! 👋 Aap kya poochna chahte hain?', '', '> Packages, estimate, orders, payments, warranty, support tickets aur mehfooz troubleshooting mein madad kar sakta hoon.']),
+    ur: assistantCard('ur', ['السلام علیکم! 👋 آپ کیا پوچھنا چاہتے ہیں؟', '', '> پیکجز، تخمینہ، آرڈر، ادائیگی، وارنٹی، سپورٹ ٹکٹ اور محفوظ ٹربل شوٹنگ میں مدد کر سکتا ہوں۔']),
   },
   assistantOutOfScope: {
-    en: `${ASSISTANT.en}I can only help with SolarCare solar systems, packages, orders, payments, warranties, maintenance and support tickets.`,
-    roman: `${ASSISTANT.roman}Main sirf SolarCare ke solar systems, packages, orders, payments, warranty, maintenance aur support tickets mein madad kar sakta hoon.`,
-    ur: `${ASSISTANT.ur}میں صرف سولر کیئر کے سولر سسٹم، پیکجز، آرڈر، ادائیگی، وارنٹی، دیکھ بھال اور سپورٹ ٹکٹ میں مدد کر سکتا ہوں۔`,
+    en: assistantCard('en', ['Sorry, I can only help with SolarCare topics. 🙏', '', '> Ask me about solar systems, packages, orders, payments, warranties, maintenance or support tickets.']),
+    roman: assistantCard('roman', ['Maazrat, main sirf SolarCare ke mozuaat mein madad kar sakta hoon. 🙏', '', '> Solar systems, packages, orders, payments, warranty, maintenance ya support tickets ke baare mein poochein.']),
+    ur: assistantCard('ur', ['معذرت، میں صرف سولر کیئر کے موضوعات میں مدد کر سکتا ہوں۔ 🙏', '', '> سولر سسٹم، پیکجز، آرڈر، ادائیگی، وارنٹی، دیکھ بھال یا سپورٹ ٹکٹ کے بارے میں پوچھیں۔']),
   },
   assistantUnverified: {
-    en: `${ASSISTANT.en}I could not find a verified answer to this just now. You can also ask it in different words.`,
-    roman: `${ASSISTANT.roman}Mujhe abhi is ka tasdeeq shuda jawab nahi mila. Aap sawal doosre alfaaz mein bhi pooch sakte hain.`,
-    ur: `${ASSISTANT.ur}مجھے ابھی اس کا تصدیق شدہ جواب نہیں ملا۔ آپ سوال دوسرے الفاظ میں بھی پوچھ سکتے ہیں۔`,
+    en: assistantCard('en', ['I could not find a verified answer to this just now.', '', '> You can also ask it in different words.']),
+    roman: assistantCard('roman', ['Mujhe abhi is ka tasdeeq shuda jawab nahi mila.', '', '> Aap sawal doosre alfaaz mein bhi pooch sakte hain.']),
+    ur: assistantCard('ur', ['مجھے ابھی اس کا تصدیق شدہ جواب نہیں ملا۔', '', '> آپ سوال دوسرے الفاظ میں بھی پوچھ سکتے ہیں۔']),
   },
 
   // ----- Option 2: book a technician -----
   bookCategory: {
-    en: `${BOOKING.en}What kind of problem is it?\n\n${numbered(['No power', 'Low output', 'Inverter error', 'Panel damage', 'Wiring / electrical', 'Other / maintenance (cleaning, check-up)'])}\n\nReply with a number, or describe the problem in a sentence.`,
-    roman: `${BOOKING.roman}Masla kis qisam ka hai?\n\n${numbered(['Bijli nahi aa rahi (no power)', 'Units kam ban rahe hain (low output)', 'Inverter error', 'Panel damage', 'Wiring / electrical', 'Kuch aur / maintenance (safai, check-up)'])}\n\nNumber bhejein, ya masla ek jumlay mein likh dein.`,
-    ur: `${BOOKING.ur}مسئلہ کس قسم کا ہے؟\n\n${numbered(['بجلی نہیں آ رہی', 'یونٹ کم بن رہے ہیں', 'انورٹر میں خرابی', 'پینل کو نقصان', 'وائرنگ / بجلی کا مسئلہ', 'کچھ اور / دیکھ بھال (صفائی، چیک اپ)'])}\n\nنمبر بھیجیں، یا مسئلہ ایک جملے میں لکھ دیں۔`,
+    en: bookingCard('en', ['What kind of problem is it?', '', options([['🔌', 'No Power', 'The system gives no electricity'], ['📉', 'Low Output', 'Fewer units than usual'], ['🚨', 'Inverter Error', 'A code or red light on the inverter'], ['🪟', 'Panel Damage', 'A cracked or broken panel'], ['⚡', 'Wiring / Electrical', 'Sparks, loose or burnt wires'], ['🧼', 'Other / Maintenance', 'Cleaning or a check-up']])], 'Reply with a number, or describe the problem'),
+    roman: bookingCard('roman', ['Masla kis qisam ka hai?', '', options([['🔌', 'Bijli Nahi Aa Rahi', 'System se bijli nahi mil rahi'], ['📉', 'Units Kam Hain', 'Pehle se kam units ban rahe hain'], ['🚨', 'Inverter Error', 'Inverter par code ya laal light'], ['🪟', 'Panel Damage', 'Panel toota ya crack hai'], ['⚡', 'Wiring / Electrical', 'Chingari, dheeli ya jali hui wires'], ['🧼', 'Kuch Aur / Maintenance', 'Safai ya check-up']])], 'Number bhejein, ya masla likh dein'),
+    ur: bookingCard('ur', ['مسئلہ کس قسم کا ہے؟', '', options([['🔌', 'بجلی نہیں آ رہی', 'سسٹم سے بجلی نہیں مل رہی'], ['📉', 'یونٹ کم ہیں', 'پہلے سے کم یونٹ بن رہے ہیں'], ['🚨', 'انورٹر کی خرابی', 'انورٹر پر کوڈ یا لال لائٹ'], ['🪟', 'پینل کو نقصان', 'پینل ٹوٹا یا کریک ہے'], ['⚡', 'وائرنگ / بجلی', 'چنگاری، ڈھیلی یا جلی ہوئی تاریں'], ['🧼', 'کچھ اور / دیکھ بھال', 'صفائی یا چیک اپ']])], 'نمبر بھیجیں، یا مسئلہ لکھ دیں'),
   },
   bookCategoryHint: {
-    en: `${CHECK.en}Reply with a number from 1 to 6, or describe the problem in a sentence.`,
-    roman: `${CHECK.roman}1 se 6 tak number bhejein, ya masla ek jumlay mein likh dein.`,
-    ur: `${CHECK.ur}1 سے 6 تک نمبر بھیجیں، یا مسئلہ ایک جملے میں لکھ دیں۔`,
+    en: checkCard('en', 'I could not match that to a problem.', 'Reply with *1* to *6*, or describe the problem in a sentence'),
+    roman: checkCard('roman', 'Main is se masla samajh nahi saka.', '*1* se *6* tak number bhejein, ya masla ek jumlay mein likhein'),
+    ur: checkCard('ur', 'میں اس سے مسئلہ سمجھ نہیں سکا۔', '*1* سے *6* تک نمبر بھیجیں، یا مسئلہ ایک جملے میں لکھیں'),
   },
   bookIssue: {
-    en: `${BOOKING.en}Please describe the problem in a few words: what happens, and since when?`,
-    roman: `${BOOKING.roman}Masla chand alfaaz mein likhein: kya ho raha hai aur kab se?`,
-    ur: `${BOOKING.ur}مسئلہ چند الفاظ میں لکھیں: کیا ہو رہا ہے اور کب سے؟`,
+    en: bookingCard('en', ['📝 Please describe the problem.', '', '> What happens, and since when?'], 'Write a few words'),
+    roman: bookingCard('roman', ['📝 Masla bayan karein.', '', '> Kya ho raha hai, aur kab se?'], 'Chand alfaaz likhein'),
+    ur: bookingCard('ur', ['📝 مسئلہ بیان کریں۔', '', '> کیا ہو رہا ہے، اور کب سے؟'], 'چند الفاظ لکھیں'),
   },
   bookIssueHint: {
-    en: `${CHECK.en}Please write a little more about the problem (at least a few words).`,
-    roman: `${CHECK.roman}Maslay ke baare mein thora aur likhein (kam az kam chand alfaaz).`,
-    ur: `${CHECK.ur}مسئلے کے بارے میں تھوڑا اور لکھیں (کم از کم چند الفاظ)۔`,
+    en: checkCard('en', 'Please write a little more about the problem.', 'Write at least a few words'),
+    roman: checkCard('roman', 'Maslay ke baare mein thora aur likhein.', 'Kam az kam chand alfaaz likhein'),
+    ur: checkCard('ur', 'مسئلے کے بارے میں تھوڑا اور لکھیں۔', 'کم از کم چند الفاظ لکھیں'),
   },
   bookUrgent: {
-    en: `${SAFETY.en}Keep everyone away from the system and do not touch the panels, inverter, battery or wires. If there is smoke or fire, leave the area and call Rescue 1122.\n\nWe will book the earliest technician visit.`,
-    roman: `${SAFETY.roman}Sab ko system se door rakhein aur panels, inverter, battery ya wires ko haath na lagayein. Dhuwan ya aag ho to wahan se hat jayein aur Rescue 1122 ko call karein.\n\nHum sab se pehli technician visit book karenge.`,
-    ur: `${SAFETY.ur}سب کو سسٹم سے دور رکھیں اور پینل، انورٹر، بیٹری یا تاروں کو ہاتھ نہ لگائیں۔ دھواں یا آگ ہو تو وہاں سے ہٹ جائیں اور ریسکیو 1122 کو کال کریں۔\n\nہم سب سے پہلا ٹیکنیشن وزٹ بک کریں گے۔`,
+    en: `> ⚠️ *Safety first:* keep everyone away and do not touch the panels, inverter, battery or wires.\n${RESCUE.en}\n> 🚐 We will book the earliest technician visit.`,
+    roman: `> ⚠️ *Pehle safety:* sab ko door rakhein aur panels, inverter, battery ya wires ko haath na lagayein.\n${RESCUE.roman}\n> 🚐 Hum sab se pehli technician visit book karenge.`,
+    ur: `> ⚠️ *پہلے حفاظت:* سب کو دور رکھیں اور پینل، انورٹر، بیٹری یا تاروں کو ہاتھ نہ لگائیں۔\n${RESCUE.ur}\n> 🚐 ہم سب سے پہلا ٹیکنیشن وزٹ بک کریں گے۔`,
   },
   bookSafetyAdvice: {
-    en: `${SAFETY.en}Until the technician has checked it, keep everyone away from the system and do not touch the panels, inverter, battery or wires. If there is smoke or fire, leave the area and call Rescue 1122.`,
-    roman: `${SAFETY.roman}Jab tak technician check na kar le, sab ko system se door rakhein aur panels, inverter, battery ya wires ko haath na lagayein. Dhuwan ya aag ho to wahan se hat jayein aur Rescue 1122 ko call karein.`,
-    ur: `${SAFETY.ur}جب تک ٹیکنیشن چیک نہ کر لے، سب کو سسٹم سے دور رکھیں اور پینل، انورٹر، بیٹری یا تاروں کو ہاتھ نہ لگائیں۔ دھواں یا آگ ہو تو وہاں سے ہٹ جائیں اور ریسکیو 1122 کو کال کریں۔`,
+    en: `> ⚠️ *Safety first:* until the technician has checked it, keep everyone away and do not touch the panels, inverter, battery or wires.\n${RESCUE.en}`,
+    roman: `> ⚠️ *Pehle safety:* jab tak technician check na kar le, sab ko door rakhein aur panels, inverter, battery ya wires ko haath na lagayein.\n${RESCUE.roman}`,
+    ur: `> ⚠️ *پہلے حفاظت:* جب تک ٹیکنیشن چیک نہ کر لے، سب کو دور رکھیں اور پینل، انورٹر، بیٹری یا تاروں کو ہاتھ نہ لگائیں۔\n${RESCUE.ur}`,
   },
+  // systems: [{ orderId, name }]
   bookSystem: {
-    en: (systems) => `${BOOKING.en}Which system is this about?\n\n${numbered([...systems, 'Another system (not installed by SolarCare)'])}`,
-    roman: (systems) => `${BOOKING.roman}Yeh kis system ke baare mein hai?\n\n${numbered([...systems, 'Koi aur system (jo SolarCare ne install nahi kiya)'])}`,
-    ur: (systems) => `${BOOKING.ur}یہ کس سسٹم کے بارے میں ہے؟\n\n${numbered([...systems, 'کوئی اور سسٹم (جو سولر کیئر نے نہیں لگایا)'])}`,
+    en: (systems) => bookingCard('en', ['Which system is this about?', '', options([...systems.map((s) => ['☀️', s.orderId, s.name]), ['🏠', 'Another System', 'Not installed by SolarCare']])], 'Reply with a number'),
+    roman: (systems) => bookingCard('roman', ['Yeh kis system ke baare mein hai?', '', options([...systems.map((s) => ['☀️', s.orderId, s.name]), ['🏠', 'Koi Aur System', 'Jo SolarCare ne install nahi kiya']])], 'Number bhejein'),
+    ur: (systems) => bookingCard('ur', ['یہ کس سسٹم کے بارے میں ہے؟', '', options([...systems.map((s) => ['☀️', s.orderId, s.name]), ['🏠', 'کوئی اور سسٹم', 'جو سولر کیئر نے نہیں لگایا']])], 'نمبر بھیجیں'),
   },
   bookChoiceHint: {
-    en: (max) => `${CHECK.en}Reply with a number from 1 to ${max}.`,
-    roman: (max) => `${CHECK.roman}1 se ${max} tak number bhejein.`,
-    ur: (max) => `${CHECK.ur}1 سے ${max} تک نمبر بھیجیں۔`,
+    en: (max) => checkCard('en', 'That is not one of the choices.', `Reply with a number from *1* to *${max}*`),
+    roman: (max) => checkCard('roman', 'Yeh in options mein se nahi hai.', `*1* se *${max}* tak number bhejein`),
+    ur: (max) => checkCard('ur', 'یہ ان آپشنز میں سے نہیں ہے۔', `*1* سے *${max}* تک نمبر بھیجیں`),
   },
   bookName: {
-    en: `${BOOKING.en}May I have your full name?`,
-    roman: `${BOOKING.roman}Aap ka poora naam kya hai?`,
-    ur: `${BOOKING.ur}آپ کا پورا نام کیا ہے؟`,
+    en: bookingCard('en', '👤 May I have your full name?', 'Type your name'),
+    roman: bookingCard('roman', '👤 Aap ka poora naam kya hai?', 'Apna naam likhein'),
+    ur: bookingCard('ur', '👤 آپ کا پورا نام کیا ہے؟', 'اپنا نام لکھیں'),
   },
   bookNameHint: {
-    en: `${CHECK.en}Please send your name in letters, for example: Ahmed Khan.`,
-    roman: `${CHECK.roman}Apna naam huroof mein bhejein, maslan: Ahmed Khan.`,
-    ur: `${CHECK.ur}اپنا نام حروف میں بھیجیں، مثلاً: احمد خان۔`,
+    en: checkCard('en', ['Please send your name in letters.', '', '> For example: Ahmed Khan'], 'Type your name'),
+    roman: checkCard('roman', ['Apna naam huroof mein bhejein.', '', '> Maslan: Ahmed Khan'], 'Apna naam likhein'),
+    ur: checkCard('ur', ['اپنا نام حروف میں بھیجیں۔', '', '> مثلاً: احمد خان'], 'اپنا نام لکھیں'),
   },
   bookAddress: {
-    en: (saved) => `${BOOKING.en}Where should the technician come?\n\n${saved ? `1. Use my saved address: ${saved}\n\nOr type another address (house number and street).` : 'Please send the house number and street.'}`,
-    roman: (saved) => `${BOOKING.roman}Technician kahan aaye?\n\n${saved ? `1. Mera saved address: ${saved}\n\nYa doosra address likhein (ghar ka number aur street).` : 'Ghar ka number aur street likh kar bhejein.'}`,
-    ur: (saved) => `${BOOKING.ur}ٹیکنیشن کہاں آئے؟\n\n${saved ? `1. میرا محفوظ پتہ: ${saved}\n\nیا دوسرا پتہ لکھیں (گھر کا نمبر اور گلی)۔` : 'گھر کا نمبر اور گلی لکھ کر بھیجیں۔'}`,
+    en: (saved) => bookingCard('en', ['📍 Where should the technician come?', '', saved ? options([['🏠', 'My Saved Address', saved]]) : '> For example: House 12, Street 4, Block B'], saved ? 'Reply *1*, or type another address' : 'Type the house number and street'),
+    roman: (saved) => bookingCard('roman', ['📍 Technician kahan aaye?', '', saved ? options([['🏠', 'Mera Saved Address', saved]]) : '> Maslan: House 12, Street 4, Block B'], saved ? '*1* bhejein, ya doosra address likhein' : 'Ghar ka number aur street likhein'),
+    ur: (saved) => bookingCard('ur', ['📍 ٹیکنیشن کہاں آئے؟', '', saved ? options([['🏠', 'میرا محفوظ پتہ', saved]]) : '> مثلاً: مکان 12، گلی 4، بلاک بی'], saved ? '*1* بھیجیں، یا دوسرا پتہ لکھیں' : 'گھر کا نمبر اور گلی لکھیں'),
   },
   bookAddressHint: {
-    en: `${CHECK.en}Please send the house number and street, for example: House 12, Street 4, Block B.`,
-    roman: `${CHECK.roman}Ghar ka number aur street bhejein, maslan: House 12, Street 4, Block B.`,
-    ur: `${CHECK.ur}گھر کا نمبر اور گلی بھیجیں، مثلاً: مکان 12، گلی 4، بلاک بی۔`,
+    en: checkCard('en', ['That address looks too short.', '', '> For example: House 12, Street 4, Block B'], 'Type the house number and street'),
+    roman: checkCard('roman', ['Yeh address mukammal nahi lagta.', '', '> Maslan: House 12, Street 4, Block B'], 'Ghar ka number aur street likhein'),
+    ur: checkCard('ur', ['یہ پتہ مکمل نہیں لگتا۔', '', '> مثلاً: مکان 12، گلی 4، بلاک بی'], 'گھر کا نمبر اور گلی لکھیں'),
   },
   bookArea: {
-    en: `${BOOKING.en}Which area of Lahore is it in? (for example Johar Town or DHA Phase 5)`,
-    roman: `${BOOKING.roman}Yeh Lahore ke kis area mein hai? (maslan Johar Town ya DHA Phase 5)`,
-    ur: `${BOOKING.ur}یہ لاہور کے کس علاقے میں ہے؟ (مثلاً جوہر ٹاؤن یا ڈی ایچ اے فیز 5)`,
+    en: bookingCard('en', ['🗺️ Which area of Lahore is it in?', '', '> For example: Johar Town or DHA Phase 5'], 'Type the area'),
+    roman: bookingCard('roman', ['🗺️ Yeh Lahore ke kis area mein hai?', '', '> Maslan: Johar Town ya DHA Phase 5'], 'Area ka naam likhein'),
+    ur: bookingCard('ur', ['🗺️ یہ لاہور کے کس علاقے میں ہے؟', '', '> مثلاً: جوہر ٹاؤن یا ڈی ایچ اے فیز 5'], 'علاقے کا نام لکھیں'),
   },
   bookAreaHint: {
-    en: `${CHECK.en}Please send the name of the area, for example: Johar Town.`,
-    roman: `${CHECK.roman}Area ka naam bhejein, maslan: Johar Town.`,
-    ur: `${CHECK.ur}علاقے کا نام بھیجیں، مثلاً: جوہر ٹاؤن۔`,
+    en: checkCard('en', ['Please send the name of the area.', '', '> For example: Johar Town'], 'Type the area'),
+    roman: checkCard('roman', ['Area ka naam bhejein.', '', '> Maslan: Johar Town'], 'Area ka naam likhein'),
+    ur: checkCard('ur', ['علاقے کا نام بھیجیں۔', '', '> مثلاً: جوہر ٹاؤن'], 'علاقے کا نام لکھیں'),
   },
+  // days: the next three days as text, starting tomorrow.
   bookDate: {
-    en: (days) => `${BOOKING.en}📅 Which day suits you for the visit?\n\n${numbered(days)}\n\nOr type another date, for example 15 Dec.`,
-    roman: (days) => `${BOOKING.roman}📅 Visit ke liye kaun sa din theek hai?\n\n${numbered(days)}\n\nYa koi aur tareekh likhein, maslan 15 Dec.`,
-    ur: (days) => `${BOOKING.ur}📅 وزٹ کے لیے کون سا دن ٹھیک ہے؟\n\n${numbered(days)}\n\nیا کوئی اور تاریخ لکھیں، مثلاً 15 Dec۔`,
+    en: (days) => bookingCard('en', ['Which day suits you for the visit?', '', options(days.map((d, i) => ['📅', d, ['Tomorrow', 'In 2 days', 'In 3 days'][i]]))], 'Reply with a number, or type a date such as *15 Dec*'),
+    roman: (days) => bookingCard('roman', ['Visit ke liye kaun sa din theek hai?', '', options(days.map((d, i) => ['📅', d, ['Kal', '2 din baad', '3 din baad'][i]]))], 'Number bhejein, ya tareekh likhein jaise *15 Dec*'),
+    ur: (days) => bookingCard('ur', ['وزٹ کے لیے کون سا دن ٹھیک ہے؟', '', options(days.map((d, i) => ['📅', d, ['کل', '2 دن بعد', '3 دن بعد'][i]]))], 'نمبر بھیجیں، یا تاریخ لکھیں جیسے *15 Dec*'),
   },
   bookDateHint: {
-    en: (problem, last) => CHECK.en + ({
-      early: 'Visits can be booked from tomorrow onwards. Please choose another day.',
-      late: `Visits can be booked up to ${last}. Please choose an earlier day.`,
-      unknown: 'I could not read that date. Reply 1, 2 or 3, or type a date such as 15 Dec or 15/12.',
-    }[problem]),
-    roman: (problem, last) => CHECK.roman + ({
-      early: 'Visit kal ya us ke baad ke liye book ho sakti hai. Koi aur din chunein.',
-      late: `Visit ${last} tak book ho sakti hai. Is se pehle ka din chunein.`,
-      unknown: 'Yeh tareekh samajh nahi aayi. 1, 2 ya 3 bhejein, ya tareekh likhein jaise 15 Dec ya 15/12.',
-    }[problem]),
-    ur: (problem, last) => CHECK.ur + ({
-      early: 'وزٹ کل یا اس کے بعد کے لیے بک ہو سکتا ہے۔ کوئی اور دن چنیں۔',
-      late: `وزٹ ${last} تک بک ہو سکتا ہے۔ اس سے پہلے کا دن چنیں۔`,
-      unknown: 'یہ تاریخ سمجھ نہیں آئی۔ 1، 2 یا 3 بھیجیں، یا تاریخ لکھیں جیسے 15 Dec یا 15/12۔',
-    }[problem]),
+    en: (problem, last) => checkCard('en', { early: 'Visits can be booked from tomorrow onwards.', late: `Visits can be booked up to *${last}*.`, unknown: 'I could not read that date.' }[problem], 'Reply *1*, *2* or *3*, or type a date such as *15 Dec*'),
+    roman: (problem, last) => checkCard('roman', { early: 'Visit kal ya us ke baad ke liye book ho sakti hai.', late: `Visit *${last}* tak book ho sakti hai.`, unknown: 'Yeh tareekh samajh nahi aayi.' }[problem], '*1*, *2* ya *3* bhejein, ya tareekh likhein jaise *15 Dec*'),
+    ur: (problem, last) => checkCard('ur', { early: 'وزٹ کل یا اس کے بعد کے لیے بک ہو سکتا ہے۔', late: `وزٹ *${last}* تک بک ہو سکتا ہے۔`, unknown: 'یہ تاریخ سمجھ نہیں آئی۔' }[problem], '*1*، *2* یا *3* بھیجیں، یا تاریخ لکھیں جیسے *15 Dec*'),
   },
   bookWindow: {
-    en: `${BOOKING.en}What time of day suits you?\n\n${numbered(['Morning (9 am to 12 noon)', 'Afternoon (12 noon to 3 pm)', 'Evening (3 pm to 6 pm)', 'Any time'])}`,
-    roman: `${BOOKING.roman}Din ka kaun sa waqt theek hai?\n\n${numbered(['Subah (9 se 12 baje)', 'Dopahar (12 se 3 baje)', 'Shaam (3 se 6 baje)', 'Koi bhi waqt'])}`,
-    ur: `${BOOKING.ur}دن کا کون سا وقت ٹھیک ہے؟\n\n${numbered(['صبح (9 سے 12 بجے)', 'دوپہر (12 سے 3 بجے)', 'شام (3 سے 6 بجے)', 'کوئی بھی وقت'])}`,
+    en: bookingCard('en', ['What time of day suits you?', '', options([['🌅', 'Morning', '9:00 AM to 12:00 PM'], ['☀️', 'Afternoon', '12:00 PM to 3:00 PM'], ['🌇', 'Evening', '3:00 PM to 6:00 PM'], ['🕒', 'Any Time', 'The first free time that day']])], 'Reply with a number'),
+    roman: bookingCard('roman', ['Din ka kaun sa waqt theek hai?', '', options([['🌅', 'Subah', '9:00 AM se 12:00 PM'], ['☀️', 'Dopahar', '12:00 PM se 3:00 PM'], ['🌇', 'Shaam', '3:00 PM se 6:00 PM'], ['🕒', 'Koi Bhi Waqt', 'Us din ka pehla free waqt']])], 'Number bhejein'),
+    ur: bookingCard('ur', ['دن کا کون سا وقت ٹھیک ہے؟', '', options([['🌅', 'صبح', '9:00 AM سے 12:00 PM'], ['☀️', 'دوپہر', '12:00 PM سے 3:00 PM'], ['🌇', 'شام', '3:00 PM سے 6:00 PM'], ['🕒', 'کوئی بھی وقت', 'اس دن کا پہلا فارغ وقت']])], 'نمبر بھیجیں'),
   },
   windowName: {
     en: (key) => ({ morning: 'morning', afternoon: 'afternoon', evening: 'evening', any: 'any time' }[key]),
@@ -260,210 +305,217 @@ export const TEXTS = {
   bookOtherSystem: { en: 'Not installed by SolarCare', roman: 'SolarCare ka install kiya hua nahi', ur: 'سولر کیئر کا لگایا ہوا نہیں' },
   // Exact wording approved by the business; kept in English in every chat.
   bookInspection: {
-    en: 'ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
-    roman: 'ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
-    ur: 'ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
+    en: '> ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
+    roman: '> ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
+    ur: '> ℹ️ Inspection charges for systems not installed by SolarCare will be confirmed by our team before the visit.',
   },
   bookSummary: {
-    en: (s) => [`${head('📋', 'Check Your Booking')}*Problem:* ${s.category}`, `*Details:* ${s.issue}`, `*System:* ${s.system}`, `*Address:* ${s.address}`, `*Preferred time:* ${s.when}`, ...(s.inspection ? ['', s.inspection] : []), '', 'Reply *confirm* to book, *back* to change an answer, or *cancel* to stop.'].join('\n'),
-    roman: (s) => [`${head('📋', 'Apni Booking Check Karein')}*Masla:* ${s.category}`, `*Tafseel:* ${s.issue}`, `*System:* ${s.system}`, `*Address:* ${s.address}`, `*Pasandeeda waqt:* ${s.when}`, ...(s.inspection ? ['', s.inspection] : []), '', 'Book karne ke liye *confirm*, jawab badalne ke liye *back*, ya rokne ke liye *cancel* bhejein.'].join('\n'),
-    ur: (s) => [`${head('📋', 'اپنی بکنگ چیک کریں')}*مسئلہ:* ${s.category}`, `*تفصیل:* ${s.issue}`, `*سسٹم:* ${s.system}`, `*پتہ:* ${s.address}`, `*پسندیدہ وقت:* ${s.when}`, ...(s.inspection ? ['', s.inspection] : []), '', 'بک کرنے کے لیے *confirm*، جواب بدلنے کے لیے *back*، یا روکنے کے لیے *cancel* بھیجیں۔'].join('\n'),
+    en: (s) => card('📋', 'Check Your Booking', [row('🛠️', 'Problem', s.category), row('📝', 'Details', s.issue), row('☀️', 'System', s.system), row('📍', 'Address', s.address), row('📅', 'Preferred time', s.when), ...(s.inspection ? ['', s.inspection] : [])], '💬 Reply *confirm* to book\n_back to change · cancel to stop_'),
+    roman: (s) => card('📋', 'Apni Booking Check Karein', [row('🛠️', 'Masla', s.category), row('📝', 'Tafseel', s.issue), row('☀️', 'System', s.system), row('📍', 'Address', s.address), row('📅', 'Pasandeeda waqt', s.when), ...(s.inspection ? ['', s.inspection] : [])], '💬 Book karne ke liye *confirm* bhejein\n_badalne ke liye back · rokne ke liye cancel_'),
+    ur: (s) => card('📋', 'اپنی بکنگ چیک کریں', [row('🛠️', 'مسئلہ', s.category), row('📝', 'تفصیل', s.issue), row('☀️', 'سسٹم', s.system), row('📍', 'پتہ', s.address), row('📅', 'پسندیدہ وقت', s.when), ...(s.inspection ? ['', s.inspection] : [])], '💬 بک کرنے کے لیے *confirm* بھیجیں\n_بدلنے کے لیے back · روکنے کے لیے cancel_'),
   },
   bookConfirmHint: {
-    en: `${CHECK.en}Reply *confirm* to book the visit, *back* to change an answer, or *cancel* to stop.`,
-    roman: `${CHECK.roman}Visit book karne ke liye *confirm*, jawab badalne ke liye *back*, ya rokne ke liye *cancel* bhejein.`,
-    ur: `${CHECK.ur}وزٹ بک کرنے کے لیے *confirm*، جواب بدلنے کے لیے *back*، یا روکنے کے لیے *cancel* بھیجیں۔`,
+    en: card('✏️', CHECK.en, 'Your visit is not booked yet.', '💬 Reply *confirm* to book\n_back to change · cancel to stop_'),
+    roman: card('✏️', CHECK.roman, 'Aap ki visit abhi book nahi hui.', '💬 Book karne ke liye *confirm* bhejein\n_badalne ke liye back · rokne ke liye cancel_'),
+    ur: card('✏️', CHECK.ur, 'آپ کا وزٹ ابھی بک نہیں ہوا۔', '💬 بک کرنے کے لیے *confirm* بھیجیں\n_بدلنے کے لیے back · روکنے کے لیے cancel_'),
   },
+  // slots: the start times of the next free visits.
   bookSlots: {
-    en: (wanted, slots) => `${head('📅', 'Choose Another Time')}Sorry, no technician is free on ${wanted}. The next free times are:\n\n${numbered([...slots, 'None of these suit me'])}\n\nReply with the number.`,
-    roman: (wanted, slots) => `${head('📅', 'Doosra Waqt Chunein')}Maazrat, ${wanted} ko koi technician free nahi hai. Agle free waqt yeh hain:\n\n${numbered([...slots, 'In mein se koi theek nahi'])}\n\nNumber bhejein.`,
-    ur: (wanted, slots) => `${head('📅', 'دوسرا وقت چنیں')}معذرت، ${wanted} کو کوئی ٹیکنیشن فارغ نہیں ہے۔ اگلے فارغ اوقات یہ ہیں:\n\n${numbered([...slots, 'ان میں سے کوئی ٹھیک نہیں'])}\n\nنمبر بھیجیں۔`,
+    en: (wanted, slots) => card('📅', 'Choose Another Time', [`Sorry, no technician is free on *${wanted}*. These times are free:`, '', options([...slots.map((s) => slotOption('en', s)), ['📞', 'None of These', 'Our team will contact you']])], hint('Reply with a number')),
+    roman: (wanted, slots) => card('📅', 'Doosra Waqt Chunein', [`Maazrat, *${wanted}* ko koi technician free nahi. Yeh waqt free hain:`, '', options([...slots.map((s) => slotOption('roman', s)), ['📞', 'In Mein Se Koi Nahi', 'Hamari team rabta karegi']])], hint('Number bhejein')),
+    ur: (wanted, slots) => card('📅', 'دوسرا وقت چنیں', [`معذرت، *${wanted}* کو کوئی ٹیکنیشن فارغ نہیں۔ یہ اوقات فارغ ہیں:`, '', options([...slots.map((s) => slotOption('ur', s)), ['📞', 'ان میں سے کوئی نہیں', 'ہماری ٹیم رابطہ کرے گی']])], hint('نمبر بھیجیں')),
   },
   bookSlotTaken: {
-    en: '⏳ That time has just been taken by another booking.',
-    roman: '⏳ Yeh waqt abhi kisi aur booking ne le liya hai.',
-    ur: '⏳ یہ وقت ابھی کسی اور بکنگ نے لے لیا ہے۔',
+    en: '> ⏳ That time has just been taken by another booking.',
+    roman: '> ⏳ Yeh waqt abhi kisi aur booking ne le liya hai.',
+    ur: '> ⏳ یہ وقت ابھی کسی اور بکنگ نے لے لیا ہے۔',
   },
   bookDone: {
-    en: (ticketId, when, technician) => `${head('✅', 'Visit Booked')}🎫 Ticket: *${ticketId}*\n📅 Time: *${when}*\n🔧 Technician: ${technician}\n\nThe technician will contact you before arriving.`,
-    roman: (ticketId, when, technician) => `${head('✅', 'Visit Book Ho Gayi')}🎫 Ticket: *${ticketId}*\n📅 Waqt: *${when}*\n🔧 Technician: ${technician}\n\nTechnician aane se pehle aap se rabta karega.`,
-    ur: (ticketId, when, technician) => `${head('✅', 'وزٹ بک ہو گیا')}🎫 ٹکٹ: *${ticketId}*\n📅 وقت: *${when}*\n🔧 ٹیکنیشن: ${technician}\n\nٹیکنیشن آنے سے پہلے آپ سے رابطہ کرے گا۔`,
+    en: (ticketId, when, technician, phone) => card('✅', 'Visit Booked!', [...visitRows('en', ticketId, when, technician, phone), '', '> The technician will call you before arriving.'], BRAND.en),
+    roman: (ticketId, when, technician, phone) => card('✅', 'Visit Book Ho Gayi!', [...visitRows('roman', ticketId, when, technician, phone), '', '> Technician aane se pehle aap ko call karega.'], BRAND.roman),
+    ur: (ticketId, when, technician, phone) => card('✅', 'وزٹ بک ہو گیا!', [...visitRows('ur', ticketId, when, technician, phone), '', '> ٹیکنیشن آنے سے پہلے آپ کو کال کرے گا۔'], BRAND.ur),
   },
   bookExistingVisit: {
-    en: (ticketId, when, technician) => `${head('📅', 'Visit Already Booked')}🎫 Ticket: *${ticketId}*\n📅 Time: *${when}*\n🔧 Technician: ${technician}`,
-    roman: (ticketId, when, technician) => `${head('📅', 'Visit Pehle Se Book Hai')}🎫 Ticket: *${ticketId}*\n📅 Waqt: *${when}*\n🔧 Technician: ${technician}`,
-    ur: (ticketId, when, technician) => `${head('📅', 'وزٹ پہلے سے بک ہے')}🎫 ٹکٹ: *${ticketId}*\n📅 وقت: *${when}*\n🔧 ٹیکنیشن: ${technician}`,
+    en: (ticketId, when, technician, phone) => card('📅', 'Visit Already Booked', visitRows('en', ticketId, when, technician, phone), BRAND.en),
+    roman: (ticketId, when, technician, phone) => card('📅', 'Visit Pehle Se Book Hai', visitRows('roman', ticketId, when, technician, phone), BRAND.roman),
+    ur: (ticketId, when, technician, phone) => card('📅', 'وزٹ پہلے سے بک ہے', visitRows('ur', ticketId, when, technician, phone), BRAND.ur),
   },
   bookAnswerVisit: {
-    en: 'Reply *1* to confirm this time or *2* for another time.',
-    roman: 'Yeh waqt confirm karne ke liye *1*, doosre waqt ke liye *2* bhejein.',
-    ur: 'یہ وقت کنفرم کرنے کے لیے *1*، دوسرے وقت کے لیے *2* بھیجیں۔',
+    en: '💬 Reply *1* to confirm this time or *2* for another time',
+    roman: '💬 Yeh waqt confirm karne ke liye *1*, doosre waqt ke liye *2* bhejein',
+    ur: '💬 یہ وقت کنفرم کرنے کے لیے *1*، دوسرے وقت کے لیے *2* بھیجیں',
   },
   bookExisting: {
-    en: (ticketId) => `${head('🎫', 'Ticket Already Open')}You already have ticket *${ticketId}* for this problem, so we added your new report to it.`,
-    roman: (ticketId) => `${head('🎫', 'Ticket Pehle Se Khula Hai')}Is maslay ke liye ticket *${ticketId}* pehle se khula hai, is liye nayi report usi mein shamil kar di gayi hai.`,
-    ur: (ticketId) => `${head('🎫', 'ٹکٹ پہلے سے کھلا ہے')}اس مسئلے کے لیے ٹکٹ *${ticketId}* پہلے سے کھلا ہے، اس لیے نئی رپورٹ اسی میں شامل کر دی گئی ہے۔`,
+    en: (ticketId) => `> 🎫 You already have ticket *${ticketId}* for this problem, so we added your new report to it.`,
+    roman: (ticketId) => `> 🎫 Is maslay ka ticket *${ticketId}* pehle se khula hai, nayi report usi mein shamil kar di gayi hai.`,
+    ur: (ticketId) => `> 🎫 اس مسئلے کا ٹکٹ *${ticketId}* پہلے سے کھلا ہے، نئی رپورٹ اسی میں شامل کر دی گئی ہے۔`,
   },
   bookNoVisit: {
-    en: (ticketId) => `${head('📝', 'Request Saved')}🎫 Ticket: *${ticketId}*\n\nOur team will contact you to arrange the visit time.`,
-    roman: (ticketId) => `${head('📝', 'Request Save Ho Gayi')}🎫 Ticket: *${ticketId}*\n\nHamari team visit ka waqt tay karne ke liye aap se rabta karegi.`,
-    ur: (ticketId) => `${head('📝', 'درخواست محفوظ ہو گئی')}🎫 ٹکٹ: *${ticketId}*\n\nہماری ٹیم وزٹ کا وقت طے کرنے کے لیے آپ سے رابطہ کرے گی۔`,
+    en: (ticketId) => card('📝', 'Request Saved', [row('🎫', 'Ticket', ticketId), '', '> Our team will contact you to arrange the visit time.'], BRAND.en),
+    roman: (ticketId) => card('📝', 'Request Save Ho Gayi', [row('🎫', 'Ticket', ticketId), '', '> Hamari team visit ka waqt tay karne ke liye aap se rabta karegi.'], BRAND.roman),
+    ur: (ticketId) => card('📝', 'درخواست محفوظ ہو گئی', [row('🎫', 'ٹکٹ', ticketId), '', '> ہماری ٹیم وزٹ کا وقت طے کرنے کے لیے آپ سے رابطہ کرے گی۔'], BRAND.ur),
   },
   bookTrack: {
-    en: 'You can follow the ticket on the SolarCare website under *Support Tickets*.',
-    roman: 'Ticket SolarCare website par *Support Tickets* mein dekh sakte hain.',
-    ur: 'ٹکٹ سولر کیئر ویب سائٹ پر *Support Tickets* میں دیکھ سکتے ہیں۔',
+    en: '🌐 Follow it on the SolarCare website under *Support Tickets*',
+    roman: '🌐 SolarCare website par *Support Tickets* mein dekhein',
+    ur: '🌐 سولر کیئر ویب سائٹ پر *Support Tickets* میں دیکھیں',
   },
 
   // ----- Overdue payment: no normal service ticket, but always an explanation -----
   walletBlocked: {
-    en: (balance) => `${head('💳', 'Payment Overdue')}Sorry, I cannot open a service request right now. The due date of a payment has passed and *PKR ${money(balance)}* is still unpaid.\n\nYou can pay on the SolarCare website under *Wallet*. Once it is paid, we will be happy to arrange the service.\n\n⚠️ In any danger (sparks, smoke, burning smell or electric shock), tell me right away and we will help at once.\n\n📞 To talk to our team, reply *agent*.`,
-    roman: (balance) => `${head('💳', 'Payment Ki Due Date Guzar Gayi')}Maazrat, main abhi service request nahi khol sakta. Aap ki payment ki due date guzar chuki hai aur *PKR ${money(balance)}* abhi baqi hai.\n\nAdaigi SolarCare website par *Wallet* mein karein. Us ke baad hum khushi se service ka intezam karenge.\n\n⚠️ Koi khatra ho (chingari, dhuwan, jalne ki boo ya current lagna) to foran batayein, hum fori madad karenge.\n\n📞 Hamari team se baat ke liye *agent* bhejein.`,
-    ur: (balance) => `${head('💳', 'ادائیگی کی تاریخ گزر گئی')}معذرت، میں ابھی سروس کی درخواست نہیں کھول سکتا۔ آپ کی ادائیگی کی آخری تاریخ گزر چکی ہے اور *PKR ${money(balance)}* ابھی باقی ہے۔\n\nادائیگی سولر کیئر ویب سائٹ پر *Wallet* میں کریں۔ اس کے بعد ہم خوشی سے سروس کا انتظام کریں گے۔\n\n⚠️ کوئی خطرہ ہو (چنگاری، دھواں، جلنے کی بو یا کرنٹ لگنا) تو فوراً بتائیں، ہم فوری مدد کریں گے۔\n\n📞 ہماری ٹیم سے بات کے لیے *agent* بھیجیں۔`,
+    en: (balance) => card('💳', 'Payment Overdue', ['Sorry, I cannot open a service request yet because the due date of a payment has passed.', '', row('💰', 'Unpaid balance', `PKR ${money(balance)}`), '🌐 Pay on the SolarCare website under *Wallet*', '', '> We will be happy to arrange the service once it is paid.', '> ⚠️ Sparks, smoke, a burning smell or a shock? Tell me right away and we will help at once.'], '💬 Reply *agent* to talk to our team'),
+    roman: (balance) => card('💳', 'Payment Overdue', ['Maazrat, main abhi service request nahi khol sakta kyun ke ek payment ki due date guzar chuki hai.', '', row('💰', 'Baqi raqam', `PKR ${money(balance)}`), '🌐 SolarCare website par *Wallet* mein adaigi karein', '', '> Adaigi ke baad hum khushi se service ka intezam karenge.', '> ⚠️ Chingari, dhuwan, jalne ki boo ya current? Foran batayein, hum fori madad karenge.'], '💬 Hamari team se baat ke liye *agent* bhejein'),
+    ur: (balance) => card('💳', 'ادائیگی میں تاخیر', ['معذرت، میں ابھی سروس کی درخواست نہیں کھول سکتا کیونکہ ایک ادائیگی کی آخری تاریخ گزر چکی ہے۔', '', row('💰', 'باقی رقم', `PKR ${money(balance)}`), '🌐 سولر کیئر ویب سائٹ پر *Wallet* میں ادائیگی کریں', '', '> ادائیگی کے بعد ہم خوشی سے سروس کا انتظام کریں گے۔', '> ⚠️ چنگاری، دھواں، جلنے کی بو یا کرنٹ؟ فوراً بتائیں، ہم فوری مدد کریں گے۔'], '💬 ہماری ٹیم سے بات کے لیے *agent* بھیجیں'),
   },
 
   // ----- Rating in the chat (the request itself is sent by the n8n "Rating Requests" workflow) -----
   rateHint: {
-    en: `${head('⭐', 'Rate Our Service')}Reply with a number from *1* (poor) to *5* (excellent).`,
-    roman: `${head('⭐', 'Service Ki Rating Dein')}*1* (kharab) se *5* (behtareen) tak koi number bhejein.`,
-    ur: `${head('⭐', 'سروس کی ریٹنگ دیں')}*1* (خراب) سے *5* (بہترین) تک کوئی نمبر بھیجیں۔`,
+    en: card('⭐', 'Rate Our Service', starOptions('en'), '💬 Reply with a number from *1* to *5*'),
+    roman: card('⭐', 'Service Ki Rating Dein', starOptions('roman'), '💬 *1* se *5* tak koi number bhejein'),
+    ur: card('⭐', 'سروس کی ریٹنگ دیں', starOptions('ur'), '💬 *1* سے *5* تک کوئی نمبر بھیجیں'),
   },
   rateSaved: {
-    en: (stars, job) => `${head('⭐', 'Thank You!')}Your rating of *${stars} out of 5* is saved.\n${job}`,
-    roman: (stars, job) => `${head('⭐', 'Shukriya!')}Aap ki rating *5 mein se ${stars}* save ho gayi hai.\n${job}`,
-    ur: (stars, job) => `${head('⭐', 'شکریہ!')}آپ کی ریٹنگ *5 میں سے ${stars}* محفوظ ہو گئی ہے۔\n${job}`,
+    en: (stars, job) => card('🎉', 'Thank You!', [starRow('en', 'Your rating', stars), row('🔧', 'Job', job)], BRAND.en),
+    roman: (stars, job) => card('🎉', 'Shukriya!', [starRow('roman', 'Aap ki rating', stars), row('🔧', 'Kaam', job)], BRAND.roman),
+    ur: (stars, job) => card('🎉', 'شکریہ!', [starRow('ur', 'آپ کی ریٹنگ', stars), row('🔧', 'کام', job)], BRAND.ur),
   },
   rateSorry: {
-    en: (stars, job) => `${head('🙏', 'Thank You for Telling Us')}Your rating of *${stars} out of 5* is saved.\n${job}\n\nWe are sorry the service was not good. Our team has been informed and will contact you.`,
-    roman: (stars, job) => `${head('🙏', 'Batane Ka Shukriya')}Aap ki rating *5 mein se ${stars}* save ho gayi hai.\n${job}\n\nHumein afsos hai ke service achi nahi rahi. Hamari team ko ittila de di gayi hai aur woh aap se rabta karegi.`,
-    ur: (stars, job) => `${head('🙏', 'بتانے کا شکریہ')}آپ کی ریٹنگ *5 میں سے ${stars}* محفوظ ہو گئی ہے۔\n${job}\n\nہمیں افسوس ہے کہ سروس اچھی نہیں رہی۔ ہماری ٹیم کو اطلاع دے دی گئی ہے اور وہ آپ سے رابطہ کرے گی۔`,
+    en: (stars, job) => card('🙏', 'Thank You for Telling Us', [starRow('en', 'Your rating', stars), row('🔧', 'Job', job), '', '> We are sorry the service was not good. Our team has been informed and will contact you.'], BRAND.en),
+    roman: (stars, job) => card('🙏', 'Batane Ka Shukriya', [starRow('roman', 'Aap ki rating', stars), row('🔧', 'Kaam', job), '', '> Humein afsos hai ke service achi nahi rahi. Hamari team ko ittila de di gayi hai aur woh aap se rabta karegi.'], BRAND.roman),
+    ur: (stars, job) => card('🙏', 'بتانے کا شکریہ', [starRow('ur', 'آپ کی ریٹنگ', stars), row('🔧', 'کام', job), '', '> ہمیں افسوس ہے کہ سروس اچھی نہیں رہی۔ ہماری ٹیم کو اطلاع دے دی گئی ہے اور وہ آپ سے رابطہ کرے گی۔'], BRAND.ur),
   },
   rateReviewAsk: {
-    en: '💬 Would you like to add a short review? Write a few words, or reply *skip*.',
-    roman: '💬 Kya aap chand alfaaz mein review dena chahenge? Likh kar bhejein, ya *skip* bhejein.',
-    ur: '💬 کیا آپ چند الفاظ میں رائے دینا چاہیں گے؟ لکھ کر بھیجیں، یا *skip* بھیجیں۔',
+    en: '💬 Add a short review in a few words, or reply *skip*',
+    roman: '💬 Chand alfaaz mein review likhein, ya *skip* bhejein',
+    ur: '💬 چند الفاظ میں رائے لکھیں، یا *skip* بھیجیں',
   },
   rateReviewAskLow: {
-    en: '💬 Please tell us in a few words what went wrong, or reply *skip*.',
-    roman: '💬 Chand alfaaz mein batayein ke kya masla hua, ya *skip* bhejein.',
-    ur: '💬 چند الفاظ میں بتائیں کہ کیا مسئلہ ہوا، یا *skip* بھیجیں۔',
+    en: '💬 Tell us in a few words what went wrong, or reply *skip*',
+    roman: '💬 Chand alfaaz mein batayein ke kya masla hua, ya *skip* bhejein',
+    ur: '💬 چند الفاظ میں بتائیں کہ کیا مسئلہ ہوا، یا *skip* بھیجیں',
   },
   rateDone: {
-    en: `${head('✅', 'Review Saved')}Thank you for helping us improve!`,
-    roman: `${head('✅', 'Review Save Ho Gaya')}Behtari mein madad ka shukriya!`,
-    ur: `${head('✅', 'رائے محفوظ ہو گئی')}بہتری میں مدد کا شکریہ!`,
+    en: card('✅', 'Review Saved', 'Thank you for helping us improve! 💚', BRAND.en),
+    roman: card('✅', 'Review Save Ho Gaya', 'Behtari mein madad ka shukriya! 💚', BRAND.roman),
+    ur: card('✅', 'رائے محفوظ ہو گئی', 'بہتری میں مدد کا شکریہ! 💚', BRAND.ur),
   },
   rateSkipped: {
-    en: `${head('✅', 'Rating Saved')}No problem, your rating is saved without a review. Thank you!`,
-    roman: `${head('✅', 'Rating Save Ho Gayi')}Koi baat nahi, aap ki rating review ke baghair save hai. Shukriya!`,
-    ur: `${head('✅', 'ریٹنگ محفوظ ہو گئی')}کوئی بات نہیں، آپ کی ریٹنگ رائے کے بغیر محفوظ ہے۔ شکریہ!`,
+    en: card('✅', 'Rating Saved', 'No problem, your rating is saved without a review. Thank you! 💚', BRAND.en),
+    roman: card('✅', 'Rating Save Ho Gayi', 'Koi baat nahi, aap ki rating review ke baghair save hai. Shukriya! 💚', BRAND.roman),
+    ur: card('✅', 'ریٹنگ محفوظ ہو گئی', 'کوئی بات نہیں، آپ کی ریٹنگ رائے کے بغیر محفوظ ہے۔ شکریہ! 💚', BRAND.ur),
   },
   rateSafety: {
-    en: `${SAFETY.en}If your system is unsafe right now, keep it switched off, do not touch it, and reply *agent* so our team contacts you.`,
-    roman: `${SAFETY.roman}Agar system is waqt ghair mehfooz hai to usay band rakhein, haath na lagayein, aur *agent* bhejein taake hamari team aap se rabta kare.`,
-    ur: `${SAFETY.ur}اگر سسٹم اس وقت غیر محفوظ ہے تو اسے بند رکھیں، ہاتھ نہ لگائیں، اور *agent* بھیجیں تاکہ ہماری ٹیم آپ سے رابطہ کرے۔`,
+    en: '> ⚠️ Is your system unsafe right now? Keep it switched off, do not touch it, and reply *agent* so our team contacts you.',
+    roman: '> ⚠️ Kya system is waqt ghair mehfooz hai? Usay band rakhein, haath na lagayein, aur *agent* bhejein taake hamari team aap se rabta kare.',
+    ur: '> ⚠️ کیا سسٹم اس وقت غیر محفوظ ہے؟ اسے بند رکھیں، ہاتھ نہ لگائیں، اور *agent* بھیجیں تاکہ ہماری ٹیم آپ سے رابطہ کرے۔',
   },
   rateAlready: {
-    en: `${head('⭐', 'Already Rated')}You have already rated this job. Thank you!`,
-    roman: `${head('⭐', 'Rating Pehle Se Hai')}Aap is kaam ki rating pehle de chuke hain. Shukriya!`,
-    ur: `${head('⭐', 'ریٹنگ پہلے سے موجود ہے')}آپ اس کام کی ریٹنگ پہلے دے چکے ہیں۔ شکریہ!`,
+    en: card('⭐', 'Already Rated', 'You have already rated this job. Thank you! 💚', BRAND.en),
+    roman: card('⭐', 'Rating Pehle Se Hai', 'Aap is kaam ki rating pehle de chuke hain. Shukriya! 💚', BRAND.roman),
+    ur: card('⭐', 'ریٹنگ پہلے سے موجود ہے', 'آپ اس کام کی ریٹنگ پہلے دے چکے ہیں۔ شکریہ! 💚', BRAND.ur),
   },
 
   // ----- STOP / START, limits, files and location pins -----
   optOut: {
-    en: `${head('🔕', 'Messages Turned Off')}You will no longer get SolarCare WhatsApp messages.\n\nReply *START* at any time to turn them back on.`,
-    roman: `${head('🔕', 'Messages Band Ho Gaye')}Ab aap ko SolarCare ke WhatsApp messages nahi aayenge.\n\nDobara shuru karne ke liye *START* likh kar bhejein.`,
-    ur: `${head('🔕', 'پیغامات بند ہو گئے')}اب آپ کو سولر کیئر کے واٹس ایپ پیغامات نہیں آئیں گے۔\n\nدوبارہ شروع کرنے کے لیے *START* بھیجیں۔`,
+    en: card('🔕', 'Messages Turned Off', 'You will no longer get SolarCare WhatsApp messages.', '💬 Reply *START* to turn them back on'),
+    roman: card('🔕', 'Messages Band Ho Gaye', 'Ab aap ko SolarCare ke WhatsApp messages nahi aayenge.', '💬 Dobara shuru karne ke liye *START* bhejein'),
+    ur: card('🔕', 'پیغامات بند ہو گئے', 'اب آپ کو سولر کیئر کے واٹس ایپ پیغامات نہیں آئیں گے۔', '💬 دوبارہ شروع کرنے کے لیے *START* بھیجیں'),
   },
   optIn: {
-    en: `${head('🔔', 'Messages Turned On')}Welcome back! You will get SolarCare WhatsApp messages again.\n\nReply *STOP* at any time to turn them off.`,
-    roman: `${head('🔔', 'Messages Shuru Ho Gaye')}Khush aamdeed! SolarCare ke WhatsApp messages dobara shuru ho gaye hain.\n\nBand karne ke liye *STOP* bhejein.`,
-    ur: `${head('🔔', 'پیغامات شروع ہو گئے')}خوش آمدید! سولر کیئر کے واٹس ایپ پیغامات دوبارہ شروع ہو گئے ہیں۔\n\nبند کرنے کے لیے *STOP* بھیجیں۔`,
+    en: card('🔔', 'Messages Turned On', 'Welcome back! 👋 You will get SolarCare WhatsApp messages again.', '💬 Reply *STOP* to turn them off'),
+    roman: card('🔔', 'Messages Shuru Ho Gaye', 'Khush aamdeed! 👋 SolarCare ke WhatsApp messages dobara shuru ho gaye hain.', '💬 Band karne ke liye *STOP* bhejein'),
+    ur: card('🔔', 'پیغامات شروع ہو گئے', 'خوش آمدید! 👋 سولر کیئر کے واٹس ایپ پیغامات دوبارہ شروع ہو گئے ہیں۔', '💬 بند کرنے کے لیے *STOP* بھیجیں'),
   },
   rateLimited: {
-    en: (support) => `${head('⏳', 'Short Pause')}You have sent many messages in the last hour, so I will pause my replies for a while.${support ? `\n\n📞 For urgent help, contact SolarCare support at +${support}.` : ''}`,
-    roman: (support) => `${head('⏳', 'Thora Waqfa')}Aap ne pichle ek ghante mein bohat messages bheje hain, is liye main kuch dair jawab nahi dunga.${support ? `\n\n📞 Fori madad ke liye SolarCare support se +${support} par rabta karein.` : ''}`,
-    ur: (support) => `${head('⏳', 'تھوڑا وقفہ')}آپ نے پچھلے ایک گھنٹے میں بہت پیغامات بھیجے ہیں، اس لیے میں کچھ دیر جواب نہیں دوں گا۔${support ? `\n\n📞 فوری مدد کے لیے سولر کیئر سپورٹ سے +${support} پر رابطہ کریں۔` : ''}`,
+    en: (support) => card('⏳', 'Short Pause', ['You have sent many messages in the last hour, so I will pause my replies for a while.', ...(support ? ['', row('📞', 'Urgent help', `+${support}`)] : [])], BRAND.en),
+    roman: (support) => card('⏳', 'Thora Waqfa', ['Aap ne pichle ek ghante mein bohat messages bheje hain, is liye main kuch dair jawab nahi dunga.', ...(support ? ['', row('📞', 'Fori madad', `+${support}`)] : [])], BRAND.roman),
+    ur: (support) => card('⏳', 'تھوڑا وقفہ', ['آپ نے پچھلے ایک گھنٹے میں بہت پیغامات بھیجے ہیں، اس لیے میں کچھ دیر جواب نہیں دوں گا۔', ...(support ? ['', row('📞', 'فوری مدد', `+${support}`)] : [])], BRAND.ur),
   },
   locationThanks: {
-    en: (tech, ref) => `${head('📍', 'Location Received')}Thank you! We have sent your location to your technician ${tech} for *${ref}*.`,
-    roman: (tech, ref) => `${head('📍', 'Location Mil Gayi')}Shukriya! Aap ki location technician ${tech} ko *${ref}* ke liye bhej di gayi hai.`,
-    ur: (tech, ref) => `${head('📍', 'لوکیشن مل گئی')}شکریہ! آپ کی لوکیشن *${ref}* کے لیے ٹیکنیشن ${tech} کو بھیج دی گئی ہے۔`,
+    en: (tech, ref) => card('📍', 'Location Received', ['Thank you! We sent it to your technician.', '', row('👷', 'Technician', tech), row('🎫', 'Job', ref)], BRAND.en),
+    roman: (tech, ref) => card('📍', 'Location Mil Gayi', ['Shukriya! Humne yeh aap ke technician ko bhej di hai.', '', row('👷', 'Technician', tech), row('🎫', 'Kaam', ref)], BRAND.roman),
+    ur: (tech, ref) => card('📍', 'لوکیشن مل گئی', ['شکریہ! ہم نے یہ آپ کے ٹیکنیشن کو بھیج دی ہے۔', '', row('👷', 'ٹیکنیشن', tech), row('🎫', 'کام', ref)], BRAND.ur),
   },
   locationNotNeeded: {
-    en: `${head('📍', 'Location Received')}Thank you! No visit needs it right now. We will ask for it shortly before your next visit.`,
-    roman: `${head('📍', 'Location Mil Gayi')}Shukriya! Is waqt kisi visit ko is ki zaroorat nahi. Agli visit se pehle hum dobara poochenge.`,
-    ur: `${head('📍', 'لوکیشن مل گئی')}شکریہ! اس وقت کسی وزٹ کو اس کی ضرورت نہیں۔ اگلے وزٹ سے پہلے ہم دوبارہ پوچھیں گے۔`,
+    en: card('📍', 'Location Received', ['Thank you! No visit needs it right now.', '', '> We will ask for it shortly before your next visit.'], BRAND.en),
+    roman: card('📍', 'Location Mil Gayi', ['Shukriya! Is waqt kisi visit ko is ki zaroorat nahi.', '', '> Agli visit se pehle hum dobara poochenge.'], BRAND.roman),
+    ur: card('📍', 'لوکیشن مل گئی', ['شکریہ! اس وقت کسی وزٹ کو اس کی ضرورت نہیں۔', '', '> اگلے وزٹ سے پہلے ہم دوبارہ پوچھیں گے۔'], BRAND.ur),
   },
   // To the technician: the customer's pin as coordinates, which can be pasted into Google Maps.
   locationForward: {
-    en: (p) => `${head('📍', 'Customer Location')}Job: *${p.reference}*\nCustomer: ${p.customer} (+${p.phone})\nCoordinates: ${p.coordinates}${p.place ? `\nPlace: ${p.place}` : ''}${p.address ? `\nAddress on file: ${p.address}` : ''}\n\nPaste the coordinates into Google Maps, or open the job on the SolarCare website under *My Jobs*.`,
-    roman: (p) => `${head('📍', 'Customer Ki Location')}Job: *${p.reference}*\nCustomer: ${p.customer} (+${p.phone})\nCoordinates: ${p.coordinates}${p.place ? `\nJagah: ${p.place}` : ''}${p.address ? `\nAddress: ${p.address}` : ''}\n\nCoordinates Google Maps mein paste karein, ya SolarCare website par *My Jobs* mein job kholein.`,
-    ur: (p) => `${head('📍', 'کسٹمر کی لوکیشن')}کام: *${p.reference}*\nکسٹمر: ${p.customer} (+${p.phone})\nکوآرڈینیٹس: ${p.coordinates}${p.place ? `\nجگہ: ${p.place}` : ''}${p.address ? `\nپتہ: ${p.address}` : ''}\n\nکوآرڈینیٹس گوگل میپس میں پیسٹ کریں، یا سولر کیئر ویب سائٹ پر *My Jobs* میں کام کھولیں۔`,
+    en: (p) => card('📍', 'Customer Location', [row('🎫', 'Job', p.reference), row('👤', 'Customer', p.customer), row('📞', 'Phone', `+${p.phone}`), row('🧭', 'Coordinates', p.coordinates), ...(p.place ? [row('🏠', 'Place', p.place)] : []), ...(p.address ? [row('📍', 'Address', p.address)] : []), '', '> Paste the coordinates into Google Maps, or open the job on the SolarCare website under *My Jobs*.'], BRAND.en),
+    roman: (p) => card('📍', 'Customer Ki Location', [row('🎫', 'Kaam', p.reference), row('👤', 'Customer', p.customer), row('📞', 'Phone', `+${p.phone}`), row('🧭', 'Coordinates', p.coordinates), ...(p.place ? [row('🏠', 'Jagah', p.place)] : []), ...(p.address ? [row('📍', 'Address', p.address)] : []), '', '> Coordinates Google Maps mein paste karein, ya SolarCare website par *My Jobs* mein job kholein.'], BRAND.roman),
+    ur: (p) => card('📍', 'کسٹمر کی لوکیشن', [row('🎫', 'کام', p.reference), row('👤', 'کسٹمر', p.customer), row('📞', 'فون', `+${p.phone}`), row('🧭', 'کوآرڈینیٹس', p.coordinates), ...(p.place ? [row('🏠', 'جگہ', p.place)] : []), ...(p.address ? [row('📍', 'پتہ', p.address)] : []), '', '> کوآرڈینیٹس گوگل میپس میں پیسٹ کریں، یا سولر کیئر ویب سائٹ پر *My Jobs* میں کام کھولیں۔'], BRAND.ur),
   },
   media: {
-    en: `${head('📎', 'File Received')}Thank you! I can only read text, so please describe the problem in a few words.\n\nYou can add photos to a ticket on the SolarCare website under *Support Tickets*.`,
-    roman: `${head('📎', 'File Mil Gayi')}Shukriya! Main sirf text parh sakta hoon, is liye masla chand alfaaz mein likh dein.\n\nPhotos SolarCare website par *Support Tickets* mein ticket ke sath laga sakte hain.`,
-    ur: `${head('📎', 'فائل مل گئی')}شکریہ! میں صرف تحریر پڑھ سکتا ہوں، اس لیے مسئلہ چند الفاظ میں لکھ دیں۔\n\nتصاویر سولر کیئر ویب سائٹ پر *Support Tickets* میں ٹکٹ کے ساتھ لگا سکتے ہیں۔`,
+    en: card('📎', 'File Received', ['Thank you! I can only read text.', '', '> Photos can be added to a ticket on the SolarCare website under *Support Tickets*.'], '💬 Please describe the problem in a few words'),
+    roman: card('📎', 'File Mil Gayi', ['Shukriya! Main sirf text parh sakta hoon.', '', '> Photos SolarCare website par *Support Tickets* mein ticket ke sath laga sakte hain.'], '💬 Masla chand alfaaz mein likh dein'),
+    ur: card('📎', 'فائل مل گئی', ['شکریہ! میں صرف تحریر پڑھ سکتا ہوں۔', '', '> تصاویر سولر کیئر ویب سائٹ پر *Support Tickets* میں ٹکٹ کے ساتھ لگا سکتے ہیں۔'], '💬 مسئلہ چند الفاظ میں لکھ دیں'),
   },
 
   // ----- Answers to a booked visit ("1" / "2") -----
   visitConfirmed: {
-    en: (ref, when, tech) => `${head('✅', 'Visit Confirmed')}🎫 Ticket: *${ref}*\n📅 Time: *${when}*\n🔧 Technician: ${tech}\n\nThank you! See you then.`,
-    roman: (ref, when, tech) => `${head('✅', 'Visit Confirm Ho Gayi')}🎫 Ticket: *${ref}*\n📅 Waqt: *${when}*\n🔧 Technician: ${tech}\n\nShukriya!`,
-    ur: (ref, when, tech) => `${head('✅', 'وزٹ کنفرم ہو گیا')}🎫 ٹکٹ: *${ref}*\n📅 وقت: *${when}*\n🔧 ٹیکنیشن: ${tech}\n\nشکریہ!`,
+    en: (ref, when, tech) => card('✅', 'Visit Confirmed!', [...visitRows('en', ref, when, tech), '', '> Thank you! See you then.'], BRAND.en),
+    roman: (ref, when, tech) => card('✅', 'Visit Confirm Ho Gayi!', [...visitRows('roman', ref, when, tech), '', '> Shukriya! Phir milte hain.'], BRAND.roman),
+    ur: (ref, when, tech) => card('✅', 'وزٹ کنفرم ہو گیا!', [...visitRows('ur', ref, when, tech), '', '> شکریہ! پھر ملتے ہیں۔'], BRAND.ur),
   },
   visitChange: {
-    en: (ref) => `${head('🔄', 'New Time Requested')}🎫 Ticket: *${ref}*\n\nOur team will find another time and send it to you. You can reply with the days and times that suit you.`,
-    roman: (ref) => `${head('🔄', 'Naye Waqt Ki Request')}🎫 Ticket: *${ref}*\n\nHamari team naya waqt dhoond kar aap ko bhej degi. Aap apna munasib din aur waqt likh kar bhej sakte hain.`,
-    ur: (ref) => `${head('🔄', 'نئے وقت کی درخواست')}🎫 ٹکٹ: *${ref}*\n\nہماری ٹیم نیا وقت تلاش کر کے آپ کو بھیج دے گی۔ آپ اپنا مناسب دن اور وقت لکھ کر بھیج سکتے ہیں۔`,
+    en: (ref) => card('🔄', 'New Time Requested', [row('🎫', 'Ticket', ref), '', 'Our team will find another time and send it to you.'], '💬 Reply with the days and times that suit you'),
+    roman: (ref) => card('🔄', 'Naye Waqt Ki Request', [row('🎫', 'Ticket', ref), '', 'Hamari team naya waqt dhoond kar aap ko bhej degi.'], '💬 Apna munasib din aur waqt likh kar bhejein'),
+    ur: (ref) => card('🔄', 'نئے وقت کی درخواست', [row('🎫', 'ٹکٹ', ref), '', 'ہماری ٹیم نیا وقت تلاش کر کے آپ کو بھیج دے گی۔'], '💬 اپنا مناسب دن اور وقت لکھ کر بھیجیں'),
   },
+  // visits: [{ ticketId, when }]
   otherVisits: {
-    en: (refs, n) => `📅 You also have ${n > 1 ? `${n} visits` : 'a visit'} waiting for your answer: ${refs}.\n\nReply *1* to confirm the next one or *2* for another time.`,
-    roman: (refs, n) => `📅 Aap ki ${n > 1 ? `${n} aur visits` : 'ek aur visit'} jawab ka intezar kar rahi ${n > 1 ? 'hain' : 'hai'}: ${refs}.\n\nAgli visit confirm karne ke liye *1*, doosre waqt ke liye *2* bhejein.`,
-    ur: (refs, n) => `📅 آپ ${n > 1 ? `کے ${n} اور وزٹ` : 'کا ایک اور وزٹ'} جواب کے منتظر ہیں: ${refs}۔\n\nاگلا وزٹ کنفرم کرنے کے لیے *1*، دوسرے وقت کے لیے *2* بھیجیں۔`,
+    en: (visits) => `📅 Also waiting for your answer:\n${visits.map((v) => `🎫 *${v.ticketId}* · ${pkShortDate(v.when)}, ${pkClock(v.when)}`).join('\n')}`,
+    roman: (visits) => `📅 In visits ka jawab bhi baqi hai:\n${visits.map((v) => `🎫 *${v.ticketId}* · ${pkShortDate(v.when)}, ${pkClock(v.when)}`).join('\n')}`,
+    ur: (visits) => `📅 ان وزٹ کا جواب بھی باقی ہے:\n${visits.map((v) => `🎫 *${v.ticketId}* · ${pkShortDate(v.when)}, ${pkClock(v.when)}`).join('\n')}`,
+  },
+  nextVisitAnswer: {
+    en: '💬 Reply *1* to confirm the next visit or *2* for another time',
+    roman: '💬 Agli visit confirm karne ke liye *1*, doosre waqt ke liye *2* bhejein',
+    ur: '💬 اگلا وزٹ کنفرم کرنے کے لیے *1*، دوسرے وقت کے لیے *2* بھیجیں',
   },
 
   // ----- Handoff to the support team -----
   handoff: {
-    en: `${SUPPORT.en}Sure, I am passing you to our support team.`,
-    roman: `${SUPPORT.roman}Theek hai, main aap ko hamari support team ke hawale kar raha hoon.`,
-    ur: `${SUPPORT.ur}ٹھیک ہے، میں آپ کو ہماری سپورٹ ٹیم کے حوالے کر رہا ہوں۔`,
+    en: supportCard('en', 'Sure! 🤝 I am passing you to our support team.'),
+    roman: supportCard('roman', 'Theek hai! 🤝 Main aap ko hamari support team ke hawale kar raha hoon.'),
+    ur: supportCard('ur', 'ٹھیک ہے! 🤝 میں آپ کو ہماری سپورٹ ٹیم کے حوالے کر رہا ہوں۔'),
   },
   ticketCreated: {
-    en: (id, order) => `🎫 Your support ticket: *${id}*${order ? ` (order ${order})` : ''}`,
-    roman: (id, order) => `🎫 Aap ka support ticket: *${id}*${order ? ` (order ${order})` : ''}`,
-    ur: (id, order) => `🎫 آپ کا سپورٹ ٹکٹ: *${id}*${order ? ` (آرڈر ${order})` : ''}`,
+    en: (id, order) => [row('🎫', 'Support ticket', id), ...(order ? [row('📦', 'Order', order)] : [])].join('\n'),
+    roman: (id, order) => [row('🎫', 'Support ticket', id), ...(order ? [row('📦', 'Order', order)] : [])].join('\n'),
+    ur: (id, order) => [row('🎫', 'سپورٹ ٹکٹ', id), ...(order ? [row('📦', 'آرڈر', order)] : [])].join('\n'),
   },
   ticketExisting: {
-    en: (id) => `🎫 This is already with our support team in ticket *${id}*. We have alerted them again.`,
-    roman: (id) => `🎫 Yeh pehle se ticket *${id}* mein hamari support team ke paas hai. Humne unhein dobara alert kar diya hai.`,
-    ur: (id) => `🎫 یہ پہلے سے ٹکٹ *${id}* میں ہماری سپورٹ ٹیم کے پاس ہے۔ ہم نے انہیں دوبارہ آگاہ کر دیا ہے۔`,
+    en: (id) => `${row('🎫', 'Support ticket', id)}\n\n> This ticket is already open. We have alerted our team again.`,
+    roman: (id) => `${row('🎫', 'Support ticket', id)}\n\n> Yeh ticket pehle se khula hai. Humne apni team ko dobara alert kar diya hai.`,
+    ur: (id) => `${row('🎫', 'سپورٹ ٹکٹ', id)}\n\n> یہ ٹکٹ پہلے سے کھلا ہے۔ ہم نے اپنی ٹیم کو دوبارہ آگاہ کر دیا ہے۔`,
   },
   visitBooked: {
-    en: (when, tech) => `📅 Technician visit: *${when}* with ${tech}.\nReply *1* to confirm this time or *2* for another time.`,
-    roman: (when, tech) => `📅 Technician visit: *${when}*, ${tech} ke sath.\nYeh waqt confirm karne ke liye *1*, doosre waqt ke liye *2* bhejein.`,
-    ur: (when, tech) => `📅 ٹیکنیشن وزٹ: *${when}*، ${tech} کے ساتھ۔\nیہ وقت کنفرم کرنے کے لیے *1*، دوسرے وقت کے لیے *2* بھیجیں۔`,
+    en: (when, tech) => ['🔧 *A technician visit is booked:*', ...visitRows('en', '', when, tech)].join('\n'),
+    roman: (when, tech) => ['🔧 *Technician visit book ho gayi hai:*', ...visitRows('roman', '', when, tech)].join('\n'),
+    ur: (when, tech) => ['🔧 *ٹیکنیشن وزٹ بک ہو گیا ہے:*', ...visitRows('ur', '', when, tech)].join('\n'),
   },
   nextSteps: {
-    en: (safety) => `${safety ? '⚠️ Until a technician has checked it, keep the system switched off and do not touch it.\n\n' : ''}Our team will contact you soon. You can follow the ticket on the SolarCare website under *Support Tickets*.`,
-    roman: (safety) => `${safety ? '⚠️ Jab tak technician check na kar le, system band rakhein aur usay haath na lagayein.\n\n' : ''}Hamari team jald aap se rabta karegi. Ticket SolarCare website par *Support Tickets* mein dekh sakte hain.`,
-    ur: (safety) => `${safety ? '⚠️ جب تک ٹیکنیشن چیک نہ کر لے، سسٹم بند رکھیں اور اسے ہاتھ نہ لگائیں۔\n\n' : ''}ہماری ٹیم جلد آپ سے رابطہ کرے گی۔ ٹکٹ سولر کیئر ویب سائٹ پر *Support Tickets* میں دیکھ سکتے ہیں۔`,
+    en: (safety) => `${safety ? '> ⚠️ Until a technician has checked it, keep the system switched off and do not touch it.\n' : ''}> Our team will contact you soon.\n\n🌐 Follow it on the SolarCare website under *Support Tickets*`,
+    roman: (safety) => `${safety ? '> ⚠️ Jab tak technician check na kar le, system band rakhein aur usay haath na lagayein.\n' : ''}> Hamari team jald aap se rabta karegi.\n\n🌐 SolarCare website par *Support Tickets* mein dekhein`,
+    ur: (safety) => `${safety ? '> ⚠️ جب تک ٹیکنیشن چیک نہ کر لے، سسٹم بند رکھیں اور اسے ہاتھ نہ لگائیں۔\n' : ''}> ہماری ٹیم جلد آپ سے رابطہ کرے گی۔\n\n🌐 سولر کیئر ویب سائٹ پر *Support Tickets* میں دیکھیں`,
   },
   noOrderForTicket: {
-    en: (support) => `${SUPPORT.en}I could not find an order to open a support ticket for.${support ? `\n\nPlease contact our team at +${support}.` : ''}`,
-    roman: (support) => `${SUPPORT.roman}Mujhe ticket kholne ke liye koi order nahi mila.${support ? `\n\nMeharbani kar ke hamari team se +${support} par rabta karein.` : ''}`,
-    ur: (support) => `${SUPPORT.ur}مجھے ٹکٹ کھولنے کے لیے کوئی آرڈر نہیں ملا۔${support ? `\n\nبراہ کرم ہماری ٹیم سے +${support} پر رابطہ کریں۔` : ''}`,
+    en: (support) => supportCard('en', ['I could not find an order to open a support ticket for.', ...(support ? ['', row('📞', 'Call our team', `+${support}`)] : [])]),
+    roman: (support) => supportCard('roman', ['Mujhe ticket kholne ke liye koi order nahi mila.', ...(support ? ['', row('📞', 'Hamari team', `+${support}`)] : [])]),
+    ur: (support) => supportCard('ur', ['مجھے ٹکٹ کھولنے کے لیے کوئی آرڈر نہیں ملا۔', ...(support ? ['', row('📞', 'ہماری ٹیم', `+${support}`)] : [])]),
   },
   guestSupport: {
-    en: (support) => (support ? `${SUPPORT.en}For urgent help, please contact our team at +${support}.` : ''),
-    roman: (support) => (support ? `${SUPPORT.roman}Fori madad ke liye hamari team se +${support} par rabta karein.` : ''),
-    ur: (support) => (support ? `${SUPPORT.ur}فوری مدد کے لیے ہماری ٹیم سے +${support} پر رابطہ کریں۔` : ''),
+    en: (support) => (support ? supportCard('en', ['For urgent help, please contact our team:', '', row('📞', 'Phone', `+${support}`)]) : ''),
+    roman: (support) => (support ? supportCard('roman', ['Fori madad ke liye hamari team se rabta karein:', '', row('📞', 'Phone', `+${support}`)]) : ''),
+    ur: (support) => (support ? supportCard('ur', ['فوری مدد کے لیے ہماری ٹیم سے رابطہ کریں:', '', row('📞', 'فون', `+${support}`)]) : ''),
   },
   guestInvite: {
-    en: '👤 To check your orders, payments and warranty here on WhatsApp, register on the SolarCare website with this WhatsApp number.',
-    roman: '👤 Apne orders, payment aur warranty yahan WhatsApp par dekhne ke liye isi WhatsApp number se SolarCare website par register karein.',
-    ur: '👤 اپنے آرڈر، ادائیگی اور وارنٹی یہاں واٹس ایپ پر دیکھنے کے لیے اسی واٹس ایپ نمبر سے سولر کیئر ویب سائٹ پر رجسٹر کریں۔',
+    en: '> 👤 To see your orders, payments and warranty here, register on the SolarCare website with this WhatsApp number.',
+    roman: '> 👤 Apne orders, payments aur warranty yahan dekhne ke liye isi WhatsApp number se SolarCare website par register karein.',
+    ur: '> 👤 اپنے آرڈر، ادائیگیاں اور وارنٹی یہاں دیکھنے کے لیے اسی واٹس ایپ نمبر سے سولر کیئر ویب سائٹ پر رجسٹر کریں۔',
   },
 
   // ----- Names of the flows inside other sentences -----
@@ -477,6 +529,34 @@ export function say(lang, key, ...args) {
   if (!entry) throw new Error(`Unknown WhatsApp text: ${key}`);
   const text = entry[lang] || entry.en;
   return typeof text === 'function' ? text(...args) : text;
+}
+
+/**
+ * Joins the texts of one reply into one message. Parts go into the message next to them, a "💬"
+ * part becomes its reply hint, and a second whole message becomes a section under a divider, so
+ * there is always one title and one footer. Parts alone get the general SolarCare AI title.
+ */
+export function joinCards(lang, texts) {
+  const brand = BRAND[lang] || BRAND.en;
+  const sections = [];
+  const before = [];
+  let footer = '';
+  for (const text of texts.filter(Boolean)) {
+    const pieces = text.split(`\n${DIVIDER}\n`);
+    if (pieces.length > 1) {
+      const last = pieces.pop();
+      if (last !== brand) footer = last;
+      const [title, ...body] = pieces;
+      sections.push({ title, body: [...before.splice(0), body.join(`\n${DIVIDER}\n`)] });
+    } else if (text.startsWith('💬 ')) footer = text;
+    else (sections.at(-1)?.body || before).push(text);
+  }
+  if (!sections.length) {
+    if (!before.length && !footer) return '';
+    sections.push({ title: lang === 'ur' ? '☀️ *سولر کیئر AI*' : '☀️ *SolarCare AI*', body: before.length ? before : [footer] });
+    if (!before.length) footer = '';
+  }
+  return [...sections.map((s) => `${s.title}\n${DIVIDER}\n${s.body.filter(Boolean).join('\n\n')}`), footer || brand].join(`\n${DIVIDER}\n`);
 }
 
 // Web addresses, with or without https:// (the domain of an email address does not count).
@@ -494,13 +574,16 @@ export function withoutLinks(text) {
     .trim();
 }
 
-// An AI answer as WhatsApp text: no links, WhatsApp bold and bullets instead of Markdown, and no
-// title line copied from earlier messages (assistantAnswer adds it).
+// An AI answer as WhatsApp text: no links, WhatsApp bold and bullets instead of Markdown, 12-hour
+// times, and no title, divider or footer copied from earlier messages (assistantAnswer adds them).
 export function formatAnswer(text) {
   return withoutLinks(text)
     .replace(/^🤖 \*[^*\n]+\*\s*/u, '')
+    .replace(/^(?:━+|💬 .*|_(?:menu ·|SolarCare AI ·|سولر کیئر AI ·).*)$/gmu, '')
     .replace(/^#{1,6}\s+(.+)$/gm, (_, title) => `*${title.replace(/\*/g, '')}*`)
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
     .replace(/^(\s*)[-*]\s+/gm, '$1• ')
+    .replace(/\b([01]\d|2[0-3]):([0-5]\d)\b(?!:|\s*[ap]\.?m)/gi, (_, h, m) => `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? 'AM' : 'PM'}`)
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

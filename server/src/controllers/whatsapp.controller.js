@@ -19,10 +19,10 @@ import { generateAssistantReply, buildCustomerContext, MAX_CHAT_MESSAGES, HUMAN_
 import { mirrorWhatsAppExchange } from '../services/chatwootWhatsapp.js';
 import { createTicketFromBot, CATEGORY_LABELS } from '../services/tickets.js';
 import { routeFlow, pickLanguage, activeFlow, isFlowExpired, STEP_FLOWS } from '../services/whatsappFlows.js';
-import { say, formatAnswer } from '../services/whatsappMessages.js';
+import { say, formatAnswer, joinCards } from '../services/whatsappMessages.js';
 // Importing this file also registers the technician booking and rating flows.
 import { parseStars, ratingAwaitingAnswer, answerRating } from '../services/whatsappServiceFlows.js';
-import { pkWhen, emitBotEscalation, chatLanguages } from '../services/events.js';
+import { emitBotEscalation, chatLanguages } from '../services/events.js';
 import { recordVisitResponse, visitAwaitsAnswer } from './tickets.controller.js';
 
 const STATUSES = ['queued', 'sent', 'failed', 'skipped'];
@@ -299,11 +299,13 @@ async function handleVisitAnswer({ user, phone, text, lang, replies }) {
   await recordVisitResponse({ ticket, visit, customer: user, response, note, channel: 'whatsapp' });
 
   const lines = [response === 'confirm'
-    ? say(lang, 'visitConfirmed', ticket.ticketId, pkWhen(visit.scheduledAt), visit.technician?.name || 'SolarCare technician')
+    ? say(lang, 'visitConfirmed', ticket.ticketId, visit.scheduledAt, visit.technician?.name || 'SolarCare technician')
     : say(lang, 'visitChange', ticket.ticketId)];
   const others = waiting.filter((t) => t.ticketId !== ticket.ticketId);
-  if (others.length) lines.push('', say(lang, 'otherVisits', others.map((t) => `${t.ticketId} (${pkWhen(t.appointment.scheduledAt)})`).join(', '), others.length));
-  replies.push({ to: phone, text: lines.join('\n'), event: response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested' });
+  if (others.length) {
+    lines.push(say(lang, 'otherVisits', others.map((t) => ({ ticketId: t.ticketId, when: t.appointment.scheduledAt }))), say(lang, 'nextVisitAnswer'));
+  }
+  replies.push({ to: phone, text: joinCards(lang, lines), event: response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested' });
   return response === 'confirm' ? 'visit_confirmed' : 'visit_change_requested';
 }
 
@@ -355,7 +357,7 @@ async function escalateFromWhatsapp({ user, session, answer, text, orders, known
     .populate({ path: 'appointment', select: 'scheduledAt status technician', populate: { path: 'technician', select: 'name' } });
   const lines = [duplicate ? say(lang, 'ticketExisting', ticket.ticketId) : say(lang, 'ticketCreated', ticket.ticketId, order.orderCode)];
   if (fresh.appointment?.status === 'scheduled' && fresh.visitConfirmation?.status === 'pending') {
-    lines.push(say(lang, 'visitBooked', pkWhen(fresh.appointment.scheduledAt), fresh.appointment.technician?.name || 'a SolarCare technician'));
+    lines.push(say(lang, 'visitBooked', fresh.appointment.scheduledAt, fresh.appointment.technician?.name || 'SolarCare technician'), say(lang, 'bookAnswerVisit'));
   }
   lines.push(say(lang, 'nextSteps', Boolean(fresh.safetyRelated || answer.safetyRelated)));
   return { lines, ticketId: ticket.ticketId, duplicate, visitBooked: Boolean(fresh.appointment) };
@@ -471,7 +473,7 @@ export async function handleInbound(req, res) {
   }
   const routed = await routeFlow({ session, user, phone, lang, text, image: type === 'image' ? media : null, now, isNewChat, otherPromptAt });
   if (routed?.texts) {
-    replies.push({ to: phone, text: routed.texts.filter(Boolean).join('\n\n'), event: 'flow_reply' });
+    replies.push({ to: phone, text: joinCards(lang, routed.texts), event: 'flow_reply' });
     return finish(routed.handled, { flow: activeFlow(session) ? { name: session.flow.name, step: session.flow.step } : null });
   }
 
@@ -505,7 +507,7 @@ export async function handleInbound(req, res) {
       lines.push(...[say(lang, 'guestSupport', support), say(lang, 'guestInvite')].filter(Boolean));
     }
     if (routed.resumeText) lines.push(routed.resumeText);
-    replies.push({ to: phone, text: lines.filter(Boolean).join('\n\n'), event: result.ticketId ? 'bot_escalation_reply' : 'bot_reply' });
+    replies.push({ to: phone, text: joinCards(lang, lines), event: result.ticketId ? 'bot_escalation_reply' : 'bot_reply' });
     return finish(result.ticketId ? 'escalated' : user ? 'bot' : 'guest_bot', {
       ticketId: result.ticketId || null,
       duplicateTicket: Boolean(result.duplicate || result.existing),
@@ -539,7 +541,7 @@ export async function handleInbound(req, res) {
   // After a question in the middle of a flow, the open step is asked again; a new chat learns about the menu.
   if (routed?.resumeText) lines.push(routed.resumeText);
   else if (isNewChat) lines.push(say(lang, 'menuHint'));
-  replies.push({ to: phone, text: lines.filter(Boolean).join('\n\n').replace(/\n{3,}/g, '\n\n'), event: walletBlocked ? 'wallet_blocked' : escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
+  replies.push({ to: phone, text: joinCards(lang, lines), event: walletBlocked ? 'wallet_blocked' : escalate && user ? 'bot_escalation_reply' : 'bot_reply' });
   return finish(walletBlocked ? 'wallet_blocked' : user ? (escalate ? 'escalated' : 'bot') : 'guest_bot', {
     ...extra,
     bot: { safetyRelated: Boolean(answer.safetyRelated), escalationNeeded: Boolean(answer.escalationNeeded), outOfScope: Boolean(answer.outOfScope), category: answer.category, wantsHuman },

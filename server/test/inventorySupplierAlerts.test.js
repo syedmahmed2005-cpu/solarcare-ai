@@ -29,7 +29,7 @@ test('low stock checks every 15 minutes and consolidates reorder WhatsApps by su
   assert.equal(output[0].json.kind, 'admin');
   assert.equal(output[1].json.kind, 'supplier');
   assert.equal(output[1].json.to, '923002222222');
-  assert.match(output[1].json.text, /order \*20 pcs\*/);
-  assert.match(output[1].json.text, /order \*100 m\*/);
+  assert.match(output[1].json.text, /Order: \*20 pcs\*/);
+  assert.match(output[1].json.text, /Order: \*100 m\*/);
   assert.doesNotMatch(output[1].json.text, /Breaker/);
 });

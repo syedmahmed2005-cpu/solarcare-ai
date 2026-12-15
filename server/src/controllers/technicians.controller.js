@@ -15,7 +15,7 @@ import Warranty from '../models/Warranty.js';
 import Setting from '../models/Setting.js';
 import Ticket from '../models/Ticket.js';
 import { ApiError } from '../utils/ApiError.js';
-import { pkDateString, pkDateFromString, runInBackground, requestNow, ALERT_REPEAT_HOURS } from '../utils/helpers.js';
+import { pkDateString, pkDateFromString, pkClock, runInBackground, requestNow, ALERT_REPEAT_HOURS } from '../utils/helpers.js';
 import { uploadBuffer } from '../config/cloudinary.js';
 import { config } from '../config/env.js';
 import { notifyInstallationCompleted, notifyServiceVisitCompleted } from '../services/notify.js';
@@ -411,7 +411,7 @@ function followUpJobView(job) {
   const isVisit = job.type === 'service';
   return {
     appointmentId: job._id,
-    time: new Date(job.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }),
+    time: pkClock(job.scheduledAt),
     dateText: new Date(job.scheduledAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' }),
     scheduledAt: job.scheduledAt,
     durationHours: job.durationHours,

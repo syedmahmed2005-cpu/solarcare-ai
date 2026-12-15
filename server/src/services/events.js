@@ -7,15 +7,16 @@ import Setting from '../models/Setting.js';
 import Order from '../models/Order.js';
 import Warranty from '../models/Warranty.js';
 import ChatSession from '../models/ChatSession.js';
+import { pkShortDate, pkClock } from '../utils/helpers.js';
 
 const TIMEOUT_MS = 5000;
 
 // Full website link for a path, e.g. link('/customer/orders/SC-2026-0001').
 const link = (path) => `${config.clientUrl}${path}`;
 
-// Day + time / day only, in Pakistan time ("Thu, 10 Dec, 09:00" / "10 Dec 2026").
-export const pkWhen = (d) =>
-  d ? new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }) : '';
+// Date and 12-hour time / day only, in Pakistan time ("Thu, 10 Dec" + "9:00 AM" / "10 Dec 2026").
+// (whenText = both on one line).
+const pkWhen = (d) => ({ dateText: pkShortDate(d), timeText: pkClock(d), whenText: d ? `${pkShortDate(d)}, ${pkClock(d)}` : '' });
 const pkDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '');
 
 // A message recipient: role, name and WhatsApp number (923XXXXXXXXX, or null when unknown).
@@ -131,7 +132,7 @@ export function emitInstallationScheduled({ order, customer, technician, appoint
     orderId: order.orderId,
     system: systemNameOf(order),
     scheduledAt: appointment.scheduledAt,
-    whenText: pkWhen(appointment.scheduledAt),
+    ...pkWhen(appointment.scheduledAt),
     durationHours: appointment.durationHours,
     address: appointment.location?.address || '',
     mapUrl: appointment.location?.mapUrl || '',
@@ -225,7 +226,7 @@ export function emitVisitScheduled({ ticket, customer, technician, appointment, 
     category: categoryLabel,
     safetyRelated: Boolean(ticket.safetyRelated),
     scheduledAt: appointment.scheduledAt,
-    whenText: pkWhen(appointment.scheduledAt),
+    ...pkWhen(appointment.scheduledAt),
     durationHours: appointment.durationHours,
     address: appointment.location?.address || '',
     mapUrl: appointment.location?.mapUrl || '',
@@ -244,7 +245,7 @@ export function emitVisitAutoBooked({ ticket, customer, technician, appointment,
     category: categoryLabel,
     customer: { name: customer.name, phone: customer.phone || null },
     technician: { name: technician.name, phone: technician.phone || null },
-    whenText: pkWhen(appointment.scheduledAt),
+    ...pkWhen(appointment.scheduledAt),
     reason: ticket.safetyReason || ticket.escalationReason || '',
     bookingNote: appointment.notes || '',
     adminTicketLink: link(`/admin/tickets/${ticket.ticketId}`),
