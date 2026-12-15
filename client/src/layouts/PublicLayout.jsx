@@ -57,6 +57,32 @@ export default function PublicLayout() {
   const onHome = pathname === '/';
   const activeSection = useActiveSection(onHome);
 
+  // Reveal public sections once as they enter the viewport. The observer only adds
+  // presentation classes; navigation, layout and content remain fully functional.
+  useEffect(() => {
+    let observer;
+    const frame = requestAnimationFrame(() => {
+      const sections = [...document.querySelectorAll('.sc-public main section')].filter((section) => !section.classList.contains('sc-home-hero'));
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+        sections.forEach((section) => section.classList.add('sc-reveal', 'is-visible'));
+        return;
+      }
+      sections.forEach((section) => section.classList.add('sc-reveal'));
+      observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        });
+      }, { threshold: 0.1, rootMargin: '0px 0px -8% 0px' });
+      sections.forEach((section) => observer.observe(section));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [pathname]);
+
   // Close the mobile menu after navigating.
   if (pathname !== lastPath) {
     setLastPath(pathname);
@@ -131,7 +157,7 @@ export default function PublicLayout() {
           </div>
         </div>
         {open && (
-          <div className="mx-auto mt-2 max-w-[95rem] rounded-2xl border border-white/10 bg-navy-950/95 px-4 pb-5 shadow-2xl backdrop-blur-xl lg:hidden">
+          <div className="sc-public-menu mx-auto mt-2 max-w-[95rem] rounded-2xl border border-white/10 bg-navy-950/95 px-4 pb-5 shadow-2xl backdrop-blur-xl lg:hidden">
             <nav className="flex flex-col items-start gap-3 py-4">{PUBLIC_LINKS.map(navLink)}</nav>
             <div className="sc-mobile-auth grid grid-cols-2 gap-2">{authButtons}</div>
           </div>

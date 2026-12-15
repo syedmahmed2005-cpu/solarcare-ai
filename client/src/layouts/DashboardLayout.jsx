@@ -206,7 +206,7 @@ export default function DashboardLayout({ area }) {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <aside className="relative h-full w-[min(16rem,calc(100vw-2rem))] border-r border-white/5 bg-navy-950">{sidebar}</aside>
+          <aside className={`relative h-full w-[min(16rem,calc(100vw-2rem))] border-r border-white/5 bg-navy-950 ${area === 'admin' && pathname === base ? '' : 'sc-portal-drawer'}`}>{sidebar}</aside>
         </div>
       )}
 

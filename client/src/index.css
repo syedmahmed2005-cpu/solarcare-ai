@@ -1050,3 +1050,324 @@
     display: none;
   }
 }
+
+/* SOLARCARE MOTION SYSTEM
+   Motion is deliberately scoped away from the approved /admin dashboard. */
+:root {
+  --motion-micro: 150ms;
+  --motion-fast: 180ms;
+  --motion-medium: 240ms;
+  --motion-page: 320ms;
+  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes sc-page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sc-rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sc-scale-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sc-slide-right {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sc-slide-down {
+  from { opacity: 0; transform: translateY(-10px) scaleY(0.98); }
+  to { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+@keyframes sc-soft-pop {
+  0% { opacity: 0; transform: scale(0.94); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sc-shimmer {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(220%); }
+}
+
+@keyframes sc-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Route and page entrance. */
+.sc-public main > *,
+.dashboard-shell main:has(.sc-page-header) > div,
+.sc-customer-overview,
+.sc-assistant-page,
+.sc-payment-page {
+  animation: sc-page-enter var(--motion-page) var(--motion-ease-out) both;
+}
+
+/* Public hero uses a restrained, short stagger. */
+.sc-home-hero .label-caps {
+  animation: sc-rise-in 340ms var(--motion-ease-out) 40ms both;
+}
+
+.sc-home-hero h1 {
+  animation: sc-rise-in 380ms var(--motion-ease-out) 90ms both;
+}
+
+.sc-home-hero h1 + p {
+  animation: sc-rise-in 380ms var(--motion-ease-out) 140ms both;
+}
+
+.sc-home-hero h1 + p + div {
+  animation: sc-rise-in 380ms var(--motion-ease-out) 190ms both;
+}
+
+.sc-home-hero > div[aria-hidden="true"],
+.sc-home-hero .sc-hero-visual {
+  animation: sc-scale-in 420ms var(--motion-ease-out) 120ms both;
+}
+
+/* Scroll reveal for public sections. */
+.sc-public .sc-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.sc-public .sc-reveal.is-visible {
+  animation: sc-rise-in 380ms var(--motion-ease-out) both;
+}
+
+.sc-public .sc-reveal.is-visible > :is(.grid, ol, ul) > :nth-child(1) { animation: sc-rise-in 340ms var(--motion-ease-out) 30ms both; }
+.sc-public .sc-reveal.is-visible > :is(.grid, ol, ul) > :nth-child(2) { animation: sc-rise-in 340ms var(--motion-ease-out) 70ms both; }
+.sc-public .sc-reveal.is-visible > :is(.grid, ol, ul) > :nth-child(3) { animation: sc-rise-in 340ms var(--motion-ease-out) 110ms both; }
+.sc-public .sc-reveal.is-visible > :is(.grid, ol, ul) > :nth-child(4) { animation: sc-rise-in 340ms var(--motion-ease-out) 150ms both; }
+.sc-public .sc-reveal.is-visible > :is(.grid, ol, ul) > :nth-child(5) { animation: sc-rise-in 340ms var(--motion-ease-out) 190ms both; }
+
+/* Buttons: consistent hover, keyboard focus and touch press feedback. */
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(.btn-primary, .btn-solar, .btn-ghost) {
+  transition:
+    transform var(--motion-micro) var(--motion-ease-out),
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    filter var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
+  will-change: transform;
+}
+
+@media (hover: hover) {
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+    :is(.btn-primary, .btn-solar):not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 9px 22px rgb(16 185 129 / 0.18);
+  }
+
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+    .btn-ghost:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(.btn-primary, .btn-solar, .btn-ghost):not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: 80ms;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(.btn-primary, .btn-solar, .btn-ghost):disabled {
+  box-shadow: none;
+  filter: saturate(0.72);
+}
+
+/* Interactive cards and status surfaces. */
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(a.card, button.card, .sc-package-card, .sc-quote-card, section.card) {
+  transition:
+    transform var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-medium) ease,
+    background-color var(--motion-fast) ease;
+}
+
+@media (hover: hover) {
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+    :is(a.card, button.card, .sc-package-card):hover {
+    transform: translateY(-2px);
+    border-color: rgb(16 185 129 / 0.3);
+    box-shadow: 0 14px 34px rgb(0 0 0 / 0.13);
+  }
+
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+    section.card:hover {
+    border-color: rgb(255 255 255 / 0.15);
+  }
+}
+
+.sc-overview-stat {
+  animation: sc-rise-in 320ms var(--motion-ease-out) both;
+}
+.sc-overview-stat:nth-child(2) { animation-delay: 45ms; }
+.sc-overview-stat:nth-child(3) { animation-delay: 90ms; }
+.sc-overview-stat:nth-child(4) { animation-delay: 135ms; }
+
+/* Form focus, validation and selection feedback. */
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(.input, input, textarea, select) {
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is(.input-error, [aria-invalid="true"]) {
+  animation: sc-soft-pop var(--motion-fast) var(--motion-ease-out) both;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  input[type="checkbox"] {
+  transition: transform var(--motion-micro) var(--motion-ease-out), accent-color var(--motion-fast) ease;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  input[type="checkbox"]:active {
+  transform: scale(0.9);
+}
+
+/* Tabs, filters, badges and table rows. */
+.dashboard-shell main:has(.sc-page-header) :is([role="tab"], button.rounded-full, button[aria-expanded]) {
+  transition:
+    transform var(--motion-micro) var(--motion-ease-out),
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
+}
+
+.dashboard-shell main:has(.sc-page-header) [role="tab"][aria-selected="true"] {
+  animation: sc-soft-pop var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.dashboard-shell main:has(.sc-page-header) table tbody tr {
+  transition: background-color var(--motion-micro) ease, box-shadow var(--motion-micro) ease;
+}
+
+.dashboard-shell main:has(.sc-page-header) table tbody tr:focus-within {
+  background-color: rgb(16 185 129 / 0.055);
+  box-shadow: inset 3px 0 0 rgb(16 185 129 / 0.65);
+}
+
+/* Alerts, loading surfaces and progress updates. */
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  :is([role="alert"], [role="status"]) {
+  animation: sc-scale-in var(--motion-medium) var(--motion-ease-out) both;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  .card:has(> [role="status"]) {
+  position: relative;
+  overflow: hidden;
+}
+
+:is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page)
+  .card:has(> [role="status"])::after {
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.045), transparent);
+  content: '';
+  animation: sc-shimmer 1.45s linear infinite;
+  pointer-events: none;
+}
+
+.sc-payment-page [style*="width"],
+.sc-customer-overview [style*="width"],
+.dashboard-shell main:has(.sc-page-header) [style*="width"] {
+  transition: width 420ms var(--motion-ease-out);
+}
+
+/* Public navigation and expandable content. */
+.sc-public-header a,
+.sc-public-footer a {
+  transition: color var(--motion-fast) ease, opacity var(--motion-fast) ease, transform var(--motion-micro) var(--motion-ease-out);
+}
+
+.sc-public-header nav a[aria-current="page"] {
+  animation: sc-soft-pop var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.sc-public-menu {
+  transform-origin: top center;
+  animation: sc-slide-down 220ms var(--motion-ease-out) both;
+}
+
+.sc-public button[aria-expanded="true"] + p {
+  transform-origin: top center;
+  animation: sc-slide-down 210ms var(--motion-ease-out) both;
+}
+
+.sc-public button[aria-expanded] svg {
+  transition: transform 210ms var(--motion-ease-out);
+}
+
+.sc-public button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Dialogs, drawers, dropdown panels and chat. */
+.sc-modal > button:first-child {
+  animation: sc-soft-pop 220ms ease-out both;
+}
+
+.sc-modal > [role="dialog"] {
+  transform-origin: center;
+  animation: sc-scale-in 240ms var(--motion-ease-out) both;
+}
+
+.sc-portal-drawer {
+  animation: sc-slide-right 240ms var(--motion-ease-out) both;
+}
+
+.sc-chat-drawer {
+  transform-origin: bottom right;
+  animation: sc-scale-in 240ms var(--motion-ease-out) both;
+}
+
+.sc-chat-launcher {
+  transition: transform var(--motion-fast) var(--motion-ease-out), box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease;
+}
+
+.sc-chat-launcher:active {
+  transform: scale(0.93);
+}
+
+.dashboard-shell main:has(.sc-page-header) details[open] > :not(summary) {
+  animation: sc-slide-down 220ms var(--motion-ease-out) both;
+}
+
+/* Reduced motion is scoped to the enhanced surfaces and never alters the protected dashboard. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page, .sc-modal, .sc-portal-drawer, .sc-chat-drawer, .sc-chat-launcher),
+  :is(.sc-public, .dashboard-shell main:has(.sc-page-header), .sc-customer-overview, .sc-assistant-page, .sc-payment-page, .sc-modal, .sc-portal-drawer, .sc-chat-drawer, .sc-chat-launcher) * {
+    scroll-behavior: auto !important;
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .sc-public .sc-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}

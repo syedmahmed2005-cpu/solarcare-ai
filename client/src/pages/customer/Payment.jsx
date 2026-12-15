@@ -154,7 +154,7 @@ export default function Payment() {
   const paidPercent = order?.totalAmount ? Math.min(100, (receivedAmount / order.totalAmount) * 100) : 0;
 
   return (
-    <div className="pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="sc-payment-page pb-[max(1rem,env(safe-area-inset-bottom))]">
       <BackLink to={`/customer/orders/${orderId}`}>Order {orderId}</BackLink>
       <div className="mb-5 mt-2">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-leaf-fg">Order payment</p>
