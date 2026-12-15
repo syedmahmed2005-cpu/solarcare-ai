@@ -9,17 +9,19 @@ const TYPE_LABEL = { 'on-grid': 'On-grid', hybrid: 'Hybrid', 'off-grid': 'Off-gr
 // One solar package. `compact` hides the spec list (used on the home page).
 export default function PackageCard({ pkg, compact = false, highlight = false, actions }) {
   return (
-    <div className={`card flex h-full flex-col ${highlight ? 'ring-2 ring-leaf-500/60' : ''}`}>
+    <div className={`sc-package-card card flex h-full flex-col ${highlight ? 'ring-2 ring-leaf-500/60' : ''}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="label-caps text-[0.65rem]">{TYPE_LABEL[pkg.systemType] || pkg.systemType}</p>
           <h3 className="mt-1.5 text-xl font-semibold">{pkg.name}</h3>
         </div>
-        <span className="rounded-xl bg-linear-to-br from-solar-400 to-solar-500 px-3 py-1.5 font-display text-lg font-bold text-ink">{pkg.capacityKw} kW</span>
+        <span className="rounded-xl bg-linear-to-br from-solar-400 to-solar-500 px-3 py-1.5 text-center font-display text-lg font-bold leading-none text-ink"><span className="block text-[0.58rem] font-semibold uppercase tracking-wider opacity-70">System</span><span className="mt-1 block">{pkg.capacityKw} kW</span></span>
       </div>
 
-      <p className="mt-4 font-display text-2xl font-bold text-white">{formatPKR(pkg.price)}</p>
-      {pkg.estimatedMonthlyUnits && <p className="text-xs text-mist-400">≈ {pkg.estimatedMonthlyUnits} units / month</p>}
+      <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-white/8 bg-navy-950/30 p-3">
+        <div><p className="text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Package price</p><p className="mt-1 font-display text-xl font-bold text-white">{formatPKR(pkg.price)}</p></div>
+        <div className="border-l border-white/8 pl-3"><p className="text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Est. generation</p><p className="mt-1 font-display text-lg font-semibold text-white">{pkg.estimatedMonthlyUnits ? `≈ ${pkg.estimatedMonthlyUnits}` : '—'}</p><p className="text-[0.68rem] text-mist-500">units / month</p></div>
+      </div>
       {pkg.description && <p className="mt-3 text-sm text-mist-300">{pkg.description}</p>}
 
       <ul className="mt-5 space-y-2 text-sm text-mist-300">
@@ -37,7 +39,7 @@ export default function PackageCard({ pkg, compact = false, highlight = false, a
         </li>
         <li className="flex gap-2">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-solar-fg" />
-          Warranty: panels {pkg.warrantyYears?.panels} yr · inverter {pkg.warrantyYears?.inverter} yr · installation {pkg.warrantyYears?.installation} yr
+          Coverage: panels {pkg.warrantyYears?.panels} yr · inverter {pkg.warrantyYears?.inverter} yr · installation {pkg.warrantyYears?.installation} yr
         </li>
       </ul>
 

@@ -114,8 +114,8 @@ export default function PublicLayout() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5">
+    <div className="sc-public flex min-h-screen flex-col">
+      <header className="sc-public-header sticky top-0 z-40 px-3 pt-3 sm:px-5">
         <div className="mx-auto flex h-18 max-w-[95rem] items-center justify-between rounded-2xl border border-white/10 bg-navy-950/82 px-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:px-6">
           <Logo />
           <nav className="hidden items-center gap-4 lg:flex xl:gap-7">{PUBLIC_LINKS.map(navLink)}</nav>
@@ -133,7 +133,7 @@ export default function PublicLayout() {
         {open && (
           <div className="mx-auto mt-2 max-w-[95rem] rounded-2xl border border-white/10 bg-navy-950/95 px-4 pb-5 shadow-2xl backdrop-blur-xl lg:hidden">
             <nav className="flex flex-col items-start gap-3 py-4">{PUBLIC_LINKS.map(navLink)}</nav>
-            <div className="flex gap-2">{authButtons}</div>
+            <div className="sc-mobile-auth grid grid-cols-2 gap-2">{authButtons}</div>
           </div>
         )}
       </header>
@@ -142,7 +142,7 @@ export default function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-white/5 bg-navy-950/60">
+      <footer className="sc-public-footer border-t border-white/5 bg-navy-950/60">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
           <div>
             <Logo tagline />
@@ -165,7 +165,7 @@ export default function PublicLayout() {
             <p className="text-sm text-mist-400">Residential and commercial solar installation, maintenance and support across Lahore.</p>
           </div>
         </div>
-        <p className="border-t border-white/5 px-16 py-5 text-center text-xs text-mist-500">
+        <p className="border-t border-white/5 px-4 py-5 text-center text-xs leading-5 text-mist-500 sm:px-16">
           © {new Date().getFullYear()} SolarCare AI · Web Technologies project, COMSATS Lahore ·{' '}
           <Link to="/privacy" className="hover:text-white">
             Privacy Policy

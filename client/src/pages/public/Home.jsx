@@ -104,12 +104,12 @@ function ContactCards({ whatsapp }) {
           {formatPhone(whatsapp)}
         </a>
       ) : (
-        'Number coming soon'
+        'WhatsApp number will appear here when configured'
       ),
       note: 'Order updates, questions and support.',
     },
     { icon: MapPin, title: 'Service area', body: 'Lahore and surroundings', note: 'Homes, shops, offices and small factories.' },
-    { icon: Clock, title: 'Working hours', body: 'Mon – Sat, 9:00 am – 6:00 pm', note: 'The AI assistant answers 24/7.' },
+    { icon: Clock, title: 'Working hours', body: 'Mon – Sat, 9:00 am – 6:00 pm', note: 'AI help is available anytime; our team replies during working hours.' },
   ];
   return (
     <div className="grid gap-5 md:grid-cols-3">
@@ -274,16 +274,16 @@ export default function Home() {
   return (
     <>
       {/* Premium hero: a fully code-native scene, with no large image request. */}
-      <section className="relative isolate min-h-[760px] overflow-hidden border-b border-white/8 bg-navy-900 text-white light:bg-[radial-gradient(circle_at_72%_34%,rgba(34,197,94,0.08),transparent_32%),linear-gradient(135deg,#f8fafc_0%,#f2f7f4_100%)] xl:min-h-[840px]">
+      <section className="sc-home-hero relative isolate min-h-[640px] overflow-hidden border-b border-white/8 bg-navy-900 text-white light:bg-[radial-gradient(circle_at_72%_34%,rgba(34,197,94,0.08),transparent_32%),linear-gradient(135deg,#f8fafc_0%,#f2f7f4_100%)] lg:min-h-[700px] xl:min-h-[760px]">
         <HeroSolarHome />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-navy-900)_0%,color-mix(in_srgb,var(--color-navy-900)_96%,transparent)_30%,color-mix(in_srgb,var(--color-navy-900)_62%,transparent)_49%,transparent_76%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-navy-900)_10%,transparent)_0%,transparent_58%,color-mix(in_srgb,var(--color-navy-900)_78%,transparent)_100%)]" />
         <div className="absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-leaf-500/10 blur-3xl" />
 
-        <div className="relative z-10 mx-auto flex min-h-[760px] max-w-[95rem] items-center px-5 py-20 sm:px-8 lg:px-12 xl:min-h-[840px]">
+        <div className="relative z-10 mx-auto flex min-h-[640px] max-w-[95rem] items-center px-5 py-16 sm:px-8 sm:py-20 lg:min-h-[700px] lg:px-12 xl:min-h-[760px]">
           <div className="max-w-2xl pt-4 lg:w-[47%]">
             <p className="flex items-center gap-4 text-sm font-semibold uppercase tracking-[0.34em] text-solar-fg"><span className="h-8 w-1 rounded-full bg-linear-to-b from-leaf-400 to-leaf-600 shadow-[0_0_16px_rgba(34,197,94,0.8)]" />Intelligent Solar Solutions</p>
-            <h1 className="mt-8 text-5xl font-bold leading-[1.05] tracking-[-0.035em] sm:text-6xl lg:text-[4.4rem]">
+            <h1 className="mt-6 max-w-[13ch] text-[2.75rem] font-bold leading-[1.04] tracking-[-0.035em] sm:mt-8 sm:text-6xl lg:text-[4rem] xl:text-[4.25rem]">
               Clean power for<br />your home,
               <span className="mt-2 block bg-linear-to-r from-solar-300 via-yellow-300 to-solar-500 bg-clip-text text-transparent light:from-solar-600 light:via-solar-500 light:to-solar-600">cared for end to end.</span>
             </h1>
@@ -304,7 +304,7 @@ export default function Home() {
         </div>
         <HeroStat icon={House} title="Smart planning" text="Built around your home" className="left-[46%] top-[24%]" />
         <HeroStat icon={Zap} title="Savings insight" text="Before you place an order" className="right-[5%] top-[19%]" />
-        <HeroStat icon={Headphones} title="24/7 assistance" text="Questions answered anytime" className="right-[3%] top-[42%]" />
+        <HeroStat icon={Headphones} title="AI help, any time" text="Team replies in office hours" className="right-[3%] top-[42%]" />
         <HeroEnergyPanel />
         <div className="absolute bottom-5 right-6 z-20 hidden items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs text-white/65 backdrop-blur light:border-navy-600 light:bg-navy-800/95 light:text-mist-400 lg:flex"><Sparkles className="h-3.5 w-3.5 text-solar-fg" />Illustrative monitoring preview</div>
       </section>

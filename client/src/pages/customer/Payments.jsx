@@ -13,7 +13,7 @@ export default function Payments() {
 
   return (
     <div>
-      <PageHeader label="Payments" title="Advance payments" subtitle="Submit the advance for new orders and follow verification." />
+      <PageHeader label="Payments" title="Payments & verification" subtitle="Pay the required advance first, track verification, then settle the remaining order balance." />
       {loading && <LoadingState />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {orders?.length === 0 && (
@@ -28,16 +28,16 @@ export default function Payments() {
           const due = o.status !== 'cancelled' && status !== 'submitted' && remaining > 0;
           return (
             <div key={o._id} className="card flex flex-wrap items-center justify-between gap-4">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="font-display font-semibold text-white">{o.orderId} · {systemName(o)}</p>
-                <p className="text-sm text-mist-400">
-                  Advance {formatPKR(o.advanceAmount)} ({o.advancePercent}%)
-                  {received > 0 ? ` · received ${formatPKR(received)} · total remaining ${formatPKR(remaining)}` : ''}
-                  {!received && o.payment?.amount != null ? ` · entered ${formatPKR(o.payment.amount)}` : ''}
-                  {o.payment?.submittedAt ? ` · submitted ${formatDate(o.payment.submittedAt)}` : ''}
-                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+                  <div className="rounded-lg bg-white/4 px-3 py-2"><span className="block text-xs text-mist-500">Required advance ({o.advancePercent}%)</span><strong className="text-white">{formatPKR(o.advanceAmount)}</strong></div>
+                  <div className="rounded-lg bg-white/4 px-3 py-2"><span className="block text-xs text-mist-500">Received</span><strong className="text-white">{formatPKR(received)}</strong></div>
+                  <div className="col-span-2 rounded-lg bg-white/4 px-3 py-2 sm:col-span-1"><span className="block text-xs text-mist-500">Total order balance</span><strong className="text-white">{formatPKR(remaining)}</strong></div>
+                </div>
+                {(o.payment?.submittedAt || (!received && o.payment?.amount != null)) && <p className="mt-2 text-xs text-mist-500">{!received && o.payment?.amount != null ? `Submitted amount ${formatPKR(o.payment.amount)}` : ''}{o.payment?.submittedAt ? `${!received && o.payment?.amount != null ? ' · ' : ''}Submitted ${formatDate(o.payment.submittedAt)}` : ''}</p>}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:flex-col sm:items-end">
                 <PaymentStatusBadge status={status} />
                 {due ? (
                   <Link to={`/customer/orders/${o.orderId}/payment`} className="btn-primary">{advanceRemaining > 0 ? 'Pay advance' : 'Pay balance'}</Link>

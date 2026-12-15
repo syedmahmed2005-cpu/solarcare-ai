@@ -62,7 +62,9 @@ export default function AdminOrders() {
           <option value="">Any payment status</option>
           <option value="not_submitted">Advance due</option>
           <option value="submitted">Awaiting verification</option>
+          <option value="partially_paid">Partially paid</option>
           <option value="verified">Verified</option>
+          <option value="fully_paid">Fully paid</option>
           <option value="rejected">Rejected</option>
         </select>
       </div>
@@ -71,7 +73,7 @@ export default function AdminOrders() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data?.orders.length === 0 && <EmptyState icon={ClipboardList} title="No orders match" text="Try another filter or search." />}
       {data?.orders.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-responsive-orders card overflow-x-auto p-0">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>

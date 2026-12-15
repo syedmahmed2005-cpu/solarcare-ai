@@ -206,6 +206,18 @@ export default function Estimate() {
           <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Budget-aware options</span>
           <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Transparent assumptions</span>
         </div>
+        <ol className="mt-7 grid max-w-3xl grid-cols-3 overflow-hidden rounded-2xl border border-white/10 bg-navy-950/35 text-left">
+          {[
+            ['1', 'Add usage', 'Bill and property'],
+            ['2', 'Compare options', 'Live recommendation'],
+            ['3', 'Save or order', 'Continue securely'],
+          ].map(([number, title, detail], index) => (
+            <li key={number} className={`flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4 ${index ? 'border-l border-white/8' : ''}`}>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-leaf-500/12 text-xs font-bold text-leaf-fg">{number}</span>
+              <span className="min-w-0"><strong className="block truncate text-xs text-white sm:text-sm">{title}</strong><span className="hidden text-xs text-mist-500 sm:block">{detail}</span></span>
+            </li>
+          ))}
+        </ol>
       </div>
 
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(520px,0.84fr)_minmax(0,1.16fr)]">
@@ -213,7 +225,7 @@ export default function Estimate() {
           <div className="pointer-events-none absolute -left-20 top-20 h-52 w-52 rounded-full bg-leaf-500/8 blur-3xl" />
           <div className="relative flex items-start gap-3 border-b border-white/8 pb-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Grid3X3 className="h-5 w-5" /></div>
-            <div className="min-w-0 flex-1"><h2 className="text-base font-semibold sm:text-lg">Home & energy details</h2><p className="mt-0.5 text-xs text-mist-400 sm:text-sm">Your inputs update the recommendation automatically.</p></div>
+            <div className="min-w-0 flex-1"><h2 className="text-base font-semibold sm:text-lg">Home & energy details</h2><p className="mt-0.5 text-xs text-mist-400 sm:text-sm">Enter at least 50 monthly units to start the automatic preview. Calculate confirms the final inputs.</p></div>
             <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-leaf-500/25 bg-leaf-500/8 px-2.5 py-1 text-[0.68rem] font-semibold text-leaf-fg"><i className={`h-1.5 w-1.5 rounded-full bg-leaf-500 ${previewing ? 'animate-pulse' : ''}`} />Live</span>
           </div>
           {message && <Alert type="error">{message}</Alert>}
@@ -257,7 +269,8 @@ export default function Estimate() {
                 return (
                   <label
                     key={a.key}
-                    className={`group relative flex min-h-20 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border p-2.5 text-xs transition ${
+                    data-selected={checked ? 'true' : 'false'}
+                    className={`sc-appliance group relative flex min-h-20 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border p-2.5 text-xs transition ${
                       checked ? 'border-leaf-500/60 bg-linear-to-br from-leaf-500/16 to-leaf-600/5 text-white shadow-sm shadow-leaf-500/10' : 'border-white/10 bg-navy-950/25 text-mist-300 hover:border-white/20'
                     }`}
                   >
@@ -297,11 +310,11 @@ export default function Estimate() {
             </>
           ) : (
             !busy && (
-              <div className="card relative flex min-h-[520px] flex-col items-center justify-center overflow-hidden border-leaf-500/15 text-center">
+              <div className="card relative flex min-h-[420px] flex-col items-center justify-center overflow-hidden border-leaf-500/15 text-center sm:min-h-[520px]">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(34,197,94,0.16),transparent_34%)]" />
                 <div className="relative flex h-24 w-24 items-center justify-center rounded-3xl border border-leaf-500/25 bg-leaf-500/10 text-leaf-fg shadow-2xl shadow-leaf-500/10"><Calculator className="h-11 w-11" /></div>
                 <p className="relative mt-6 font-display text-2xl font-semibold text-white">Your recommendation will appear here</p>
-                <p className="relative mt-3 max-w-md text-sm leading-6 text-mist-400">Complete your energy details to unlock a personalized system size, expected generation, savings and price comparison.</p>
+                <p className="relative mt-3 max-w-md text-sm leading-6 text-mist-400">Enter 50 or more monthly units to see an automatic preview. Add optional roof area and budget for a more useful comparison.</p>
                 <div className="relative mt-8 grid w-full max-w-lg grid-cols-2 gap-3 sm:grid-cols-4">{['System size', 'Generation', 'Savings', 'Coverage'].map((label) => <div key={label} className="rounded-xl border border-white/8 bg-navy-950/35 px-3 py-4 text-xs text-mist-500"><div className="mx-auto mb-2 h-2 w-10 rounded-full bg-white/8" />{label}</div>)}</div>
               </div>
             )

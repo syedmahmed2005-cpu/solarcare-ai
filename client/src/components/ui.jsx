@@ -50,13 +50,13 @@ export function ThemeToggle({ className = '' }) {
 // Page title block with the small uppercase label and optional action buttons.
 export function PageHeader({ label, title, subtitle, actions }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 border-b border-white/7 pb-5 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        {label && <p className="label-caps">{label}</p>}
-        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">{title}</h1>
+    <div className="sc-page-header mb-6 flex flex-col gap-4 border-b border-white/7 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {label && <p className="label-caps inline-flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-solar-400" aria-hidden="true" />{label}</p>}
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{title}</h1>
         {subtitle && <p className="mt-2 max-w-2xl text-sm leading-6 text-mist-400">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="sc-page-actions flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }

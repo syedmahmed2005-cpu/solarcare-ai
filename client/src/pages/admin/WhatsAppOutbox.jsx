@@ -10,6 +10,12 @@ import { Badge, EmptyState, ErrorState, LoadingState, PageHeader } from '../../c
 
 const STATUS_TONE = { sent: 'green', queued: 'sky', skipped: 'gray', failed: 'red' };
 const MODE_TONE = { 'dry-run': 'orange', live: 'green' };
+const EVENT_LABELS = {
+  order_created: 'Order created', payment_submitted: 'Payment submitted', payment_verified: 'Payment verified',
+  payment_rejected: 'Payment rejected', order_scheduled: 'Installation scheduled', job_started: 'Job started',
+  job_completed: 'Job completed', ticket_created: 'Support ticket created', ticket_updated: 'Support ticket updated',
+};
+const readableEvent = (event = '') => EVENT_LABELS[event] || event.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase());
 
 // One message row; clicking it shows the full text and details.
 function MessageRow({ m }) {
@@ -21,15 +27,15 @@ function MessageRow({ m }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-white">{m.recipientName || 'Unknown recipient'}</span>
             <span className="text-sm text-mist-400">{m.to}</span>
-            <Badge>{m.event}</Badge>
+            <Badge>{readableEvent(m.event)}</Badge>
           </div>
           <p className={`mt-1 text-sm text-mist-300 ${open ? 'whitespace-pre-line' : 'truncate'}`}>{m.text || '(no text)'}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
           <span className="text-xs text-mist-500">{formatDateTime(m.createdAt)}</span>
           <span className="flex gap-1.5">
-            <Badge tone={MODE_TONE[m.mode]}>{m.mode || '—'}</Badge>
-            <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
+            <Badge tone={MODE_TONE[m.mode]}>{m.mode === 'dry-run' ? 'Test mode' : m.mode === 'live' ? 'Live mode' : 'Mode —'}</Badge>
+            <Badge tone={STATUS_TONE[m.status]}>{m.status ? m.status.replace(/^./, (letter) => letter.toUpperCase()) : 'Status —'}</Badge>
           </span>
         </div>
       </button>
@@ -110,7 +116,7 @@ export default function AdminWhatsAppOutbox() {
         <select className="input w-52" value={params.get('event') || ''} onChange={(e) => setFilter('event', e.target.value)} aria-label="Event">
           <option value="">All events</option>
           {(data?.events || []).map((ev) => (
-            <option key={ev} value={ev}>{ev}</option>
+            <option key={ev} value={ev}>{readableEvent(ev)}</option>
           ))}
         </select>
         <select className="input w-40" value={params.get('status') || ''} onChange={(e) => setFilter('status', e.target.value)} aria-label="Status">

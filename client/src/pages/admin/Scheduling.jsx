@@ -19,6 +19,14 @@ export default function AdminScheduling() {
           title="Orders to schedule"
           subtitle="Paid orders waiting for an installation date. Open one to see stock and the suggested technicians."
         />
+        <ol className="mb-5 grid grid-cols-3 overflow-hidden rounded-xl border border-white/10 bg-navy-950/25 text-xs">
+          {['Confirm stock', 'Choose technician', 'Set date & time'].map((step, index) => (
+            <li key={step} className={`flex items-center gap-2 px-3 py-3 text-mist-300 ${index ? 'border-l border-white/8' : ''}`}>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-leaf-500/12 font-bold text-leaf-fg">{index + 1}</span>
+              <span className="hidden sm:inline">{step}</span><span className="sm:hidden">{step.split(' ')[0]}</span>
+            </li>
+          ))}
+        </ol>
         {waiting.loading && <LoadingState />}
         {waiting.error && <ErrorState error={waiting.error} onRetry={waiting.reload} />}
         {waiting.data?.orders.length === 0 && <EmptyState icon={CalendarClock} title="Nothing to schedule" text="Orders appear here once their advance payment is verified." />}
