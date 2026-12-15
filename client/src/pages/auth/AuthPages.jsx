@@ -3,7 +3,7 @@
 // or to their own dashboard.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { LogIn, UserPlus, Wrench } from 'lucide-react';
+import { ClipboardCheck, CreditCard, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
@@ -119,6 +119,65 @@ function AuthShell({ label, title, subtitle, children, footer }) {
   );
 }
 
+const LOGIN_BENEFITS = [
+  { icon: ClipboardCheck, title: 'Track every step', text: 'Orders, installation and support in one clear timeline.' },
+  { icon: CreditCard, title: 'Manage payments', text: 'Submit payment proof and see your verified balance.' },
+  { icon: ShieldCheck, title: 'Keep records safe', text: 'Warranty, receipts and service history stay together.' },
+];
+
+// Customer-facing login: one cohesive split card with a useful product overview and compact form.
+function CustomerLoginShell({ children, footer }) {
+  return (
+    <section className="mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
+      <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-navy-900/90 shadow-2xl shadow-black/25 lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
+          <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-solar-500/10 blur-3xl" />
+          <div className="pointer-events-none absolute bottom-12 right-[-3rem] grid w-72 rotate-[-8deg] grid-cols-5 gap-1.5 opacity-20" aria-hidden="true">
+            {Array.from({ length: 25 }, (_, index) => <span key={index} className="aspect-[1.5] rounded-sm border border-sky-300/30 bg-sky-400/20" />)}
+          </div>
+
+          <div className="relative flex items-center gap-3">
+            <LogoMark className="h-11 w-11" />
+            <Wordmark className="text-2xl" />
+          </div>
+          <div className="relative mt-14">
+            <p className="label-caps text-leaf-fg">Customer workspace</p>
+            <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight text-white">Your solar journey, organised in one place.</h2>
+            <p className="mt-4 max-w-md text-sm leading-6 text-mist-400">From your first payment to installation, warranty and after-sales support, everything stays easy to follow.</p>
+          </div>
+          <div className="relative mt-9 space-y-3">
+            {LOGIN_BENEFITS.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex gap-3 rounded-2xl border border-white/7 bg-white/4 p-3.5 backdrop-blur-sm">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg ring-1 ring-leaf-500/15"><Icon className="h-4.5 w-4.5" /></div>
+                <div>
+                  <p className="text-sm font-semibold text-white">{title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-mist-400">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="relative mt-auto pt-8 text-xs text-mist-500">Secure access to your SolarCare account.</p>
+        </div>
+
+        <div className="flex min-h-[36rem] items-center bg-linear-to-br from-navy-900 to-navy-950/70 p-6 sm:p-10 lg:p-14">
+          <div className="mx-auto w-full max-w-md">
+            <div className="mb-9 flex items-center gap-3 lg:hidden">
+              <LogoMark className="h-10 w-10" />
+              <Wordmark className="text-2xl" />
+            </div>
+            <p className="label-caps">Customer portal</p>
+            <h1 className="mt-3 text-3xl font-semibold text-white">Welcome back</h1>
+            <p className="mt-2 text-sm leading-6 text-mist-400">Sign in to manage your orders, payments and solar system.</p>
+            <div className="mt-8">{children}</div>
+            {footer && <div className="mt-7 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // /login — email + password for customers, technicians and admins.
 export function Login() {
   const { login, googleLogin } = useAuth();
@@ -173,30 +232,19 @@ export function Login() {
     }
   }
 
-  return (
-    <AuthShell
-      label={adminPortal ? 'SolarCare administration' : 'Welcome back'}
-      title={adminPortal ? 'Admin login' : 'Log in to SolarCare'}
-      subtitle={adminPortal ? 'Sign in with an administrator account to manage SolarCare.' : 'Customers and technicians can access their portal here.'}
-      footer={
-        adminPortal ? (
-          <a href={publicSiteUrl('/')} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">Return to customer website</a>
-        ) : <>
-          New customer?{' '}
-          <Link to="/register" state={location.state} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">
-            Create an account
-          </Link>
-        </>
-      }
-    >
+  const footer = adminPortal ? (
+    <a href={publicSiteUrl('/')} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">Return to customer website</a>
+  ) : <>
+    New to SolarCare?{' '}
+    <Link to="/register" state={location.state} className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">
+      Create an account
+    </Link>
+  </>;
+
+  const content = (
+    <>
       {!adminPortal && <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />}
       {!adminPortal && <EmailDivider />}
-      {!adminPortal && (
-        <div className="mb-5 flex gap-3 rounded-xl border border-solar-500/20 bg-solar-500/8 p-3 text-sm text-mist-300">
-          <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-solar-fg" />
-          <p><span className="font-semibold text-white">Technician login:</span> use the email and password created by your administrator. You will be taken directly to the Technician Portal.</p>
-        </div>
-      )}
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {location.state?.reason === 'save-quote' && !message && (
           <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
@@ -209,6 +257,13 @@ export function Login() {
           <LogIn className="h-4 w-4" /> {submitting ? 'Logging in…' : 'Log in'}
         </button>
       </form>
+    </>
+  );
+
+  if (!adminPortal) return <CustomerLoginShell footer={footer}>{content}</CustomerLoginShell>;
+  return (
+    <AuthShell label="SolarCare administration" title="Admin login" subtitle="Sign in with an administrator account to manage SolarCare." footer={footer}>
+      {content}
     </AuthShell>
   );
 }
