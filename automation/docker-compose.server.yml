@@ -80,7 +80,7 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY} # same key as the laptop, so saved credentials still decrypt
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # lets workflows read the values below with $env
       # Values the workflows use ($env.NAME)
-      WHATSAPP_DRY_RUN: "true" # true = never call WAHA; post messages to the backend outbox instead
+      WHATSAPP_DRY_RUN: "false" # live since 16 Dec 2026; "true" = never call WAHA, only log to the backend outbox
       WHATSAPP_DELAY_SECONDS: "8" # live mode: pause before each WhatsApp send (protects the number)
       BACKEND_URL: https://api.solarcares.tech
       INTERNAL_API_KEY: ${INTERNAL_API_KEY} # X-Internal-Key for /api/internal/*

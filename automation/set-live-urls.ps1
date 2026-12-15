@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $N8nUrl = 'https://n8n.solarcares.tech'
 $ChatwootUrl = 'https://chat.solarcares.tech'
-$DailyCap = '500'
+$DailyCap = '30'
 
 # Reads KEY=value lines of a .env file into a hashtable (values are never printed).
 function Read-EnvFile([string]$Path) {
