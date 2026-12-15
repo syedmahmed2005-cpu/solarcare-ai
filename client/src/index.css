@@ -38,6 +38,7 @@
   --color-leaf-600: #10b981;
 
   --color-mist-100: #e7eef3;
+  --color-mist-200: #d4e0e8;
   --color-mist-300: #b4c4cf;
   --color-mist-400: #8fa4b3;
   --color-mist-500: #6b8192;
@@ -62,21 +63,22 @@
   --color-sun-to: #f59e0b;
 }
 
-/* LIGHT THEME: warm white backgrounds, navy text, same accents. */
+/* LIGHT THEME: professional neutral whites, slate text and restrained cool borders. */
 :root[data-theme="light"] {
-  --color-navy-950: #fff7ec; /* sidebar, inputs, insets */
-  --color-navy-900: #fffbf5; /* page */
-  --color-navy-850: #fff8ee;
+  --color-navy-950: #f8fafc; /* sidebar, inputs, insets */
+  --color-navy-900: #f4f7fb; /* page */
+  --color-navy-850: #f1f5f9;
   --color-navy-800: #ffffff; /* cards */
-  --color-navy-700: #fdf3e3;
-  --color-navy-600: #f3e6d0; /* soft warm borders */
+  --color-navy-700: #f8fafc;
+  --color-navy-600: #dce3eb; /* cool neutral borders */
 
-  --color-white: #0b1a2b;
+  --color-white: #0f172a;
 
-  --color-mist-100: #1f3445;
-  --color-mist-300: #3e5566;
-  --color-mist-400: #586d7c;
-  --color-mist-500: #7a8b97;
+  --color-mist-100: #1e293b;
+  --color-mist-200: #334155;
+  --color-mist-300: #3f4f63;
+  --color-mist-400: #64748b;
+  --color-mist-500: #8492a6;
 
   --color-solar-fg: #b45309;
   --color-solar-fg-soft: #92400e;
@@ -137,6 +139,11 @@
       radial-gradient(900px 500px at -10% 110%, rgb(16 185 129 / 0.08), transparent 60%),
       linear-gradient(180deg, var(--color-navy-900), var(--color-navy-850));
     background-attachment: fixed;
+  }
+  html[data-theme="light"] body {
+    background-image:
+      radial-gradient(900px 480px at 92% -8%, rgb(34 197 94 / 0.055), transparent 58%),
+      linear-gradient(180deg, #f8fafc 0%, var(--color-navy-900) 100%);
   }
   h1, h2, h3, h4 {
     @apply font-display text-white;
