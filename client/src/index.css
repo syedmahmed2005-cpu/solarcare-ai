@@ -151,7 +151,7 @@
 
 /* Small letter-spaced uppercase labels, e.g. "INTELLIGENT SOLAR SOLUTIONS" */
 @utility label-caps {
-  @apply text-xs font-semibold uppercase tracking-[0.3em] text-solar-fg;
+  @apply text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-solar-fg;
 }
 /* Thin teal-green underline accent under headings */
 @utility accent-underline {
@@ -165,27 +165,40 @@
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
 }
 @utility btn-primary {
-  @apply btn bg-linear-to-r from-leaf-500 to-leaf-600 text-ink shadow-lg shadow-leaf-600/20 hover:brightness-110 focus-visible:outline-leaf-500;
+  @apply btn bg-linear-to-r from-leaf-500 to-leaf-600 text-ink shadow-sm shadow-leaf-600/15 hover:brightness-110 focus-visible:outline-leaf-500;
 }
 @utility btn-solar {
-  @apply btn bg-linear-to-r from-solar-400 to-solar-500 text-ink shadow-lg shadow-solar-500/20 hover:brightness-110 focus-visible:outline-solar-400;
+  @apply btn bg-linear-to-r from-solar-400 to-solar-500 text-ink shadow-sm shadow-solar-500/15 hover:brightness-110 focus-visible:outline-solar-400;
 }
 @utility btn-ghost {
   @apply btn border border-white/15 text-mist-100 hover:border-leaf-500/60 hover:bg-white/5 focus-visible:outline-leaf-500;
 }
 
 @utility card {
-  @apply rounded-2xl border border-white/8 bg-navy-800/70 p-6 shadow-xl shadow-black/20 backdrop-blur light:border-navy-600 light:shadow-black/5;
+  @apply rounded-xl border border-white/8 bg-navy-800/82 p-5 shadow-sm shadow-black/10 backdrop-blur light:border-navy-600 light:shadow-black/5;
 }
 
 @utility field-label {
   @apply mb-1.5 block text-sm font-medium text-mist-300;
 }
 @utility input {
-  @apply w-full rounded-xl border border-white/10 bg-navy-950/60 px-4 py-2.5 text-sm text-white placeholder:text-mist-500 transition outline-none focus:border-leaf-500 focus:ring-2 focus:ring-leaf-500/25;
+  @apply w-full rounded-lg border border-white/10 bg-navy-950/60 px-3.5 py-2.5 text-sm text-white placeholder:text-mist-500 transition outline-none focus:border-leaf-500 focus:ring-2 focus:ring-leaf-500/20;
+}
+
+.dashboard-shell {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.018) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+:root[data-theme="light"] .dashboard-shell {
+  background-image:
+    linear-gradient(rgb(11 26 43 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(11 26 43 / 0.025) 1px, transparent 1px);
 }
 @utility input-error {
   @apply border-red-400/70 focus:border-red-400 focus:ring-red-400/25;

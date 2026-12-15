@@ -2,7 +2,7 @@
 // with theme toggle, user name and logout, and the page content.
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Bell, CheckCheck, Menu, X, LogOut } from 'lucide-react';
+import { Bell, CheckCheck, ChevronRight, Menu, X, LogOut } from 'lucide-react';
 import Logo, { LogoMark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -70,6 +70,10 @@ export default function DashboardLayout({ area }) {
   const [notifications, setNotifications] = useState([]);
   const [unread, setUnread] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const relativePath = pathname === base ? '' : pathname.slice(base.length + 1);
+  const currentNav = [...nav]
+    .sort((a, b) => b.path.length - a.path.length)
+    .find((item) => !item.path ? !relativePath : relativePath === item.path || relativePath.startsWith(`${item.path}/`));
 
   useEffect(() => {
     if (!['admin', 'customer', 'technician'].includes(area)) return undefined;
@@ -144,13 +148,13 @@ export default function DashboardLayout({ area }) {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center border-b border-white/5 px-4">
-        <Logo to={base} size="sm" />
+      <div className="flex h-[4.5rem] items-center border-b border-white/7 px-4">
+        <Logo to={base} size="sm" tagline />
       </div>
-      <div className="px-4 pb-2 pt-4">
+      <div className="px-4 pb-2 pt-5">
         <p className="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-mist-500">{title}</p>
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-5">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-5">
         {nav.map(({ path, label, icon: Icon, alertKey }) => {
           const count = alertKey ? Number(navCounts[alertKey]) || 0 : 0;
           return (
@@ -159,7 +163,7 @@ export default function DashboardLayout({ area }) {
               to={path ? `${base}/${path}` : base}
               end={!path}
               className={({ isActive }) =>
-                `relative flex min-h-10 items-center gap-3 overflow-hidden rounded-xl px-3 py-2 text-sm font-medium transition ${
+                `relative flex min-h-9 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-[0.82rem] font-medium transition ${
                   isActive
                     ? `${accent.active} ring-1 ring-inset before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full`
                     : 'text-mist-400 hover:bg-white/4 hover:text-white'
@@ -174,24 +178,27 @@ export default function DashboardLayout({ area }) {
         })}
       </nav>
       {/* Identity card: the only sidebar link to this role's Profile page. */}
-      <div className="border-t border-white/5 p-2.5">
-        <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
+      <div className="border-t border-white/7 p-2.5">
+        <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-xs font-bold text-ink shadow-md ring-2 transition ${identity.avatar}`}>
             {user?.name?.[0]?.toUpperCase() || identity.fallbackName[0]}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{user?.name || identity.fallbackName}</p>
-            <p className={`text-xs text-mist-500 transition ${identity.hoverText}`}>View profile</p>
+            <p className="truncate text-[0.7rem] text-mist-500">{user?.email || 'View profile'}</p>
           </div>
         </Link>
+        <button onClick={logout} className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-mist-400 transition hover:border-leaf-500/30 hover:bg-white/5 hover:text-white">
+          <LogOut className="h-3.5 w-3.5" /> Sign out
+        </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen lg:pl-56">
+    <div className="dashboard-shell min-h-screen lg:pl-60">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 border-r border-white/7 bg-navy-950/95 shadow-2xl shadow-black/20 lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r border-white/7 bg-navy-950/97 shadow-xl shadow-black/10 lg:block">{sidebar}</aside>
 
       {/* Mobile sidebar */}
       {open && (
@@ -201,7 +208,7 @@ export default function DashboardLayout({ area }) {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/6 bg-navy-900/85 px-4 backdrop-blur-lg sm:px-5">
+      <header className="sticky top-0 z-30 flex h-[4.5rem] items-center justify-between border-b border-white/7 bg-navy-800/90 px-4 backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-3">
           <button className="rounded-lg p-2 text-mist-300 hover:bg-white/10 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -209,7 +216,11 @@ export default function DashboardLayout({ area }) {
           <Link to={base} className="lg:hidden" aria-label="Dashboard home">
             <LogoMark className="h-8 w-8" />
           </Link>
-          <p className="label-caps hidden text-[0.65rem] sm:block">{title}</p>
+          <div className="hidden items-center gap-2 text-sm sm:flex">
+            <span className="font-semibold text-white">{title}</span>
+            <ChevronRight className="h-3.5 w-3.5 text-mist-500" />
+            <span className="text-mist-400">{currentNav?.label || 'Workspace'}</span>
+          </div>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-3">
           {['admin', 'customer', 'technician'].includes(area) && (
@@ -255,13 +266,10 @@ export default function DashboardLayout({ area }) {
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display font-bold text-ink sm:h-10 sm:w-10 ${identity.avatar}`}>
             {user?.name?.[0]?.toUpperCase()}
           </div>
-          <button onClick={logout} className="btn-ghost px-2.5 sm:px-3" aria-label="Log out" title="Log out">
-            <LogOut className="h-4 w-4" />
-          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-5 sm:py-6">
+      <main className="mx-auto max-w-[90rem] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         <Outlet />
       </main>
 

@@ -50,11 +50,11 @@ export function ThemeToggle({ className = '' }) {
 // Page title block with the small uppercase label and optional action buttons.
 export function PageHeader({ label, title, subtitle, actions }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-4 border-b border-white/7 pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {label && <p className="label-caps">{label}</p>}
-        <h1 className="accent-underline mt-2 text-3xl font-semibold">{title}</h1>
-        {subtitle && <p className="mt-4 max-w-2xl text-mist-300">{subtitle}</p>}
+        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-2 max-w-2xl text-sm leading-6 text-mist-400">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -87,7 +87,7 @@ export function ErrorState({ error, onRetry }) {
 // Friendly message when a list is empty.
 export function EmptyState({ icon: Icon, title, text, action }) {
   return (
-    <div className="card flex flex-col items-center py-12 text-center">
+    <div className="card flex flex-col items-center border-dashed py-10 text-center">
       {Icon && (
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-leaf-500/10 text-leaf-fg">
           <Icon className="h-7 w-7" />
@@ -110,7 +110,7 @@ const TONES = {
 
 // Small coloured pill (green, orange, sky, red or gray).
 export function Badge({ tone = 'gray', children }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TONES[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold ring-1 ${TONES[tone]}`}>{children}</span>;
 }
 
 const ORDER_TONE = { pending: 'orange', payment_verified: 'sky', scheduled: 'sky', in_progress: 'sky', completed: 'green', cancelled: 'red' };
@@ -149,7 +149,7 @@ export function StatCard({ icon: Icon, label, value, to, tone = 'green', hint })
       </div>
     </>
   );
-  const cls = 'card flex items-center gap-4 p-5';
+  const cls = 'card flex items-center gap-3 p-4';
   return to ? (
     <Link to={to} className={`${cls} transition hover:ring-1 hover:ring-leaf-500/40`}>
       {body}
