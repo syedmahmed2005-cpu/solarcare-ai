@@ -16,12 +16,14 @@ import { config } from '../config/env.js';
 import { normalizePkPhone } from '../utils/helpers.js';
 import { searchKnowledgeHybrid } from './knowledge.js';
 import { answerCustomerAssistant } from './ai.js';
-import { createTicketFromBot } from './tickets.js';
+import { createTicketFromBot, SAFETY_KEYWORDS } from './tickets.js';
 
 export const MAX_CHAT_MESSAGES = 60;
 // The customer asks to talk to a person (web assistant and WhatsApp).
 export const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative|customer care|talk to (someone|support|staff)|speak to (someone|support|staff)|call me|kisi (insaan|banday|bande) se|insaan se baat)\b|انسان سے بات|کسی سے بات/i;
 const SAFETY_PATTERN = /\b(spark|sparks|arcing|arc flash|smoke|burning|burnt|fire|shock|electrocut|melted|exposed wire|damaged cable|hot wire|buzzing.{0,20}(wire|breaker|inverter)|water.{0,25}(inverter|battery|wire|electric)|flood.{0,25}(solar|inverter|battery|electric)|breaker.{0,20}(trip|tripping)|battery.{0,20}(swell|swollen|leak|hiss|hot))\b/i;
+// A danger in the customer's message: the patterns above, or the shared words in English, Roman Urdu and Urdu.
+const isHazard = (text) => SAFETY_PATTERN.test(text) || SAFETY_KEYWORDS.test(text);
 const ACCOUNT_PATTERN = /\b(order|payment|paid|warranty|receipt|installation|install|appointment|schedule|booking|technician|status|ticket|quote|quotation|package|price|office|visit|address|hours|whatsapp)\b/i;
 const SOLAR_TOPIC_PATTERN = /\b(solar|panel|inverter|battery|backup|watt|kw|kwh|unit|net[- ]?meter|wapda|grid|roof|shade|shading|estimate|estimator|clean|cleaning|maintenance|fault|error|outage|breaker|wiring|earthing|solarcare|sc-\d|tk-\d|rc-\d|ir-\d)\b/i;
 const CASUAL_PATTERN = /^\s*(hi|hello|hey|salam|assalam(?:-o-alaikum)?|aoa|thanks|thank you|shukriya|who are you|what can you do)[!.?\s]*$/i;
@@ -255,7 +257,7 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
   const tickets = account.tickets || [];
   const packages = account.catalogPackages || [];
 
-  if (forceSafety || SAFETY_PATTERN.test(question)) {
+  if (forceSafety || isHazard(question)) {
     return {
       answer: 'This may be an electrical safety risk. Keep everyone away and do not touch, open or repair the panels, wiring, inverter, battery or breakers. If there is fire, smoke, electric shock or immediate danger, leave the area and contact local emergency services. Please request urgent technical support immediately.',
       outOfScope: false,
@@ -440,7 +442,7 @@ function enforceAssistantGuardrails(question, history, answer, knowledge, accoun
   if (!answer?.answer?.trim()) return fallbackAnswer(question, knowledge, account);
   // Warnings such as "Do not open the inverter cover" are safe advice: only affirmative sentences are checked.
   const affirmativeText = answer.answer.replace(/\b(do not|don't|never|avoid|please don't)\b[^.!?\n]*/gi, '');
-  if (answer.safetyRelated || SAFETY_PATTERN.test(question) || UNSAFE_ADVICE_PATTERN.test(affirmativeText)) {
+  if (answer.safetyRelated || isHazard(question) || UNSAFE_ADVICE_PATTERN.test(affirmativeText)) {
     return fallbackAnswer(question, knowledge, account, { forceSafety: true });
   }
   if (SECRET_OUTPUT_PATTERN.test(answer.answer) || LEAK_OUTPUT_PATTERN.test(answer.answer)) {
@@ -478,7 +480,7 @@ function enforceAssistantGuardrails(question, history, answer, knowledge, accoun
 export async function generateAssistantReply({ user, question, history = [] }) {
   const { orders, account } = user ? await buildCustomerContext(user) : await buildPublicContext();
   let knowledge = [];
-  const directFallback = SAFETY_PATTERN.test(question)
+  const directFallback = isHazard(question)
     || SECRET_VALUE_PATTERN.test(question)
     || INJECTION_PATTERN.test(question)
     || CASUAL_PATTERN.test(question);

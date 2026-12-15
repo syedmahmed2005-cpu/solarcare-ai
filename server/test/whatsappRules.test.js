@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import Order from '../src/models/Order.js';
 import { sendBlockReason } from '../src/controllers/whatsapp.controller.js';
-import { checkWalletRule } from '../src/services/tickets.js';
+import { checkWalletRule, SAFETY_KEYWORDS } from '../src/services/tickets.js';
 import { say } from '../src/services/whatsappMessages.js';
 
 const REAL = '923211234567';
@@ -66,4 +66,9 @@ test('n8n inbound keeps @c.us and @lid people, drops the rest, and uses the numb
   assert.equal(resolve('923211234567@c.us')[0].json.from, '923211234567@c.us');
   assert.equal(resolve('923211234567@c.us')[0].json.text, 'Hi');
   assert.throws(() => resolve(null), /no phone number/);
+});
+
+test('danger words are recognised in all three languages without Gemini', () => {
+  for (const text of ['sparks from the inverter', 'inverter se chingari nikal rahi hai', 'dhuwan aa raha hai', 'panel ko haath lagane se current lagta hai', 'jalne ki boo aa rahi hai', 'انورٹر سے دھواں نکل رہا ہے', 'تار سے چنگاری نکل رہی ہے', 'آگ لگ گئی', 'کرنٹ لگتا ہے']) assert.ok(SAFETY_KEYWORDS.test(text), text);
+  for (const text of ['panels par mitti hai, safai chahiye', 'units kam ban rahe hain', 'current month ka bill', 'آگے کیا کرنا ہے', 'پینل کی صفائی چاہیے', 'What is the current price?']) assert.ok(!SAFETY_KEYWORDS.test(text), text);
 });

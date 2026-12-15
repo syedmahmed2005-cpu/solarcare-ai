@@ -31,8 +31,14 @@ export const CATEGORY_LABELS = {
   other: 'Other',
 };
 
-// Fallback only (when Gemini fails): words that make a complaint safety-related.
-export const SAFETY_KEYWORDS = /\b(sparks?|sparking|burn(ing|t)?|smell of burning|smoke|smoking|fire|flames?|shocks?|shocked|electrocut\w*|melt(ed|ing)?|short[- ]circuit)\b/i;
+// Words that make a complaint safety-related, in the three chat languages. They also work when
+// Gemini is down, so a danger is never missed or refused because of an unpaid balance.
+const SAFETY_WORDS = [
+  /\b(sparks?|sparking|burn(ing|t)?|smell of burning|smoke|smoking|fire|flames?|shocks?|shocked|electrocut\w*|melt(ed|ing)?|short[- ]circuit)\b/, // English
+  /\b(ch[ie]ngar(i|ee|iyan|iya|ian)|dhu+w?a+n?|aag|jal(ne|nay) ki (boo?|bu|badbu|badboo|smell)|jal (raha|rahi|gaya|gayi|gai)|(current|karant|karent|bijli ka jhatka) (lag|laga|lagi|lagta|lagti|lagna|lag raha|maar|mar)\w*|jhatk[ae]|pighal\w*)\b/, // Roman Urdu
+  /(?<![\u0600-\u06FF])(چنگاری|چنگاریاں|دھواں|دھوئیں|آگ|شعلے|جلنے کی (بو|بدبو)|جل (رہا|رہی|گیا|گئی)|کرنٹ (لگ|لگا|لگتا|لگنا|مار)|جھٹکا|جھٹکے|پگھل)(?![\u0600-\u06FF])/, // Urdu
+];
+export const SAFETY_KEYWORDS = new RegExp(SAFETY_WORDS.map((part) => part.source).join('|'), 'i');
 
 // What the customer must do at once when a complaint is safety-related.
 export const SAFETY_ADVICE = [
