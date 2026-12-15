@@ -9,7 +9,7 @@ The production n8n, WAHA and Chatwoot run in Docker on one Azure VM. The website
 | Folder | `/opt/solarcare`: `docker-compose.yml` (= `automation/docker-compose.server.yml`), `Caddyfile`, `chatwoot.env`, `.env` (secrets, mode 600, never committed) |
 | Firewall | ufw: only 22, 80, 443. Only Caddy publishes ports; WAHA (3000), n8n (5678) and Chatwoot web (3001) listen on 127.0.0.1 only, Postgres and Redis are not published |
 | Updates | unattended security updates; Docker starts on boot and every container has `restart: unless-stopped` |
-| WhatsApp | **Live** since 16 Dec 2026: `WHATSAPP_DRY_RUN=false` on n8n, at most 30 messages a day (`WHATSAPP_DAILY_CAP` on Railway). To stop all sending, set it back to `"true"` in `docker-compose.yml` and run `sudo docker compose up -d n8n`; messages then only go to the admin WhatsApp Outbox |
+| WhatsApp | **Live** since 16 Dec 2026: `WHATSAPP_DRY_RUN=false` on n8n, at most 60 messages a day (`WHATSAPP_DAILY_CAP` on Railway). To stop all sending, set it back to `"true"` in `docker-compose.yml` and run `sudo docker compose up -d n8n`; messages then only go to the admin WhatsApp Outbox |
 
 ## SSH
 
