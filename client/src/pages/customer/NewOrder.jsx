@@ -111,8 +111,8 @@ export default function NewOrder() {
       )}
 
       {(designed || pkg) && !alreadyOrdered && !awaitingAdvance && (
-        <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
-          <form onSubmit={onSubmit} className="card space-y-5" noValidate>
+        <div className="sc-new-order-layout grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
+          <form onSubmit={onSubmit} className="sc-new-order-form card space-y-5" noValidate>
             {message && <Alert type="error">{message}</Alert>}
             <h2 className="text-lg font-semibold">Installation details</h2>
             <FormField label="House / street address" name="line1" placeholder="e.g. House 45, Street 3, Block R" value={form.line1} onChange={onChange} error={errors.line1} />
@@ -149,7 +149,7 @@ export default function NewOrder() {
             </button>
           </form>
 
-          <aside className="card">
+          <aside className="sc-new-order-summary card">
             <p className="label-caps">Order summary</p>
             <h2 className="mt-2 text-xl font-semibold">{designed ? choice.name : pkg.name}</h2>
             <p className="text-sm text-mist-400">

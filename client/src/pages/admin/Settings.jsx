@@ -186,18 +186,18 @@ function PackageRow({ pkg, onSaved }) {
   const changed = Number(price) !== pkg.price;
   return (
     <tr>
-      <td className="px-5 py-3">
+      <td data-label="Package" className="px-5 py-3">
         <span className="font-medium text-white">{pkg.name}</span>
         <span className="block text-xs text-mist-500">{pkg.capacityKw} kW · {pkg.systemType}</span>
       </td>
-      <td className="px-5 py-3">
+      <td data-label="Price (PKR)" className="px-5 py-3">
         <div className="flex items-center gap-2">
           <input className={`input w-40 ${state.error ? 'input-error' : ''}`} type="number" min="10000" step="1000" value={price} onChange={(e) => setPrice(e.target.value)} aria-label={`Price for ${pkg.name}`} />
           <button className="btn-primary px-3 py-2" disabled={!changed || state.busy} onClick={() => save({ price: Number(price) })}>{state.busy ? '…' : 'Save'}</button>
         </div>
         {state.error ? <p className="mt-1 text-xs text-danger-fg">{state.error}</p> : <p className="mt-1 text-xs text-mist-500">Now {formatPKR(pkg.price)}</p>}
       </td>
-      <td className="px-5 py-3">
+      <td data-label="On website" className="px-5 py-3">
         <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => save({ active: !pkg.active })} disabled={state.busy}>
           {pkg.active ? <Badge tone="green">Active</Badge> : <Badge tone="gray">Hidden</Badge>}
           <span className="ml-1">{pkg.active ? 'Hide' : 'Show'}</span>
@@ -221,7 +221,7 @@ export default function AdminSettings() {
       {data && (
         <>
           <GeneralSettings settings={data.settings} onSaved={() => {}} />
-          <section className="card overflow-x-auto p-0">
+          <section className="sc-mobile-table card overflow-x-auto p-0">
             <div className="px-6 pt-6">
               <h2 className="text-lg font-semibold">Package prices</h2>
               <p className="mt-1 text-sm text-mist-400">New prices are used for new estimates and orders; existing orders keep their price.</p>

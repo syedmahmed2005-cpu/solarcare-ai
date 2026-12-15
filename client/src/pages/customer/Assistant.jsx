@@ -158,8 +158,8 @@ export default function CustomerAssistant() {
   }
 
   return (
-    <div>
-      <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="sc-assistant-page">
+      <div className="sc-assistant-header mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="label-caps">SolarCare Assistant</p>
           <h1 className="accent-underline mt-2 text-3xl font-semibold">Ask about your solar journey</h1>
@@ -171,7 +171,7 @@ export default function CustomerAssistant() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
         <div className="space-y-5">
-          <section className="card flex min-h-[660px] min-w-0 flex-col overflow-hidden p-0 sm:min-h-[720px]">
+          <section className="sc-assistant-chat card flex min-h-[660px] min-w-0 flex-col overflow-hidden p-0 sm:min-h-[720px]">
             <div className="flex items-center justify-between gap-4 border-b border-white/8 bg-linear-to-r from-leaf-500/8 via-transparent to-solar-500/5 px-4 py-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-lg shadow-leaf-500/15"><Sparkles className="h-5 w-5" /></div>

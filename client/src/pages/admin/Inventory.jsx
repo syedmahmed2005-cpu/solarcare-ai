@@ -332,7 +332,7 @@ export default function AdminInventory() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && items.length === 0 && <EmptyState icon={Boxes} title="No items match" />}
       {items.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-mobile-table card overflow-x-auto p-0">
           <table className="w-full min-w-[1050px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
@@ -349,20 +349,20 @@ export default function AdminInventory() {
             <tbody className="divide-y divide-white/8">
               {items.map((i) => (
                 <tr key={i._id}>
-                  <td className="px-5 py-3">
+                  <td data-label="Item" className="px-5 py-3">
                     <span className="font-medium text-white">{i.name}</span>
                     <span className="block font-mono text-xs text-mist-500">{i.sku}{i.unitCost ? ` · ${formatPKR(i.unitCost)}/${i.unit}` : ''}</span>
                   </td>
-                  <td className="px-5 py-3 capitalize text-mist-300">{i.category}</td>
-                  <td className="px-5 py-3 text-mist-300">
+                  <td data-label="Category" className="px-5 py-3 capitalize text-mist-300">{i.category}</td>
+                  <td data-label="Supplier" className="px-5 py-3 text-mist-300">
                     {i.supplier?.name || <span className="text-mist-500">Not assigned</span>}
                     {i.supplier && <span className="block text-xs text-mist-500">Order {i.reorderQuantity} {i.unit}</span>}
                   </td>
-                  <td className="px-5 py-3 text-right text-white">{i.quantity} <span className="text-xs text-mist-500">{i.unit}</span></td>
-                  <td className="px-5 py-3 text-right text-mist-300">{i.reserved || 0}</td>
-                  <td className={`px-5 py-3 text-right font-semibold ${available(i) < 0 ? 'text-danger-fg' : 'text-white'}`}>{available(i)}</td>
-                  <td className="px-5 py-3">{isLow(i) ? <Badge tone="red">Low at {i.lowStockThreshold} · reorder {i.reorderQuantity}</Badge> : <Badge tone="green">OK</Badge>}</td>
-                  <td className="px-5 py-3">
+                  <td data-label="In stock" className="px-5 py-3 text-right text-white">{i.quantity} <span className="text-xs text-mist-500">{i.unit}</span></td>
+                  <td data-label="Reserved" className="px-5 py-3 text-right text-mist-300">{i.reserved || 0}</td>
+                  <td data-label="Available" className={`px-5 py-3 text-right font-semibold ${available(i) < 0 ? 'text-danger-fg' : 'text-white'}`}>{available(i)}</td>
+                  <td data-label="Status" className="px-5 py-3">{isLow(i) ? <Badge tone="red">Low at {i.lowStockThreshold} · reorder {i.reorderQuantity}</Badge> : <Badge tone="green">OK</Badge>}</td>
+                  <td data-label="Actions" className="px-5 py-3">
                     <div className="flex justify-end gap-1">
                       <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ type: 'adjust', item: i })} title="Adjust stock" aria-label={`Adjust stock for ${i.name}`}><ArrowUpDown className="h-4 w-4" /></button>
                       <button className="btn-ghost px-2.5 py-1.5" onClick={() => setDialog({ type: 'item', item: i })} title="Edit" aria-label={`Edit ${i.name}`}><Pencil className="h-4 w-4" /></button>

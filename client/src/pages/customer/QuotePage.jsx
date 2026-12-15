@@ -103,7 +103,7 @@ export default function QuotePage() {
           const awaitingAdvance = !ordered && Boolean(q.order);
           const choice = chosenOption(q);
           return (
-            <div key={q._id} className={`card ${open ? 'ring-1 ring-leaf-500/40' : ''}`}>
+            <div key={q._id} className={`sc-quote-card card ${open ? 'ring-1 ring-leaf-500/40' : ''}`}>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
@@ -117,7 +117,7 @@ export default function QuotePage() {
                     {q.inputs?.acs} AC · {q.inputs?.fans} fans
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="sc-quote-actions flex flex-wrap items-center gap-3">
                   <span className="font-display text-xl font-bold text-white">{formatPKR(choice?.price)}</span>
                   <button className="btn-ghost" onClick={() => setExpanded(open ? null : q._id)}>
                     {open ? 'Hide details' : 'Details'}

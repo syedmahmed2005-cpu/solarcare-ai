@@ -35,7 +35,7 @@ export default function CustomerWarranty() {
                 <Printer className="h-4 w-4" /> Printable warranty
               </Link>
             </div>
-            <div className="mt-5 overflow-x-auto">
+            <div className="sc-mobile-table mt-5 overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="text-xs uppercase tracking-wider text-mist-500">
                   <tr>
@@ -48,13 +48,13 @@ export default function CustomerWarranty() {
                 <tbody className="divide-y divide-white/8">
                   {w.equipment.map((e) => (
                     <tr key={e.item}>
-                      <td className="py-2.5 pr-4">
+                      <td data-label="Equipment" className="py-2.5 pr-4">
                         <span className="font-medium text-white">{e.item}</span>
                         <span className="block text-xs text-mist-400">{e.model}</span>
                       </td>
-                      <td className="py-2.5 pr-4 text-mist-300">{e.warrantyYears} year{e.warrantyYears === 1 ? '' : 's'}</td>
-                      <td className="py-2.5 pr-4 text-mist-300">{formatDate(e.endDate)}</td>
-                      <td className="py-2.5">
+                      <td data-label="Period" className="py-2.5 pr-4 text-mist-300">{e.warrantyYears} year{e.warrantyYears === 1 ? '' : 's'}</td>
+                      <td data-label="Until" className="py-2.5 pr-4 text-mist-300">{formatDate(e.endDate)}</td>
+                      <td data-label="Status" className="py-2.5">
                         {e.status === 'active' ? <Badge tone="green">{daysLeftText(e.daysLeft)}</Badge> : <Badge tone="red">Ended</Badge>}
                       </td>
                     </tr>

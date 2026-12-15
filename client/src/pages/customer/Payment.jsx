@@ -288,7 +288,7 @@ export default function Payment() {
 
               <div>
                 <span className="field-label">Payment screenshot</span>
-                <label htmlFor="screenshot" tabIndex={0} onPaste={onPaste} onDragEnter={(e) => { e.preventDefault(); setDragging(true); }} onDragOver={(e) => e.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition duration-150 motion-reduce:transition-none ${errors.screenshot ? 'border-red-400/70' : dragging ? 'border-leaf-500 bg-leaf-500/8' : 'border-white/18 bg-navy-950/25 hover:border-leaf-500/60 hover:bg-leaf-500/4'}`}>
+                <label htmlFor="screenshot" tabIndex={0} onPaste={onPaste} onDragEnter={(e) => { e.preventDefault(); setDragging(true); }} onDragOver={(e) => e.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`sc-upload-zone flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition duration-150 motion-reduce:transition-none ${errors.screenshot ? 'border-red-400/70' : dragging ? 'border-leaf-500 bg-leaf-500/8' : 'border-white/18 bg-navy-950/25 hover:border-leaf-500/60 hover:bg-leaf-500/4'}`}>
                   {(preview || (editingFailedProof && order.payment?.proofUrl)) ? (
                     <img src={preview || order.payment.proofUrl} alt="Payment screenshot preview" className="max-h-40 max-w-full rounded-lg object-contain" />
                   ) : (

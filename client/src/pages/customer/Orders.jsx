@@ -35,7 +35,7 @@ export default function Orders() {
       )}
 
       {orders?.length > 0 && (
-        <div className="card overflow-hidden p-0">
+        <div className="sc-customer-orders card overflow-hidden p-0">
           <div className="hidden grid-cols-[1.1fr_1.4fr_1fr_1fr_1.2fr] gap-4 border-b border-white/8 px-6 py-3 text-xs font-semibold uppercase tracking-wider text-mist-500 md:grid">
             <span>Order</span>
             <span>Package</span>
@@ -48,7 +48,7 @@ export default function Orders() {
               <li key={o._id}>
                 <Link
                   to={`/customer/orders/${o.orderId}`}
-                  className="grid gap-2 px-6 py-4 transition hover:bg-white/3 md:grid-cols-[1.1fr_1.4fr_1fr_1fr_1.2fr] md:items-center md:gap-4"
+                  className="sc-customer-order-row grid gap-2 px-6 py-4 transition hover:bg-white/3 md:grid-cols-[1.1fr_1.4fr_1fr_1fr_1.2fr] md:items-center md:gap-4"
                 >
                   <span>
                     <span className="font-display font-semibold text-white">{o.orderId}</span>

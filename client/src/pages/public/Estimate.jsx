@@ -192,21 +192,21 @@ export default function Estimate() {
   const canSave = !user || user.role === 'customer';
 
   return (
-    <section className="relative isolate overflow-hidden px-4 py-10 sm:px-6 sm:py-14">
+    <section className="sc-estimate relative isolate overflow-hidden px-4 py-10 sm:px-6 sm:py-14">
       <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-[radial-gradient(circle_at_78%_10%,rgba(34,197,94,0.18),transparent_42%),radial-gradient(circle_at_18%_0%,rgba(245,158,11,0.10),transparent_38%)]" />
       <div className="mx-auto max-w-[1500px]">
-      <div className="max-w-4xl">
+      <div className="sc-estimate-intro max-w-4xl">
         <p className="label-caps flex items-center gap-2"><Sparkles className="h-4 w-4" />Smart solar planning</p>
         <h1 className="mt-3 text-4xl font-semibold leading-tight sm:text-5xl">Design a system around <span className="text-gradient-care">your real energy use</span></h1>
         <p className="mt-4 max-w-3xl text-base text-mist-300 sm:text-lg">
           Add your monthly usage and home details to compare a practical system size, expected generation, savings and price in one clear view.
         </p>
-        <div className="mt-5 flex flex-wrap gap-2 text-sm text-mist-300">
+        <div className="sc-estimate-benefits mt-5 flex flex-wrap gap-2 text-sm text-mist-300">
           <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Real component sizing</span>
           <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Budget-aware options</span>
           <span className="rounded-full border border-leaf-500/20 bg-leaf-500/8 px-3 py-1.5">Transparent assumptions</span>
         </div>
-        <ol className="mt-7 grid max-w-3xl grid-cols-3 overflow-hidden rounded-2xl border border-white/10 bg-navy-950/35 text-left">
+        <ol className="sc-estimate-steps mt-7 grid max-w-3xl grid-cols-3 overflow-hidden rounded-2xl border border-white/10 bg-navy-950/35 text-left">
           {[
             ['1', 'Add usage', 'Bill and property'],
             ['2', 'Compare options', 'Live recommendation'],
@@ -220,7 +220,7 @@ export default function Estimate() {
         </ol>
       </div>
 
-      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(520px,0.84fr)_minmax(0,1.16fr)]">
+      <div className="sc-estimate-workspace mt-8 grid items-start gap-6 xl:grid-cols-[minmax(520px,0.84fr)_minmax(0,1.16fr)]">
         <form onSubmit={onSubmit} className="card relative space-y-4 overflow-hidden border-leaf-500/25 p-4 sm:p-5" noValidate>
           <div className="pointer-events-none absolute -left-20 top-20 h-52 w-52 rounded-full bg-leaf-500/8 blur-3xl" />
           <div className="relative flex items-start gap-3 border-b border-white/8 pb-4">

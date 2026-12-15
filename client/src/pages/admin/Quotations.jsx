@@ -76,7 +76,7 @@ export default function AdminQuotations() {
       {data?.quotes.length === 0 && <EmptyState icon={FileText} title="No quotations match" text="Try another status or search." />}
 
       {data?.quotes.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-mobile-table sc-quotation-table card overflow-x-auto p-0">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
@@ -117,8 +117,8 @@ function QuoteRows({ quote, option, open, onToggle }) {
   return (
     <>
       <tr className="transition hover:bg-white/3">
-        <td className="px-5 py-3.5 text-mist-300">{formatDate(quote.createdAt)}</td>
-        <td className="px-5 py-3.5">
+        <td data-label="Date" className="px-5 py-3.5 text-mist-300">{formatDate(quote.createdAt)}</td>
+        <td data-label="Customer" className="px-5 py-3.5">
           {quote.customer ? (
             <Link to={`/admin/customers/${quote.customer._id}`} className="font-semibold text-white hover:text-leaf-fg">
               {quote.customer.name}
@@ -128,16 +128,16 @@ function QuoteRows({ quote, option, open, onToggle }) {
           )}
           <span className="block text-xs text-mist-500">{quote.customer?.email || inputs.location || 'No contact saved'}</span>
         </td>
-        <td className="px-5 py-3.5">
+        <td data-label="Selected design" className="px-5 py-3.5">
           <span className="font-semibold text-white">{option?.name || 'Legacy estimate'}</span>
           <span className="block text-xs text-mist-500">{option?.inverterLabel || `${option?.capacityKw || 0} kW`}</span>
         </td>
-        <td className="px-5 py-3.5 text-mist-300">
+        <td data-label="Requirements" className="px-5 py-3.5 text-mist-300">
           {inputs.monthlyUnits || 0} units/month
           <span className="block text-xs text-mist-500">{PROPERTY_LABELS[inputs.propertyType] || 'Property'} · {inputs.location || 'Location not given'}</span>
         </td>
-        <td className="px-5 py-3.5 font-semibold text-white">{formatPKR(option?.price)}</td>
-        <td className="px-5 py-3.5">
+        <td data-label="Price" className="px-5 py-3.5 font-semibold text-white">{formatPKR(option?.price)}</td>
+        <td data-label="Status" className="px-5 py-3.5">
           {quote.order ? (
             <Link to={`/admin/orders/${quote.order.orderId}`}>
               <Badge tone={STATUS_TONES[quote.status]}>{STATUS_LABELS[quote.status] || quote.status} · {quote.order.orderId}</Badge>
@@ -146,15 +146,15 @@ function QuoteRows({ quote, option, open, onToggle }) {
             <Badge tone={STATUS_TONES[quote.status]}>{STATUS_LABELS[quote.status] || quote.status}</Badge>
           )}
         </td>
-        <td className="px-5 py-3.5 text-right">
+        <td data-label="Details" className="px-5 py-3.5 text-right">
           <button className="btn-ghost px-3 py-2" onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} quotation details`}>
             {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
         </td>
       </tr>
       {open && (
-        <tr>
-          <td colSpan={7} className="bg-white/3 px-5 py-5">
+        <tr className="sc-table-detail-row">
+          <td colSpan={7} className="sc-table-detail bg-white/3 px-5 py-5">
             <div className="grid gap-5 lg:grid-cols-2">
               <section>
                 <h3 className="label-caps">Customer requirements</h3>

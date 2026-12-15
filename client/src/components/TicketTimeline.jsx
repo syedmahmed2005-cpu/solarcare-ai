@@ -8,7 +8,7 @@ export default function TicketTimeline({ ticket }) {
   const current = TICKET_STEPS.findIndex((s) => s.key === ticket.status);
   return (
     <div>
-      <ol className="grid grid-cols-5 gap-1.5">
+      <ol className="sc-ticket-steps grid grid-cols-5 gap-1.5">
         {TICKET_STEPS.map((step, i) => {
           const done = i <= current;
           return (

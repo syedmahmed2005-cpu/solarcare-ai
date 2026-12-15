@@ -54,14 +54,23 @@ function ChatwootWidget({ user, onError }) {
   useEffect(() => {
     const onReady = () => {
       setReady(true);
-      window.$chatwoot?.toggleBubbleVisibility?.('show');
+    };
+    const runChatwoot = () => {
+      if (!window.chatwootSDK || window.__solarcareChatwootStarted) return;
+      window.__solarcareChatwootStarted = true;
+      try {
+        window.chatwootSDK.run({ websiteToken: CHATWOOT_WEBSITE_TOKEN, baseUrl: CHATWOOT_BASE_URL });
+      } catch {
+        window.__solarcareChatwootStarted = false;
+        onError();
+      }
     };
     window.addEventListener('chatwoot:ready', onReady);
 
     const existing = document.getElementById('chatwoot-sdk-script');
     if (existing) {
       if (window.chatwootSDK && !window.$chatwoot) {
-        window.chatwootSDK.run({ websiteToken: CHATWOOT_WEBSITE_TOKEN, baseUrl: CHATWOOT_BASE_URL });
+        runChatwoot();
       } else if (window.$chatwoot) {
         onReady();
       }
@@ -71,16 +80,13 @@ function ChatwootWidget({ user, onError }) {
       script.src = `${CHATWOOT_BASE_URL}/packs/js/sdk.js`;
       script.defer = true;
       script.async = true;
-      script.onload = () => {
-        window.chatwootSDK?.run({ websiteToken: CHATWOOT_WEBSITE_TOKEN, baseUrl: CHATWOOT_BASE_URL });
-      };
+      script.onload = runChatwoot;
       script.onerror = () => onError();
       document.body.appendChild(script);
     }
 
     return () => {
       window.removeEventListener('chatwoot:ready', onReady);
-      window.$chatwoot?.toggleBubbleVisibility?.('hide');
     };
   }, [onError]);
 
@@ -230,7 +236,7 @@ export default function ChatWidget() {
   return (
     <>
       {open && (
-        <aside className="fixed bottom-4 right-4 z-50 flex h-[min(420px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-navy-900 shadow-2xl shadow-black/55 ring-1 ring-leaf-500/10 sm:bottom-5 sm:right-5 sm:h-[440px] sm:w-[330px]" role="region" aria-label="SolarCare Assistant chat window">
+        <aside className="sc-chat-drawer fixed bottom-4 right-4 z-50 flex h-[min(420px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-navy-900 shadow-2xl shadow-black/55 ring-1 ring-leaf-500/10 sm:bottom-5 sm:right-5 sm:h-[440px] sm:w-[330px]" role="region" aria-label="SolarCare Assistant chat window">
           <header className="flex items-center gap-2 border-b border-white/8 bg-navy-950/70 px-3 py-2.5 backdrop-blur">
             <div className="relative"><LogoMark className="h-8 w-8" /><Sparkles className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-navy-950 p-0.5 text-solar-fg" /></div>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">SolarCare Assistant</h2><p className="flex items-center gap-1.5 text-xs text-leaf-fg"><span className="h-1.5 w-1.5 rounded-full bg-leaf-500" />Ready to help</p></div>
@@ -278,7 +284,7 @@ export default function ChatWidget() {
       )}
 
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500" aria-label="Open SolarCare Assistant">
+        <button type="button" onClick={() => setOpen(true)} className="sc-chat-launcher fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500" aria-label="Open SolarCare Assistant">
           <LogoMark className="h-9 w-9" />
           <span className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-solar-400 ring-2 ring-navy-900"><Sparkles className="h-2.5 w-2.5" /></span>
         </button>

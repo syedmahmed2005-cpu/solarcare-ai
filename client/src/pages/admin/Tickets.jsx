@@ -55,7 +55,7 @@ export default function AdminTickets() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data?.tickets.length === 0 && <EmptyState icon={LifeBuoy} title="No tickets match" text="Change the filters to see more." />}
       {data?.tickets.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-mobile-table card overflow-x-auto p-0">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
@@ -69,7 +69,7 @@ export default function AdminTickets() {
             <tbody className="divide-y divide-white/8">
               {data.tickets.map((t) => (
                 <tr key={t._id} className="hover:bg-white/5">
-                  <td className="px-5 py-3.5">
+                  <td data-label="Ticket" className="px-5 py-3.5">
                     <Link to={`/admin/tickets/${t.ticketId}`} className="font-semibold text-leaf-fg hover:underline">{t.ticketId}</Link>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {t.safetyRelated && <Badge tone="red">Safety</Badge>}
@@ -77,16 +77,16 @@ export default function AdminTickets() {
                       {t.overdue && <Badge tone="orange">Overdue</Badge>}
                     </div>
                   </td>
-                  <td className="px-5 py-3.5 text-mist-200">
+                  <td data-label="Customer" className="px-5 py-3.5 text-mist-200">
                     {t.customer?.name}
                     <span className="block text-xs text-mist-500">{t.order?.orderId || 'Not a SolarCare installation'}</span>
                   </td>
-                  <td className="max-w-xs px-5 py-3.5 text-mist-300">
+                  <td data-label="Problem" className="max-w-xs px-5 py-3.5 text-mist-300">
                     <span className="font-medium text-white">{t.categoryLabel}</span>
                     <span className="block truncate text-xs text-mist-500">{t.aiSummary || t.description}</span>
                   </td>
-                  <td className="px-5 py-3.5 text-mist-400">{formatDateTime(t.createdAt)}</td>
-                  <td className="px-5 py-3.5"><TicketStatusBadge status={t.status} /></td>
+                  <td data-label="Opened" className="px-5 py-3.5 text-mist-400">{formatDateTime(t.createdAt)}</td>
+                  <td data-label="Status" className="px-5 py-3.5"><TicketStatusBadge status={t.status} /></td>
                 </tr>
               ))}
             </tbody>

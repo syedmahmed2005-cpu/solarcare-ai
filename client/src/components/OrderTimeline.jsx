@@ -21,7 +21,7 @@ export default function OrderTimeline({ order }) {
   }
 
   return (
-    <ol className="relative">
+    <ol className="sc-order-timeline relative">
       {ORDER_STEPS.map((step, i) => {
         const done = i < currentIndex || order.status === 'completed';
         const current = i === currentIndex && order.status !== 'completed';

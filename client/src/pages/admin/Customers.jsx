@@ -31,7 +31,7 @@ export default function AdminCustomers() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data?.customers.length === 0 && <EmptyState icon={Users} title="No customers found" />}
       {data?.customers.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-mobile-table card overflow-x-auto p-0">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
@@ -46,15 +46,15 @@ export default function AdminCustomers() {
             <tbody className="divide-y divide-white/8">
               {data.customers.map((c) => (
                 <tr key={c._id} className="hover:bg-white/3">
-                  <td className="px-5 py-3">
+                  <td data-label="Customer" className="px-5 py-3">
                     <Link to={`/admin/customers/${c._id}`} className="font-medium text-white hover:text-leaf-fg">{c.name}</Link>
                     <span className="block text-xs text-mist-500">{c.email}</span>
                   </td>
-                  <td className="px-5 py-3 text-mist-300">{formatPhone(c.phone)}</td>
-                  <td className="px-5 py-3 text-right text-white">{c.orders}</td>
-                  <td className="px-5 py-3 text-right text-mist-300">{formatPKR(c.totalValue)}</td>
-                  <td className="px-5 py-3 text-right text-mist-300">{formatPKR(c.paid)}</td>
-                  <td className="px-5 py-3 text-mist-400">{formatDate(c.createdAt)}</td>
+                  <td data-label="Phone" className="px-5 py-3 text-mist-300">{formatPhone(c.phone)}</td>
+                  <td data-label="Orders" className="px-5 py-3 text-right text-white">{c.orders}</td>
+                  <td data-label="Order value" className="px-5 py-3 text-right text-mist-300">{formatPKR(c.totalValue)}</td>
+                  <td data-label="Advance received" className="px-5 py-3 text-right text-mist-300">{formatPKR(c.paid)}</td>
+                  <td data-label="Joined" className="px-5 py-3 text-mist-400">{formatDate(c.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

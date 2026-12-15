@@ -99,7 +99,7 @@ export default function Profile() {
   const role = ROLE_META[user?.role] || ROLE_META.customer;
 
   return (
-    <div>
+    <div className="sc-profile-page">
       <PageHeader
         label="Profile"
         title={role.title}
@@ -108,8 +108,8 @@ export default function Profile() {
       {loading && !data && <LoadingState label="Loading profile…" />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
-        <div className="grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-          <div className="min-w-0 space-y-4 sm:space-y-6">
+        <div className="sc-profile-grid grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
+          <div className="sc-profile-forms min-w-0 space-y-4 sm:space-y-6">
             <form onSubmit={saveProfile} className="card space-y-5 p-4 sm:p-6" noValidate>
               <div className="flex items-start gap-3 sm:items-center">
                 <UserRound className="mt-0.5 h-5 w-5 shrink-0 text-leaf-fg sm:mt-0" />
@@ -145,8 +145,8 @@ export default function Profile() {
             </form>
           </div>
 
-          <aside className="min-w-0 space-y-4 sm:space-y-6">
-            <div className="card p-4 sm:p-6">
+          <aside className="sc-profile-aside min-w-0 space-y-4 sm:space-y-6">
+            <div className="sc-account-summary card p-4 sm:p-6">
               <h2 className="font-semibold">Account</h2>
               <dl className="mt-3 divide-y divide-white/8">
                 <InfoRow label="Role"><Badge tone={role.tone}>{role.label}</Badge></InfoRow>

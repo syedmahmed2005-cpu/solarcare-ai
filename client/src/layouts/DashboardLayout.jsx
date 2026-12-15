@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Bell, CheckCheck, ChevronRight, Menu, X, LogOut } from 'lucide-react';
-import Logo, { LogoMark } from '../components/Logo.jsx';
+import { LogoMark, Wordmark } from '../components/Logo.jsx';
 import ChatWidget from '../components/ChatWidget.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AREAS } from '../config/navigation.js';
@@ -148,8 +148,10 @@ export default function DashboardLayout({ area }) {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-[4.5rem] items-center border-b border-white/7 px-4">
-        <Logo to={base} size="sm" tagline />
+      <div className="flex h-[4.5rem] items-center justify-center border-b border-white/7 px-4">
+        <Link to={base} className="inline-flex items-center justify-center" aria-label="SolarCare home">
+          <Wordmark className="text-xl" />
+        </Link>
       </div>
       <div className="px-4 pb-2 pt-5">
         <p className="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-mist-500">{title}</p>
@@ -180,8 +182,8 @@ export default function DashboardLayout({ area }) {
       {/* Identity card: the only sidebar link to this role's Profile page. */}
       <div className="border-t border-white/7 p-2.5">
         <Link to={`${base}/profile`} className="group flex min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 transition hover:bg-white/5" aria-label={`Open ${user?.name || identity.fallbackName} profile`}>
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display text-xs font-bold text-ink shadow-md ring-2 transition ${identity.avatar}`}>
-            {user?.name?.[0]?.toUpperCase() || identity.fallbackName[0]}
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy-950/80 shadow-md ring-2 transition ${identity.avatar}`}>
+            <LogoMark className="h-8 w-8" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{user?.name || identity.fallbackName}</p>
@@ -263,8 +265,8 @@ export default function DashboardLayout({ area }) {
               {user?.role}
             </span>
           </div>
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-display font-bold text-ink sm:h-10 sm:w-10 ${identity.avatar}`}>
-            {user?.name?.[0]?.toUpperCase()}
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy-950/80 ring-2 sm:h-10 sm:w-10 ${identity.avatar}`} aria-label="SolarCare profile">
+            <LogoMark className="h-8 w-8 sm:h-9 sm:w-9" />
           </div>
         </div>
       </header>

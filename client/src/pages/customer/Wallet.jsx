@@ -7,7 +7,7 @@ import { Alert, EmptyState, ErrorState, LoadingState, PageHeader, PaymentStatusB
 function BalanceCard({ label, value, hint, tone = 'leaf' }) {
   const colours = tone === 'solar' ? 'from-solar-500/18 to-solar-500/4 ring-solar-500/25' : 'from-leaf-500/18 to-leaf-500/4 ring-leaf-500/25';
   return (
-    <div className={`rounded-2xl bg-linear-to-br p-5 ring-1 ${colours}`}>
+    <div className={`sc-balance-card rounded-2xl bg-linear-to-br p-5 ring-1 ${colours}`}>
       <p className="text-sm text-mist-400">{label}</p>
       <p className="mt-2 font-display text-3xl font-bold text-white">{formatPKR(value)}</p>
       <p className="mt-1 text-xs text-mist-500">{hint}</p>
@@ -29,7 +29,7 @@ export default function Wallet() {
       )}
       {wallet && wallet.orders.length > 0 && (
         <div className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="sc-wallet-summary grid gap-4 md:grid-cols-3">
             <BalanceCard label="Total remaining" value={wallet.totalRemaining} hint="Full outstanding balance across active orders" tone="solar" />
             <BalanceCard label="Advance remaining" value={wallet.advanceRemaining} hint="Must reach zero before pending orders can proceed" />
             <BalanceCard label="Verified payments" value={wallet.totalReceived} hint={`From ${formatPKR(wallet.totalOrderValue)} in active orders`} />

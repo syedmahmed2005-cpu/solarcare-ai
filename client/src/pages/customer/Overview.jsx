@@ -16,7 +16,7 @@ function Stat({ icon: Icon, label, value, to, tone = 'green', hint }) {
     sky: 'bg-sky-500/10 text-sky-fg',
   };
   return (
-    <Link to={to} className="card group flex min-h-32 flex-col justify-between p-4 transition hover:-translate-y-0.5 hover:border-leaf-500/30">
+    <Link to={to} className="sc-overview-stat card group flex min-h-32 flex-col justify-between p-4 transition hover:-translate-y-0.5 hover:border-leaf-500/30">
       <div className="flex items-start justify-between gap-3">
         <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-mist-400">{label}</p>
         <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${tones[tone]}`}>
@@ -38,8 +38,8 @@ export default function CustomerOverview() {
   const latest = data?.latestOrder;
 
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-2xl border border-leaf-500/15 bg-linear-to-r from-navy-950 via-navy-950 to-leaf-500/14 px-5 py-7 shadow-sm sm:px-8 sm:py-8">
+    <div className="sc-customer-overview space-y-6">
+      <section className="sc-overview-hero relative overflow-hidden rounded-2xl border border-leaf-500/15 bg-linear-to-r from-navy-950 via-navy-950 to-leaf-500/14 px-5 py-7 shadow-sm sm:px-8 sm:py-8">
         <div className="pointer-events-none absolute -right-16 -top-28 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
         <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-2/5 opacity-20 sm:grid sm:grid-cols-6 sm:gap-1 sm:p-8" aria-hidden="true">
           {Array.from({ length: 30 }, (_, index) => <span key={index} className="rounded-sm border border-leaf-400/20 bg-leaf-400/8" />)}
@@ -59,7 +59,7 @@ export default function CustomerOverview() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="sc-overview-stats grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Stat icon={ClipboardList} label="Total orders" value={data.stats.orders} hint="All solar orders" to="/customer/orders" />
             <Stat icon={CreditCard} label="Payment required" value={data.stats.awaitingPayment} hint="Orders awaiting payment" tone="orange" to="/customer/payments" />
             <Stat icon={WalletCards} label="Remaining balance" value={formatPKR(data.stats.walletBalance)} hint="Across active orders" tone="sky" to="/customer/wallet" />

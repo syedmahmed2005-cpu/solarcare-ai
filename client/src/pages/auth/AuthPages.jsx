@@ -100,7 +100,7 @@ function pathAfterAuth(user, location) {
 // Two-column frame: brand on the left, the form card on the right.
 function AuthShell({ label, title, subtitle, children, footer }) {
   return (
-    <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2">
+    <section className="sc-auth-shell mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2">
       <div className="hidden flex-col items-start lg:flex">
         <LogoMark className="h-20 w-20" />
         <Wordmark className="mt-6 text-5xl" />
@@ -128,7 +128,7 @@ const LOGIN_BENEFITS = [
 // Customer-facing login: one cohesive split card with a useful product overview and compact form.
 function CustomerLoginShell({ children, footer }) {
   return (
-    <section className="mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
+    <section className="sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
       <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-navy-900/90 shadow-2xl shadow-black/25 lg:grid-cols-[0.95fr_1.05fr]">
         <div className="relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
           <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
@@ -160,17 +160,17 @@ function CustomerLoginShell({ children, footer }) {
           <p className="relative mt-auto pt-8 text-xs text-mist-500">Secure access to your SolarCare account.</p>
         </div>
 
-        <div className="flex min-h-[36rem] items-center bg-linear-to-br from-navy-900 to-navy-950/70 p-6 sm:p-10 lg:p-14">
+        <div className="sc-login-form flex min-h-[36rem] items-center bg-linear-to-br from-navy-900 to-navy-950/70 p-6 sm:p-10 lg:p-14">
           <div className="mx-auto w-full max-w-md">
-            <div className="mb-9 flex items-center gap-3 lg:hidden">
+            <div className="sc-login-brand mb-9 flex items-center gap-3 lg:hidden">
               <LogoMark className="h-10 w-10" />
               <Wordmark className="text-2xl" />
             </div>
             <p className="label-caps">Customer portal</p>
             <h1 className="mt-3 text-3xl font-semibold text-white">Welcome back</h1>
             <p className="mt-2 text-sm leading-6 text-mist-400">Sign in to manage your orders, payments and solar system.</p>
-            <div className="mt-8">{children}</div>
-            {footer && <div className="mt-7 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+            <div className="sc-login-fields mt-8">{children}</div>
+            {footer && <div className="sc-login-footer mt-7 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
           </div>
         </div>
       </div>

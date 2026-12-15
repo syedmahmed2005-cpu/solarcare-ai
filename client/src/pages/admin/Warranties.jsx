@@ -73,7 +73,7 @@ export default function AdminWarranties() {
       {data?.warranties.length === 0 && <EmptyState icon={ShieldCheck} title="No warranties match" text="Try another status or search." />}
 
       {data?.warranties.length > 0 && (
-        <div className="card overflow-x-auto p-0">
+        <div className="sc-mobile-table sc-warranty-table card overflow-x-auto p-0">
           <table className="w-full min-w-[880px] text-left text-sm">
             <thead className="border-b border-white/8 text-xs uppercase tracking-wider text-mist-500">
               <tr>
@@ -110,34 +110,34 @@ function WarrantyRows({ warranty, open, onToggle }) {
   return (
     <>
       <tr className="transition hover:bg-white/3">
-        <td className="px-5 py-3.5">
+        <td data-label="Customer" className="px-5 py-3.5">
           <Link to={`/admin/customers/${warranty.customer?._id}`} className="font-semibold text-white hover:text-leaf-fg">
             {warranty.customer?.name || 'Unknown customer'}
           </Link>
           <span className="block text-xs text-mist-500">{warranty.customer?.email}</span>
         </td>
-        <td className="px-5 py-3.5">
+        <td data-label="Order / system" className="px-5 py-3.5">
           <Link to={`/admin/orders/${warranty.order?.orderId}`} className="font-display font-semibold text-white hover:text-leaf-fg">
             {warranty.order?.orderId || '—'}
           </Link>
           <span className="block text-xs text-mist-500">{systemName(warranty.order)}</span>
         </td>
-        <td className="px-5 py-3.5 text-mist-300">{formatDate(warranty.startDate)}</td>
-        <td className="px-5 py-3.5 text-mist-300">
+        <td data-label="Started" className="px-5 py-3.5 text-mist-300">{formatDate(warranty.startDate)}</td>
+        <td data-label="Overall coverage" className="px-5 py-3.5 text-mist-300">
           {formatDate(warranty.endDate)}
           <span className="block text-xs text-mist-500">Longest equipment coverage</span>
         </td>
-        <td className="px-5 py-3.5 text-mist-300">{warranty.equipment?.length || 0} items</td>
-        <td className="px-5 py-3.5"><Badge tone={statusTone}>{statusText}</Badge></td>
-        <td className="px-5 py-3.5 text-right">
+        <td data-label="Equipment" className="px-5 py-3.5 text-mist-300">{warranty.equipment?.length || 0} items</td>
+        <td data-label="Status" className="px-5 py-3.5"><Badge tone={statusTone}>{statusText}</Badge></td>
+        <td data-label="Details" className="px-5 py-3.5 text-right">
           <button className="btn-ghost px-3 py-2" onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} warranty details`}>
             {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
         </td>
       </tr>
       {open && (
-        <tr>
-          <td colSpan={7} className="bg-white/3 px-5 py-5">
+        <tr className="sc-table-detail-row">
+          <td colSpan={7} className="sc-table-detail bg-white/3 px-5 py-5">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-sm">
                 <thead className="text-xs uppercase tracking-wider text-mist-500">
