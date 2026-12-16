@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../lib/api.js';
+import { ASSISTANT_ENDPOINTS, canUseAssistant, shouldUseChatwoot } from '../lib/chatWidgetPolicy.js';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { LogoMark } from './Logo.jsx';
@@ -36,8 +37,8 @@ const ROLE_INTRO = {
 // Shared SolarCare-branded launcher for both Chatwoot and the built-in fallback.
 function SolarCareLauncher({ onClick, disabled = false }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className="sc-chat-launcher fixed bottom-5 right-5 z-40 flex h-16 w-16 items-center justify-center rounded-full bg-transparent transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500 disabled:cursor-wait disabled:opacity-70" aria-label="Open SolarCare Assistant">
-      <LogoMark className="h-14 w-14 drop-shadow-[0_8px_14px_rgba(0,0,0,0.28)]" />
+    <button type="button" onClick={onClick} disabled={disabled} className="sc-chat-launcher fixed bottom-5 right-5 z-40 flex h-16 w-16 items-center justify-center rounded-full border border-leaf-400/35 bg-linear-to-br from-leaf-400 to-leaf-600 shadow-xl shadow-leaf-700/30 ring-4 ring-white/70 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500 disabled:cursor-wait disabled:opacity-70 dark:ring-navy-900/80" aria-label="Open SolarCare Assistant">
+      <LogoMark className="h-12 w-12 drop-shadow-[0_5px_9px_rgba(0,0,0,0.26)]" />
     </button>
   );
 }
@@ -75,7 +76,12 @@ function ChatwootWidget({ user, onError }) {
   }, [theme]);
 
   useEffect(() => {
+    // Never leave the launcher disabled forever when the third-party SDK stalls.
+    const readyTimeout = window.setTimeout(() => {
+      if (!window.$chatwoot) onError();
+    }, 8000);
     const onReady = () => {
+      window.clearTimeout(readyTimeout);
       setReady(true);
       window.$chatwoot?.toggleBubbleVisibility?.('hide');
     };
@@ -110,6 +116,7 @@ function ChatwootWidget({ user, onError }) {
     }
 
     return () => {
+      window.clearTimeout(readyTimeout);
       window.removeEventListener('chatwoot:ready', onReady);
     };
   }, [onError]);
@@ -125,7 +132,7 @@ function ChatwootWidget({ user, onError }) {
     }
     if (lastUserIdRef.current === user._id) return undefined;
     let cancelled = false;
-    api('/assistant/chatwoot-identity')
+    api(ASSISTANT_ENDPOINTS.identity)
       .then((data) => {
         if (cancelled || !data?.identity || !window.$chatwoot) return;
         const { identifier, identifierHash, name, email, phoneNumber, role } = data.identity;
@@ -144,7 +151,7 @@ function ChatwootWidget({ user, onError }) {
         window.$chatwoot.setCustomAttributes?.({ role });
         lastUserIdRef.current = user._id;
       })
-      .catch(() => {});
+      .catch(() => onError());
     return () => { cancelled = true; };
   }, [onError, ready, user]);
 
@@ -169,9 +176,10 @@ export default function ChatWidget() {
   const [escalation, setEscalation] = useState(null);
   const endRef = useRef(null);
   const isCustomer = user?.role === 'customer';
-  const canChat = ['customer', 'technician', 'admin'].includes(user?.role);
+  const canChat = canUseAssistant(user?.role);
   const quickQuestions = ROLE_QUESTIONS[user?.role] || QUICK_QUESTIONS;
   const intro = ROLE_INTRO[user?.role] || ROLE_INTRO.customer;
+  const useChatwoot = shouldUseChatwoot({ configured: CHATWOOT_CONFIGURED, failed: chatwootFailed, role: user?.role });
 
   // Loads this signed-in user's latest saved web conversation the first time the window opens.
   useEffect(() => {
@@ -179,7 +187,7 @@ export default function ChatWidget() {
     let cancelled = false;
     setLoading(true);
     setNotice(null);
-    api('/assistant')
+    api(ASSISTANT_ENDPOINTS.load)
       .then((data) => {
         if (cancelled) return;
         setSessionId(data.session?._id || '');
@@ -215,7 +223,7 @@ export default function ChatWidget() {
     setBusy(true);
     setNotice(null);
     try {
-      const data = await api('/assistant/sessions', { method: 'POST' });
+      const data = await api(ASSISTANT_ENDPOINTS.sessions, { method: 'POST' });
       setSessionId(data.session._id);
       setMessages(data.session.messages);
       setSuggestions([]);
@@ -239,7 +247,7 @@ export default function ChatWidget() {
     setInput('');
     setMessages((current) => [...current, { role: 'user', text: clean, at: new Date().toISOString() }]);
     try {
-      const data = await api('/assistant/messages', { method: 'POST', body: { ...(sessionId ? { sessionId } : {}), message: clean } });
+      const data = await api(ASSISTANT_ENDPOINTS.messages, { method: 'POST', body: { ...(sessionId ? { sessionId } : {}), message: clean } });
       setSessionId(data.sessionId);
       const replyKey = `reply-${Date.now()}`;
       setMessages((current) => [...current, { ...data.message, streamKey: replyKey }]);
@@ -262,7 +270,9 @@ export default function ChatWidget() {
     }
   }
 
-  if (CHATWOOT_CONFIGURED && !chatwootFailed) {
+  // Staff portals use the authenticated role-aware drawer directly. It is responsive,
+  // cannot stall on a third-party SDK, and keeps operational data behind SolarCare auth.
+  if (useChatwoot) {
     return <ChatwootWidget user={user} onError={handleChatwootError} />;
   }
 
