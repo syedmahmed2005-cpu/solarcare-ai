@@ -79,7 +79,6 @@ Bushra Nawaz (TK-2026-0009) is a WhatsApp guest without a password, so that acco
 
 ### 6. WhatsApp on the real phone (3 min) – *AI support on WhatsApp, booking, feedback*
 1. Reply **5**, then "Very neat work" → rating and review saved.
-   (This rating was already used on 16 Dec at 23:35. Unless it has been reset, start with **menu** and show the saved review in Admin → **Ratings & Complaints**.)
 2. **hi** → menu. **2** → booking. **6** (maintenance) → "Please clean my panels" → **1** (her system) → choose **Sat, 19 Dec** → **1** (morning).
 3. **confirm** → the morning is full, so it offers 3 free times → **1** → booked.
 4. **menu** → **3** → "Mere panels ki warranty kab tak hai?" → answer in Roman Urdu from her own account.
