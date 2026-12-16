@@ -411,6 +411,11 @@ export function Register() {
         <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
           <UserPlus className="h-4 w-4" /> {submitting ? 'Creating account…' : 'Create account'}
         </button>
+        <p className="text-center text-xs text-mist-400">
+          By creating an account you agree to our{' '}
+          <Link to="/terms" className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">Terms</Link> and{' '}
+          <Link to="/privacy" className="font-semibold text-leaf-fg hover:text-leaf-fg-soft">Privacy Policy</Link>
+        </p>
       </form>
     </CustomerAuthShell>
   );
