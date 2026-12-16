@@ -281,6 +281,31 @@
   min-height: 2.75rem;
 }
 
+.sc-profile-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-profile-actions summary:focus-visible {
+  outline: 2px solid var(--color-leaf-500);
+  outline-offset: -2px;
+}
+
+.sc-profile-identity img {
+  color-scheme: light;
+}
+
+@media (min-width: 1280px) and (max-height: 820px) {
+  .sc-profile-page .sc-page-header {
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .sc-profile-details,
+  .sc-profile-sidebar > section {
+    padding: 1rem;
+  }
+}
+
 .dashboard-shell main:has(.sc-page-header) .overflow-x-auto {
   scrollbar-width: thin;
   scrollbar-color: rgb(16 185 129 / 0.38) transparent;

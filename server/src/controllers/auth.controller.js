@@ -86,7 +86,8 @@ export async function googleLogin(req, res) {
 
 // GET /api/auth/me — returns the logged-in user (plus the technician profile for technicians).
 export async function me(req, res) {
-  const data = { success: true, user: req.user };
+  const account = await User.findById(req.user._id).select('+passwordHash');
+  const data = { success: true, user: req.user, hasPassword: Boolean(account?.passwordHash) };
   if (req.user.role === 'technician') {
     data.technicianProfile = await TechnicianProfile.findOne({ user: req.user._id }).lean();
   }
@@ -95,10 +96,11 @@ export async function me(req, res) {
 
 // PATCH /api/auth/profile — updates the logged-in user's own contact details.
 export async function updateProfile(req, res) {
-  const { name, phone, address } = req.body;
+  const { name, phone, address, whatsappOptOut } = req.body;
   req.user.name = name;
   req.user.phone = phone;
   req.user.address = address;
+  if (typeof whatsappOptOut === 'boolean') req.user.whatsappOptOut = whatsappOptOut;
   await req.user.save();
   res.json({ success: true, user: req.user });
 }
