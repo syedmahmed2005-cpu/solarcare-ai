@@ -94,7 +94,7 @@ solarcare-ai/
 - Smart Requirement Form → recommended system capacity, package specs and approximate price, clearly labelled "Preliminary — subject to site inspection"
 - Chat on every page through the Chatwoot website widget (Gemini RAG bot as Agent Bot, human handoff in Chatwoot); live on `chat.solarcares.tech`
 - Login / Register
-- Privacy Policy (`/privacy`) and Terms of Service (`/terms`), both in `pages/public/Legal.jsx` and linked in the footer. Their contact line shows `contactEmail` (the `adminNotificationEmail` setting, published by `GET /api/settings/public`) and the support WhatsApp number. The wording is plain project content; deletion deadlines and refund terms need the owner's exact wording before a real deployment
+- Privacy Policy (`/privacy`) and Terms of Service (`/terms`), both in `pages/public/Legal.jsx` and linked in the footer (the login and register pages have no footer). Their contact line shows `contactEmail` (the `adminNotificationEmail` setting, published by `GET /api/settings/public`) and the support WhatsApp number. The wording is plain project content; deletion deadlines and refund terms need the owner's exact wording before a real deployment
 
 **Customer (role: customer)**
 - Save quote and place order (installation address, preferred date) → unique order ID
@@ -223,7 +223,7 @@ Keep this list updated as we build (status: done / partial / pending).
 **Known limits until then:** a customer created from WhatsApp (`User.source = 'whatsapp'`, email `wa-<phone>@whatsapp.solarcare.test`) has no password, so the portal pages named in messages do not work for them, and registering on the website with the same phone creates a second account.
 
 ## 9. UI theme (from the proposal cover page) — light AND dark
-Two themes; **every page must work in both.** Default follows the system setting; the toggle (sun/moon) in the public navbar and every dashboard top bar saves the choice in `localStorage` (`solarcare_theme`, always wrapped in try/catch). An inline script in `client/index.html` applies the theme before React renders (no flash).
+Two themes; **every page must work in both.** First-time visitors get the light theme (the system setting is not used); the toggle (sun/moon) in the public navbar and every dashboard top bar saves the choice in `localStorage` (`solarcare_theme`, always wrapped in try/catch). An inline script in `client/index.html` applies the theme before React renders (no flash).
 
 **Dark theme**
 - Backgrounds: black / near-black (`#0A0A0A` page, `#1A1A1A` cards, `#121212` sidebar and inputs, borders around `#262626`)

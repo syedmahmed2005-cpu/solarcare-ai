@@ -87,7 +87,7 @@ solarcare-ai/
 | `src/context/AuthContext.jsx` | Current user, email or Google customer login, register / logout, and refreshing account details after profile edits |
 | `src/context/ThemeContext.jsx` | Light/dark theme (system default, saved choice) |
 | `src/config/navigation.js` | Navbar links (pages and home sections), `scrollToSection`, and the sidebar items of each interface |
-| `src/layouts/PublicLayout.jsx` | Rounded glass public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer and chat button |
+| `src/layouts/PublicLayout.jsx` | Rounded glass public navbar (smooth scroll to home sections, scroll-spy highlight, mobile menu), footer (hidden on `/login` and `/register`) and chat button |
 | `src/layouts/DashboardLayout.jsx` | Sidebar + top bar for all portals with role-specific accents; the footer identity card links to Profile, admin action badges refresh every 15 seconds, and customer/admin/technician notification centres refresh every 30 seconds plus route/focus changes |
 | `src/components/ui.jsx` | Small shared pieces: Spinner, Alert, ThemeToggle, PageHeader, badges, stat tiles, … |
 | `src/components/FormField.jsx` | Input, select and textarea with label and error message |
@@ -310,7 +310,7 @@ The customer fills in the order form and clicks **Place order**.
     - Controllers throw `ApiError` (for example 404 or 409). Database, validation, upload and JWT errors are also caught.
     - The central `errorHandler` always returns `{ success: false, message, details }`. Forms show `message` in a red box and `details` under each field.
 14. **How does the light/dark theme work?**
-    - The theme follows the system setting, and a toggle saves the user's choice.
+    - First-time visitors get the light theme (not the system setting), and a toggle saves the user's choice.
     - The light theme only overrides CSS variables, so the same Tailwind classes work in both themes. An inline script applies the theme before React loads, to avoid a flash.
 15. **What happens when a technician completes an installation?** (`completeJob` in `technicians.controller.js`)
     - The job must be *In progress* and have at least one photo (uploaded to Cloudinary).

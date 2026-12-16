@@ -16,6 +16,9 @@ coverage/
 playwright-report/
 test-results/
 
+# Temporary browser audit scripts (a double underscore marks a throwaway file)
+client/public/__*
+
 # Logs
 logs/
 *.log
