@@ -11,7 +11,7 @@ import { processChatwootWhatsAppWebhook } from '../services/chatwootWhatsapp.js'
 import {
   MAX_CHAT_MESSAGES,
   HUMAN_PATTERN,
-  buildCustomerContext,
+  buildAssistantContext,
   chatwootIdentityFor,
   generateAssistantReply,
   processChatwootWebhook,
@@ -34,7 +34,7 @@ function trimMessages(session) {
 export async function getAssistant(req, res) {
   const [session, { orders }] = await Promise.all([
     ChatSession.findOne({ customer: req.user._id, channel: 'web' }).sort({ lastMessageAt: -1 }).lean(),
-    buildCustomerContext(req.user),
+    buildAssistantContext(req.user),
   ]);
   res.json({
     success: true,
@@ -54,10 +54,15 @@ export function getChatwootIdentity(req, res) {
 
 // POST /api/customer/assistant/sessions — starts a clean conversation without deleting history.
 export async function startAssistantSession(req, res) {
+  const greeting = req.user.role === 'admin'
+    ? 'Assalam-o-Alaikum! Ask for a dated operations summary, appointments, payment backlog, tickets or low-stock inventory.'
+    : req.user.role === 'technician'
+      ? 'Assalam-o-Alaikum! Ask about your assigned appointments, today’s schedule, upcoming work or overdue jobs.'
+      : 'Assalam-o-Alaikum! I can help with SolarCare packages, your orders, payments, warranties, maintenance and safe troubleshooting. How can I help?';
   const session = await ChatSession.create({
     customer: req.user._id,
     channel: 'web',
-    messages: [{ role: 'bot', text: 'Assalam-o-Alaikum! I can help with SolarCare packages, your orders, payments, warranties, maintenance and safe troubleshooting. How can I help?' }],
+    messages: [{ role: 'bot', text: greeting }],
   });
   res.status(201).json({ success: true, session });
 }
@@ -77,7 +82,7 @@ export async function sendAssistantMessage(req, res) {
 
   session.messages.push({ role: 'user', text: storedQuestion }, { role: 'bot', text: answer.answer, sources });
   session.lastMessageAt = new Date();
-  session.pendingEscalation = answer.escalationNeeded && !answer.outOfScope
+  session.pendingEscalation = req.user.role === 'customer' && answer.escalationNeeded && !answer.outOfScope
     ? {
         category: answer.category,
         description: answer.escalationDescription || question,

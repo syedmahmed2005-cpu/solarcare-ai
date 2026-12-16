@@ -149,7 +149,8 @@ export default function DashboardLayout({ area }) {
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex h-[4.5rem] items-center justify-center border-b border-white/7 px-4">
-        <Link to={base} className="inline-flex items-center justify-center" aria-label="SolarCare home">
+        <Link to={base} className="inline-flex items-center justify-center gap-2" aria-label="SolarCare home">
+          <LogoMark className="h-8 w-8" />
           <Wordmark className="text-xl" />
         </Link>
       </div>
@@ -275,7 +276,7 @@ export default function DashboardLayout({ area }) {
         <Outlet />
       </main>
 
-      {area === 'customer' && pathname !== '/customer/assistant' && <ChatWidget />}
+      {!(area === 'customer' && pathname === '/customer/assistant') && <ChatWidget />}
     </div>
   );
 }
