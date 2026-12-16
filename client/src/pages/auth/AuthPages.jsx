@@ -3,7 +3,7 @@
 // or to their own dashboard.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ClipboardCheck, CreditCard, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { ClipboardCheck, CreditCard, KeyRound, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import FormField from '../../components/FormField.jsx';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
@@ -44,6 +44,8 @@ function GoogleSignIn({ onCredential, disabled }) {
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return undefined;
     let cancelled = false;
+    let observer;
+    let renderedWidth = 0;
     loadGoogleIdentity()
       .then((google) => {
         if (cancelled || !targetRef.current) return;
@@ -53,26 +55,38 @@ function GoogleSignIn({ onCredential, disabled }) {
           ux_mode: 'popup',
           use_fedcm_for_prompt: true,
         });
-        targetRef.current.replaceChildren();
-        google.accounts.id.renderButton(targetRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          shape: 'rectangular',
-          text: 'continue_with',
-          width: Math.min(targetRef.current.clientWidth || 360, 360),
-        });
+        const render = () => {
+          if (cancelled || !targetRef.current) return;
+          const width = Math.min(400, Math.max(240, Math.round(targetRef.current.clientWidth || 400)));
+          if (width === renderedWidth) return;
+          renderedWidth = width;
+          targetRef.current.replaceChildren();
+          google.accounts.id.renderButton(targetRef.current, {
+            type: 'standard',
+            theme: 'outline',
+            size: 'large',
+            shape: 'rectangular',
+            text: 'continue_with',
+            width,
+          });
+        };
+        render();
+        if ('ResizeObserver' in window) {
+          observer = new ResizeObserver(render);
+          observer.observe(targetRef.current);
+        }
       })
       .catch(() => !cancelled && setLoadError('Google sign-in is temporarily unavailable. You can still use email and password.'));
     return () => {
       cancelled = true;
+      observer?.disconnect();
     };
   }, []);
 
   if (!GOOGLE_CLIENT_ID) return null;
   return (
-    <div>
-      <div ref={targetRef} className={`flex min-h-11 justify-center ${disabled ? 'pointer-events-none opacity-60' : ''}`} />
+    <div className="sc-google-signin w-full">
+      <div ref={targetRef} className={`flex min-h-11 w-full justify-center overflow-hidden rounded-xl border border-white/10 bg-white shadow-sm light:border-navy-600 ${disabled ? 'pointer-events-none opacity-60' : ''}`} />
       {loadError && <p className="mt-2 text-center text-xs text-danger-fg">{loadError}</p>}
     </div>
   );
@@ -97,23 +111,34 @@ function pathAfterAuth(user, location) {
   return from && from.startsWith(home) ? from : home;
 }
 
-// Two-column frame: brand on the left, the form card on the right.
-function AuthShell({ label, title, subtitle, children, footer }) {
+// Dedicated Admin login: secure workspace context plus a compact responsive form.
+function AdminLoginShell({ children, footer }) {
   return (
-    <section className="sc-auth-shell mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2">
-      <div className="hidden flex-col items-start lg:flex">
-        <LogoMark className="h-20 w-20" />
-        <Wordmark className="mt-6 text-5xl" />
-        <span className="mt-4 h-0.5 w-20 rounded-full bg-linear-to-r from-leaf-500 to-leaf-600" />
-        <p className="label-caps mt-6">Intelligent Solar Solutions</p>
-        <p className="mt-3 max-w-sm text-mist-400">for a Sustainable Tomorrow — track your orders, payments, installation and warranty in one place.</p>
-      </div>
-      <div className="card mx-auto w-full max-w-md p-8">
-        <p className="label-caps">{label}</p>
-        <h1 className="mt-2 text-2xl font-semibold">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-mist-400">{subtitle}</p>}
-        <div className="mt-8">{children}</div>
-        {footer && <div className="mt-6 border-t border-white/5 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+    <section className="sc-admin-login flex min-h-[100dvh] w-full items-center justify-center px-3 py-5 sm:px-6 sm:py-8">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-[1.75rem] border border-white/10 bg-navy-800/90 shadow-2xl shadow-black/15 lg:grid-cols-[0.85fr_1.15fr]">
+        <aside className="relative hidden overflow-hidden border-r border-white/8 bg-navy-950 p-8 lg:flex lg:flex-col">
+          <div className="pointer-events-none absolute -left-24 top-14 h-64 w-64 rounded-full bg-solar-500/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-28 -right-16 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
+          <div className="relative flex items-center gap-3"><LogoMark className="h-11 w-11" /><Wordmark className="text-2xl" /></div>
+          <div className="relative my-auto py-10">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-solar-500/10 text-solar-fg ring-1 ring-solar-500/20"><ShieldCheck className="h-6 w-6" /></div>
+            <p className="label-caps mt-6">Administration workspace</p>
+            <h2 className="mt-3 text-3xl font-semibold leading-tight">Manage SolarCare with confidence.</h2>
+            <p className="mt-4 text-sm leading-6 text-mist-400">Secure access for authorised administrators to manage customers, operations, payments and support.</p>
+          </div>
+          <p className="relative flex items-center gap-2 text-xs text-mist-500"><KeyRound className="h-3.5 w-3.5" />Authorised staff access only</p>
+        </aside>
+
+        <div className="sc-admin-login-form flex items-center bg-linear-to-br from-navy-800 to-navy-950/55 p-5 sm:p-8 lg:p-10">
+          <div className="mx-auto w-full max-w-sm">
+            <div className="mb-7 flex items-center gap-3 lg:hidden"><LogoMark className="h-10 w-10" /><Wordmark className="text-2xl" /></div>
+            <p className="label-caps">SolarCare administration</p>
+            <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+            <p className="mt-2 text-sm leading-6 text-mist-400">Sign in with your administrator account to continue.</p>
+            <div className="mt-7">{children}</div>
+            {footer && <div className="mt-6 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -126,9 +151,10 @@ const LOGIN_BENEFITS = [
 ];
 
 // Customer-facing login: one cohesive split card with a useful product overview and compact form.
-function CustomerLoginShell({ children, footer }) {
+function CustomerAuthShell({ mode = 'login', children, footer }) {
+  const registering = mode === 'register';
   return (
-    <section className="sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
+    <section className={`sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14 ${registering ? 'sc-customer-register' : ''}`}>
       <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-navy-900/90 shadow-2xl shadow-black/25 lg:grid-cols-[0.95fr_1.05fr]">
         <div className="sc-login-showcase relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
           <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
@@ -142,9 +168,9 @@ function CustomerLoginShell({ children, footer }) {
             <Wordmark className="text-2xl" />
           </div>
           <div className="sc-login-copy relative mt-14">
-            <p className="label-caps text-leaf-fg">Customer workspace</p>
-            <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight text-white">Your solar journey, organised in one place.</h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-mist-400">From your first payment to installation, warranty and after-sales support, everything stays easy to follow.</p>
+            <p className="label-caps text-leaf-fg">{registering ? 'Join SolarCare' : 'Customer workspace'}</p>
+            <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight text-white">{registering ? 'Everything for your solar journey, in one secure account.' : 'Your solar journey, organised in one place.'}</h2>
+            <p className="mt-4 max-w-md text-sm leading-6 text-mist-400">{registering ? 'Save an estimate, place your order and follow every payment, installation and support update.' : 'From your first payment to installation, warranty and after-sales support, everything stays easy to follow.'}</p>
           </div>
           <div className="sc-login-benefits relative mt-9 space-y-3">
             {LOGIN_BENEFITS.map(({ icon: Icon, title, text }) => (
@@ -157,18 +183,18 @@ function CustomerLoginShell({ children, footer }) {
               </div>
             ))}
           </div>
-          <p className="relative mt-auto pt-8 text-xs text-mist-500">Secure access to your SolarCare account.</p>
+          <p className="relative mt-auto pt-8 text-xs text-mist-500">{registering ? 'Your details stay protected in your SolarCare account.' : 'Secure access to your SolarCare account.'}</p>
         </div>
 
         <div className="sc-login-form flex min-h-[36rem] items-center bg-linear-to-br from-navy-900 to-navy-950/70 p-6 sm:p-10 lg:p-14">
-          <div className="mx-auto w-full max-w-md">
+          <div className="mx-auto w-full max-w-[25rem]">
             <div className="sc-login-brand mb-9 flex items-center gap-3 lg:hidden">
               <LogoMark className="h-10 w-10" />
               <Wordmark className="text-2xl" />
             </div>
-            <p className="label-caps">Customer portal</p>
-            <h1 className="mt-3 text-3xl font-semibold text-white">Welcome back</h1>
-            <p className="mt-2 text-sm leading-6 text-mist-400">Sign in to manage your orders, payments and solar system.</p>
+            <p className="label-caps">{registering ? 'Get started' : 'Customer portal'}</p>
+            <h1 className="mt-3 text-3xl font-semibold text-white">{registering ? 'Create your account' : 'Welcome back'}</h1>
+            <p className="mt-2 text-sm leading-6 text-mist-400">{registering ? 'Save quotes, place orders and track your installation.' : 'Sign in to manage your orders, payments and solar system.'}</p>
             <div className="sc-login-fields mt-8">{children}</div>
             {footer && <div className="sc-login-footer mt-7 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
           </div>
@@ -260,11 +286,11 @@ export function Login() {
     </>
   );
 
-  if (!adminPortal) return <CustomerLoginShell footer={footer}>{content}</CustomerLoginShell>;
+  if (!adminPortal) return <CustomerAuthShell footer={footer}>{content}</CustomerAuthShell>;
   return (
-    <AuthShell label="SolarCare administration" title="Admin login" subtitle="Sign in with an administrator account to manage SolarCare." footer={footer}>
+    <AdminLoginShell footer={footer}>
       {content}
-    </AuthShell>
+    </AdminLoginShell>
   );
 }
 
@@ -332,10 +358,8 @@ export function Register() {
   }
 
   return (
-    <AuthShell
-      label="Get started"
-      title="Create your customer account"
-      subtitle="Save quotes, place orders and track your installation."
+    <CustomerAuthShell
+      mode="register"
       footer={
         <>
           Already have an account?{' '}
@@ -368,6 +392,6 @@ export function Register() {
           <UserPlus className="h-4 w-4" /> {submitting ? 'Creating account…' : 'Create account'}
         </button>
       </form>
-    </AuthShell>
+    </CustomerAuthShell>
   );
 }
