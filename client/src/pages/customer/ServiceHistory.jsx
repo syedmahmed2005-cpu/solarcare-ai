@@ -34,13 +34,13 @@ export default function CustomerServiceHistory() {
                     {r.ticketId && (
                       <>
                         {' · '}
-                        <Link to={`/customer/tickets/${r.ticketId}`} className="text-leaf-fg hover:underline">{r.ticketId}</Link>
+                        <Link to={`/customer/tickets/${r.ticketId}`} className="sc-tap text-leaf-fg hover:underline">{r.ticketId}</Link>
                       </>
                     )}
                     {r.receiptNo && (
                       <>
                         {' · '}
-                        <Link to={`/customer/receipts/${r.receiptNo}/print`} className="text-leaf-fg hover:underline">{r.receiptNo}</Link>
+                        <Link to={`/customer/receipts/${r.receiptNo}/print`} className="sc-tap text-leaf-fg hover:underline">{r.receiptNo}</Link>
                       </>
                     )}
                   </p>

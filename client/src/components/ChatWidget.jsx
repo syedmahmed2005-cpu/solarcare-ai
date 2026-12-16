@@ -2,7 +2,7 @@
 // Loads the official Chatwoot website widget (with customer identity sync) when configured,
 // and falls back to the built-in SolarCare customer drawer if Chatwoot is not running yet.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ChevronRight, LogIn, Maximize2, MessageCircle, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth, dashboardPathFor } from '../context/AuthContext.jsx';
@@ -14,6 +14,52 @@ import StreamingText from './StreamingText.jsx';
 const CHATWOOT_BASE_URL = (import.meta.env.VITE_CHATWOOT_BASE_URL || '').trim().replace(/\/$/, '');
 const CHATWOOT_WEBSITE_TOKEN = (import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN || '').trim();
 const CHATWOOT_CONFIGURED = Boolean(CHATWOOT_BASE_URL && CHATWOOT_WEBSITE_TOKEN);
+
+// The chat button on the page: Chatwoot's own bubble or the built-in launcher.
+const BUBBLE_SELECTOR = '.woot-widget-bubble:not(.woot--close), .sc-chat-launcher';
+const CONTROL_SELECTOR = 'a[href], button, input, select, textarea, summary, label';
+
+// Phones: hides the chat button (data-chat-bubble="aside" on <html>, styled in index.css) while
+// a button, link or form field is under it, so it never blocks one. It returns over plain content.
+// On pages without the widget, Chatwoot's bubble stays in the page, so it is switched off there.
+function useChatBubbleStepsAside() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const phone = window.matchMedia('(max-width: 767px)');
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const bubble = phone.matches && document.querySelector(BUBBLE_SELECTOR);
+      const spot = bubble && bubble.getBoundingClientRect();
+      const blocked = Boolean(spot?.width) && [...document.querySelectorAll(CONTROL_SELECTOR)].some((control) => {
+        if (control.closest('.woot-widget-bubble, .woot--bubble-holder, .sc-chat-launcher, .sc-chat-drawer')) return false;
+        const box = control.getBoundingClientRect();
+        return box.width > 0 && box.left < spot.right && box.right > spot.left && box.top < spot.bottom && box.bottom > spot.top;
+      });
+      root.dataset.chatBubble = blocked ? 'aside' : 'on';
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    schedule();
+    // Content that loads later (or opens) changes the page height.
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.body);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('chatwoot:ready', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('chatwoot:ready', schedule);
+      root.dataset.chatBubble = 'off';
+    };
+  }, [pathname]);
+}
 
 const QUICK_QUESTIONS = [
   'What is my latest order status?',
@@ -123,6 +169,7 @@ function ChatwootWidget({ user, onError }) {
 
 // Floating button plus the fallback drawer (or Chatwoot SDK when configured).
 export default function ChatWidget() {
+  useChatBubbleStepsAside();
   const { user } = useAuth();
   const [chatwootFailed, setChatwootFailed] = useState(false);
   const handleChatwootError = useCallback(() => setChatwootFailed(true), []);

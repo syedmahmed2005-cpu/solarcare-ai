@@ -243,7 +243,7 @@ export default function TechnicianJobDetail() {
                   <InfoRow label="Name">{customer?.name}</InfoRow>
                   {customer?.phone && (
                     <InfoRow label="Phone">
-                      <a href={`tel:+${customer.phone}`} className="inline-flex items-center gap-1.5 text-solar-fg hover:underline">
+                      <a href={`tel:+${customer.phone}`} className="sc-tap inline-flex items-center gap-1.5 text-solar-fg hover:underline">
                         <Phone className="h-4 w-4" /> {formatPhone(customer.phone)}
                       </a>
                     </InfoRow>

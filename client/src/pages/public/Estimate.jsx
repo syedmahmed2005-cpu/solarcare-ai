@@ -225,8 +225,8 @@ export default function Estimate() {
           <div className="pointer-events-none absolute -left-20 top-20 h-52 w-52 rounded-full bg-leaf-500/8 blur-3xl" />
           <div className="relative flex items-start gap-3 border-b border-white/8 pb-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg"><Grid3X3 className="h-5 w-5" /></div>
-            <div className="min-w-0 flex-1"><h2 className="text-base font-semibold sm:text-lg">Home & energy details</h2><p className="mt-0.5 text-xs text-mist-400 sm:text-sm">Enter at least 50 monthly units to start the automatic preview. Calculate confirms the final inputs.</p></div>
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-leaf-500/25 bg-leaf-500/8 px-2.5 py-1 text-[0.68rem] font-semibold text-leaf-fg"><i className={`h-1.5 w-1.5 rounded-full bg-leaf-500 ${previewing ? 'animate-pulse' : ''}`} />Live</span>
+            <div className="min-w-0 flex-1"><h2 className="text-base font-semibold max-sm:pr-16 sm:text-lg">Home & energy details</h2><p className="mt-0.5 text-xs text-mist-400 sm:text-sm">Enter at least 50 monthly units to start the automatic preview. Calculate confirms the final inputs.</p></div>
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-leaf-500/25 bg-leaf-500/8 px-2.5 max-sm:absolute max-sm:right-0 max-sm:top-0 py-1 text-[0.68rem] font-semibold text-leaf-fg"><i className={`h-1.5 w-1.5 rounded-full bg-leaf-500 ${previewing ? 'animate-pulse' : ''}`} />Live</span>
           </div>
           {message && <Alert type="error">{message}</Alert>}
 

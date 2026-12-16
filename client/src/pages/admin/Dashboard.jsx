@@ -130,7 +130,7 @@ export default function AdminDashboard() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data.analytics.dailyOrders} margin={{ left: 0, right: 6, top: 8, bottom: 0 }}>
                       <CartesianGrid stroke={CHART.grid} vertical={false} />
-                      <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} interval={1} />
+                      <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} interval="equidistantPreserveStart" minTickGap={6} />
                       <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={28} />
                       <Tooltip contentStyle={tooltipStyle} />
                       <Bar dataKey="orders" name="Orders" fill={CHART.sky} radius={[6, 6, 0, 0]} />
@@ -202,7 +202,7 @@ export default function AdminDashboard() {
             <div className="card">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Payment proofs waiting</h2>
-                <Link to="/admin/payments" className="text-sm font-semibold text-leaf-fg hover:underline">View all</Link>
+                <Link to="/admin/payments" className="sc-tap text-sm font-semibold text-leaf-fg hover:underline">View all</Link>
               </div>
               {data.recentProofs.length === 0 ? (
                 <p className="mt-4 text-sm text-mist-400">Nothing to verify right now.</p>
@@ -229,7 +229,7 @@ export default function AdminDashboard() {
             <div className="card">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Upcoming installations</h2>
-                <Link to="/admin/scheduling" className="text-sm font-semibold text-leaf-fg hover:underline">Scheduling</Link>
+                <Link to="/admin/scheduling" className="sc-tap shrink-0 text-sm font-semibold text-leaf-fg hover:underline">Scheduling</Link>
               </div>
               {data.upcoming.length === 0 ? (
                 <p className="mt-4 text-sm text-mist-400">No installations scheduled yet.</p>

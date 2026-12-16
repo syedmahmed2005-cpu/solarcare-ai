@@ -47,7 +47,7 @@ export default function CustomerVisitUs() {
           <DetailCard icon={MapPin} title="Office address">{OFFICE_ADDRESS}</DetailCard>
           <DetailCard icon={Clock3} title="Working hours" note="Closed on Sundays and public holidays."><span className="block">Monday – Saturday</span><span className="font-semibold text-white">9:00 am – 6:00 pm</span></DetailCard>
           <DetailCard icon={MessageCircle} title="Confirm before visiting" note="Best for booking a quotation or service discussion.">
-            {whatsapp ? <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 font-semibold text-leaf-fg hover:underline"><PhoneCall className="h-4 w-4" />{formatPhone(whatsapp)}</a> : <span>Support number will appear here when configured.</span>}
+            {whatsapp ? <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="sc-tap inline-flex items-center gap-2 font-semibold text-leaf-fg hover:underline"><PhoneCall className="h-4 w-4" />{formatPhone(whatsapp)}</a> : <span>Support number will appear here when configured.</span>}
           </DetailCard>
           <DetailCard icon={CalendarCheck} title="What to bring" note="Photos help only when they were taken safely.">Bring your latest electricity bill and any quotation, receipt, warranty card or inverter error details relevant to your visit.</DetailCard>
         </section>

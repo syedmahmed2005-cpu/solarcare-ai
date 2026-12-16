@@ -103,7 +103,7 @@ export default function OrderDetail() {
                   {pay.verifiedAt && <InfoRow label="Verified">{formatDate(pay.verifiedAt, true)}</InfoRow>}
                   {pay.proofUrl && (
                     <InfoRow label="Screenshot">
-                      <a href={pay.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-leaf-fg hover:underline">
+                      <a href={pay.proofUrl} target="_blank" rel="noreferrer" className="sc-tap inline-flex items-center gap-1 text-leaf-fg hover:underline">
                         View <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </InfoRow>

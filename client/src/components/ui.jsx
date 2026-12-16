@@ -110,7 +110,7 @@ const TONES = {
 
 // Small coloured pill (green, orange, sky, red or gray).
 export function Badge({ tone = 'gray', children }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold ring-1 ${TONES[tone]}`}>{children}</span>;
+  return <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold ring-1 ${TONES[tone]}`}>{children}</span>;
 }
 
 const ORDER_TONE = { pending: 'orange', payment_verified: 'sky', scheduled: 'sky', in_progress: 'sky', completed: 'green', cancelled: 'red' };
@@ -172,7 +172,7 @@ export function InfoRow({ label, children }) {
 // "← Back" link shown above detail pages.
 export function BackLink({ to, children }) {
   return (
-    <Link to={to} className="mb-4 inline-flex text-sm font-medium text-mist-400 hover:text-white">
+    <Link to={to} className="sc-tap mb-4 inline-flex text-sm font-medium text-mist-400 hover:text-white">
       ← {children}
     </Link>
   );

@@ -248,7 +248,7 @@ export default function AdminTicketDetail() {
                   <InfoRow label="Customer">{ticket.customer?.name}</InfoRow>
                   {ticket.customer?.phone && <InfoRow label="Phone">{formatPhone(ticket.customer.phone)}</InfoRow>}
                   {ticket.order ? (
-                    <InfoRow label="Order"><Link to={`/admin/orders/${ticket.order.orderId}`} className="text-leaf-fg hover:underline">{ticket.order.orderId}</Link></InfoRow>
+                    <InfoRow label="Order"><Link to={`/admin/orders/${ticket.order.orderId}`} className="sc-tap text-leaf-fg hover:underline">{ticket.order.orderId}</Link></InfoRow>
                   ) : (
                     <>
                       <InfoRow label="Order">Not a SolarCare installation</InfoRow>

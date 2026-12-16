@@ -1,6 +1,7 @@
 // Dialog window used by admin pages (inventory, technicians). Closes on Escape or a
 // click on the dark backdrop.
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 // Renders the dialog; `wide` makes it larger.
@@ -16,7 +17,9 @@ export default function Modal({ title, onClose, children, wide = false }) {
     };
   }, [onClose]);
 
-  return (
+  // Rendered on <body>: the page entrance animation puts a transform on the page, which would
+  // otherwise place this fixed dialog relative to the whole page instead of the screen.
+  return createPortal(
     <div className="sc-modal fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 sm:items-center">
       <button className="fixed inset-0 bg-black/60 light:bg-black/30" onClick={onClose} aria-label="Close dialog" />
       <div role="dialog" aria-modal="true" aria-label={title} className={`card relative w-full bg-navy-800 ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
@@ -28,6 +31,7 @@ export default function Modal({ title, onClose, children, wide = false }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

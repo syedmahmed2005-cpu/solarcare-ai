@@ -232,7 +232,7 @@ export default function DashboardLayout({ area }) {
                 {unread > 0 && <span className="absolute -right-0.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[0.6rem] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}
               </button>
               {notificationsOpen && (
-                <div className="absolute right-0 top-12 z-50 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/10 bg-navy-950 shadow-2xl">
+                <div className="absolute right-0 top-12 z-50 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl max-sm:fixed max-sm:inset-x-4 max-sm:top-[4.25rem] max-sm:w-auto border border-white/10 bg-navy-950 shadow-2xl">
                   <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
                     <p className="font-semibold text-white">Notifications</p>
                     {unread > 0 && <button type="button" className={`inline-flex items-center gap-1 text-xs font-semibold ${accent.action}`} onClick={readAllNotifications}><CheckCheck className="h-3.5 w-3.5" /> Mark all read</button>}

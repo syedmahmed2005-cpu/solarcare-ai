@@ -8,6 +8,7 @@ import FormField from '../../components/FormField.jsx';
 import { LogoMark, Wordmark } from '../../components/Logo.jsx';
 import { Alert } from '../../components/ui.jsx';
 import { useAuth, dashboardPathFor } from '../../context/AuthContext.jsx';
+import { useTheme } from '../../context/ThemeContext.jsx';
 import { isAdminPortal, publicSiteUrl } from '../../lib/portal.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
@@ -34,34 +35,34 @@ function loadGoogleIdentity() {
   return googleScriptPromise;
 }
 
+// Google only accepts a fixed pixel width between 200 and 400 for its button.
+const googleButtonWidth = (element) => Math.round(Math.min(400, Math.max(200, element.clientWidth)));
+
 // Renders Google's official popup sign-in button when the public client ID is configured.
+// The button is drawn again when its container changes width or the theme is switched,
+// so it always lines up with the inputs below it.
 function GoogleSignIn({ onCredential, disabled }) {
+  const { theme } = useTheme();
   const targetRef = useRef(null);
   const callbackRef = useRef(onCredential);
+  const [google, setGoogle] = useState(null);
   const [loadError, setLoadError] = useState('');
   callbackRef.current = onCredential;
 
+  // Loads the Google script and registers the sign-in callback once.
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return undefined;
     let cancelled = false;
     loadGoogleIdentity()
-      .then((google) => {
-        if (cancelled || !targetRef.current) return;
-        google.accounts.id.initialize({
+      .then((loaded) => {
+        if (cancelled) return;
+        loaded.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: (response) => response.credential && callbackRef.current(response.credential),
           ux_mode: 'popup',
           use_fedcm_for_prompt: true,
         });
-        targetRef.current.replaceChildren();
-        google.accounts.id.renderButton(targetRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          shape: 'rectangular',
-          text: 'continue_with',
-          width: Math.min(targetRef.current.clientWidth || 360, 360),
-        });
+        setGoogle(loaded);
       })
       .catch(() => !cancelled && setLoadError('Google sign-in is temporarily unavailable. You can still use email and password.'));
     return () => {
@@ -69,10 +70,42 @@ function GoogleSignIn({ onCredential, disabled }) {
     };
   }, []);
 
+  // Draws the button at the measured width, in the colours of the current theme.
+  useEffect(() => {
+    const target = targetRef.current;
+    if (!google || !target) return undefined;
+    let drawnWidth = 0;
+    let timer;
+    const draw = () => {
+      const width = googleButtonWidth(target);
+      if (!target.clientWidth || width === drawnWidth) return;
+      drawnWidth = width;
+      target.replaceChildren();
+      google.accounts.id.renderButton(target, {
+        type: 'standard',
+        theme: theme === 'dark' ? 'filled_black' : 'outline',
+        size: 'large',
+        shape: 'rectangular',
+        text: 'continue_with',
+        width,
+      });
+    };
+    draw();
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(draw, 150);
+    });
+    observer.observe(target);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [google, theme]);
+
   if (!GOOGLE_CLIENT_ID) return null;
   return (
     <div>
-      <div ref={targetRef} className={`flex min-h-11 justify-center ${disabled ? 'pointer-events-none opacity-60' : ''}`} />
+      <div ref={targetRef} className={`sc-google-button ${disabled ? 'pointer-events-none opacity-60' : ''}`} />
       {loadError && <p className="mt-2 text-center text-xs text-danger-fg">{loadError}</p>}
     </div>
   );
@@ -81,7 +114,7 @@ function GoogleSignIn({ onCredential, disabled }) {
 function EmailDivider() {
   if (!GOOGLE_CLIENT_ID) return null;
   return (
-    <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-[0.18em] text-mist-500">
+    <div className="sc-auth-divider flex items-center gap-3 text-xs uppercase tracking-[0.18em] text-mist-500">
       <span className="h-px flex-1 bg-white/8" />
       Or continue with email
       <span className="h-px flex-1 bg-white/8" />
@@ -100,7 +133,7 @@ function pathAfterAuth(user, location) {
 // Two-column frame: brand on the left, the form card on the right.
 function AuthShell({ label, title, subtitle, children, footer }) {
   return (
-    <section className="sc-auth-shell mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2">
+    <section className="sc-auth-shell mx-auto grid w-full max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2">
       <div className="hidden flex-col items-start lg:flex">
         <LogoMark className="h-20 w-20" />
         <Wordmark className="mt-6 text-5xl" />
@@ -108,12 +141,12 @@ function AuthShell({ label, title, subtitle, children, footer }) {
         <p className="label-caps mt-6">Intelligent Solar Solutions</p>
         <p className="mt-3 max-w-sm text-mist-400">for a Sustainable Tomorrow — track your orders, payments, installation and warranty in one place.</p>
       </div>
-      <div className="card mx-auto w-full max-w-md p-8">
+      <div className="sc-auth-card card mx-auto w-full">
         <p className="label-caps">{label}</p>
-        <h1 className="mt-2 text-2xl font-semibold">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-mist-400">{subtitle}</p>}
-        <div className="mt-8">{children}</div>
-        {footer && <div className="mt-6 border-t border-white/5 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+        <h1 className="sc-auth-title font-semibold">{title}</h1>
+        {subtitle && <p className="sc-auth-subtitle text-sm text-mist-400">{subtitle}</p>}
+        <div className="sc-auth-fields">{children}</div>
+        {footer && <div className="sc-auth-footer border-t border-white/5 text-center text-sm text-mist-400">{footer}</div>}
       </div>
     </section>
   );
@@ -128,9 +161,9 @@ const LOGIN_BENEFITS = [
 // Customer-facing login: one cohesive split card with a useful product overview and compact form.
 function CustomerLoginShell({ children, footer }) {
   return (
-    <section className="sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
+    <section className="sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 sm:px-6">
       <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-navy-900/90 shadow-2xl shadow-black/25 lg:grid-cols-[0.95fr_1.05fr]">
-        <div className="relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
+        <div className="sc-login-panel relative hidden overflow-hidden border-r border-white/8 bg-navy-950 lg:flex lg:flex-col">
           <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-solar-500/10 blur-3xl" />
           <div className="pointer-events-none absolute bottom-12 right-[-3rem] grid w-72 rotate-[-8deg] grid-cols-5 gap-1.5 opacity-20" aria-hidden="true">
@@ -141,14 +174,14 @@ function CustomerLoginShell({ children, footer }) {
             <LogoMark className="h-11 w-11" />
             <Wordmark className="text-2xl" />
           </div>
-          <div className="relative mt-14">
+          <div className="sc-login-panel-intro relative">
             <p className="label-caps text-leaf-fg">Customer workspace</p>
-            <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight text-white">Your solar journey, organised in one place.</h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-mist-400">From your first payment to installation, warranty and after-sales support, everything stays easy to follow.</p>
+            <h2 className="max-w-md font-semibold leading-tight text-white">Your solar journey, organised in one place.</h2>
+            <p className="max-w-md text-sm leading-6 text-mist-400">From your first payment to installation, warranty and after-sales support, everything stays easy to follow.</p>
           </div>
-          <div className="relative mt-9 space-y-3">
+          <div className="sc-login-benefits relative">
             {LOGIN_BENEFITS.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="flex gap-3 rounded-2xl border border-white/7 bg-white/4 p-3.5 backdrop-blur-sm">
+              <div key={title} className="flex gap-3 rounded-2xl border border-white/7 bg-white/4 backdrop-blur-sm">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg ring-1 ring-leaf-500/15"><Icon className="h-4.5 w-4.5" /></div>
                 <div>
                   <p className="text-sm font-semibold text-white">{title}</p>
@@ -157,20 +190,20 @@ function CustomerLoginShell({ children, footer }) {
               </div>
             ))}
           </div>
-          <p className="relative mt-auto pt-8 text-xs text-mist-500">Secure access to your SolarCare account.</p>
+          <p className="sc-login-panel-note relative mt-auto text-xs text-mist-500">Secure access to your SolarCare account.</p>
         </div>
 
-        <div className="sc-login-form flex min-h-[36rem] items-center bg-linear-to-br from-navy-900 to-navy-950/70 p-6 sm:p-10 lg:p-14">
-          <div className="mx-auto w-full max-w-md">
-            <div className="sc-login-brand mb-9 flex items-center gap-3 lg:hidden">
+        <div className="sc-login-form flex items-center bg-linear-to-br from-navy-900 to-navy-950/70">
+          <div className="sc-auth-column mx-auto w-full">
+            <div className="sc-login-brand flex items-center gap-3 lg:hidden">
               <LogoMark className="h-10 w-10" />
               <Wordmark className="text-2xl" />
             </div>
             <p className="label-caps">Customer portal</p>
-            <h1 className="mt-3 text-3xl font-semibold text-white">Welcome back</h1>
-            <p className="mt-2 text-sm leading-6 text-mist-400">Sign in to manage your orders, payments and solar system.</p>
-            <div className="sc-login-fields mt-8">{children}</div>
-            {footer && <div className="sc-login-footer mt-7 border-t border-white/7 pt-5 text-center text-sm text-mist-400">{footer}</div>}
+            <h1 className="sc-auth-title font-semibold text-white">Welcome back</h1>
+            <p className="sc-auth-subtitle text-sm text-mist-400">Sign in to manage your orders, payments and solar system.</p>
+            <div className="sc-auth-fields">{children}</div>
+            {footer && <div className="sc-auth-footer border-t border-white/7 text-center text-sm text-mist-400">{footer}</div>}
           </div>
         </div>
       </div>
@@ -245,7 +278,7 @@ export function Login() {
     <>
       {!adminPortal && <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />}
       {!adminPortal && <EmailDivider />}
-      <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <form onSubmit={onSubmit} className="sc-auth-form" noValidate>
         {location.state?.reason === 'save-quote' && !message && (
           <Alert type="info">Log in or create an account — your quote will be saved automatically.</Alert>
         )}
@@ -347,11 +380,11 @@ export function Register() {
     >
       <GoogleSignIn onCredential={onGoogleCredential} disabled={submitting} />
       <EmailDivider />
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form onSubmit={onSubmit} className="sc-auth-form sc-register-form" noValidate>
         {message && <Alert type="error">{message}</Alert>}
-        <FormField label="Full name" name="name" autoComplete="name" placeholder="e.g. Ahmed Ali" value={form.name} onChange={onChange} error={errors.name} />
-        <FormField label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={onChange} error={errors.email} />
+        <FormField className="sc-field-half" label="Full name" name="name" autoComplete="name" placeholder="e.g. Ahmed Ali" value={form.name} onChange={onChange} error={errors.name} />
         <FormField
+          className="sc-field-half"
           label="Mobile number (WhatsApp)"
           name="phone"
           type="tel"
@@ -362,8 +395,9 @@ export function Register() {
           onChange={onChange}
           error={errors.phone}
         />
-        <FormField label="Password" name="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={form.password} onChange={onChange} error={errors.password} />
-        <FormField label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" placeholder="Repeat your password" value={form.confirmPassword} onChange={onChange} error={errors.confirmPassword} />
+        <FormField label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={onChange} error={errors.email} />
+        <FormField className="sc-field-half" label="Password" name="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={form.password} onChange={onChange} error={errors.password} />
+        <FormField className="sc-field-half" label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" placeholder="Repeat your password" value={form.confirmPassword} onChange={onChange} error={errors.confirmPassword} />
         <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
           <UserPlus className="h-4 w-4" /> {submitting ? 'Creating account…' : 'Create account'}
         </button>

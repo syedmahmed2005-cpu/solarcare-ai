@@ -2,14 +2,14 @@
 // each with a label and an inline error or hint message.
 function Message({ id, error, hint }) {
   if (error) return <p id={`${id}-error`} className="mt-1.5 text-xs text-danger-fg">{error}</p>;
-  return hint ? <p className="mt-1.5 text-xs text-mist-500">{hint}</p> : null;
+  return hint ? <p className="sc-field-hint mt-1.5 text-xs text-mist-500">{hint}</p> : null;
 }
 
-// Text/number/date input with label and error message.
-export default function FormField({ label, name, error, hint, ...inputProps }) {
+// Text/number/date input with label and error message; `className` styles the wrapper.
+export default function FormField({ label, name, error, hint, className, ...inputProps }) {
   const id = `field-${name}`;
   return (
-    <div>
+    <div className={className}>
       <label htmlFor={id} className="field-label">{label}</label>
       <input
         id={id}

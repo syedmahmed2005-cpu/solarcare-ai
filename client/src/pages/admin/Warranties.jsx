@@ -111,13 +111,13 @@ function WarrantyRows({ warranty, open, onToggle }) {
     <>
       <tr className="transition hover:bg-white/3">
         <td data-label="Customer" className="px-5 py-3.5">
-          <Link to={`/admin/customers/${warranty.customer?._id}`} className="font-semibold text-white hover:text-leaf-fg">
+          <Link to={`/admin/customers/${warranty.customer?._id}`} className="sc-tap font-semibold text-white hover:text-leaf-fg">
             {warranty.customer?.name || 'Unknown customer'}
           </Link>
           <span className="block text-xs text-mist-500">{warranty.customer?.email}</span>
         </td>
         <td data-label="Order / system" className="px-5 py-3.5">
-          <Link to={`/admin/orders/${warranty.order?.orderId}`} className="font-display font-semibold text-white hover:text-leaf-fg">
+          <Link to={`/admin/orders/${warranty.order?.orderId}`} className="sc-tap font-display font-semibold text-white hover:text-leaf-fg">
             {warranty.order?.orderId || '—'}
           </Link>
           <span className="block text-xs text-mist-500">{systemName(warranty.order)}</span>

@@ -70,7 +70,7 @@ export default function AdminTickets() {
               {data.tickets.map((t) => (
                 <tr key={t._id} className="hover:bg-white/5">
                   <td data-label="Ticket" className="px-5 py-3.5">
-                    <Link to={`/admin/tickets/${t.ticketId}`} className="font-semibold text-leaf-fg hover:underline">{t.ticketId}</Link>
+                    <Link to={`/admin/tickets/${t.ticketId}`} className="sc-tap font-semibold text-leaf-fg hover:underline">{t.ticketId}</Link>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {t.safetyRelated && <Badge tone="red">Safety</Badge>}
                       {t.priority === 'high' && !t.safetyRelated && <Badge tone="orange">High</Badge>}

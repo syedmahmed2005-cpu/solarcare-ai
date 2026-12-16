@@ -47,7 +47,7 @@ export default function AdminCustomers() {
               {data.customers.map((c) => (
                 <tr key={c._id} className="hover:bg-white/3">
                   <td data-label="Customer" className="px-5 py-3">
-                    <Link to={`/admin/customers/${c._id}`} className="font-medium text-white hover:text-leaf-fg">{c.name}</Link>
+                    <Link to={`/admin/customers/${c._id}`} className="sc-tap font-medium text-white hover:text-leaf-fg">{c.name}</Link>
                     <span className="block text-xs text-mist-500">{c.email}</span>
                   </td>
                   <td data-label="Phone" className="px-5 py-3 text-mist-300">{formatPhone(c.phone)}</td>

@@ -96,8 +96,8 @@ solarcare-ai/
 | `src/components/PackageCard.jsx` | One package card |
 | `src/components/EstimateResult.jsx` | Responsive recommendation dashboard: solar-array illustration, system summary, real generation/savings/panel/coverage metrics, lightweight SVG generation-vs-usage chart, option comparison, assumptions and the "Preliminary" label |
 | `src/components/OrderTimeline.jsx` | Pending → Payment Verified → Scheduled → In Progress → Completed |
-| `src/components/Modal.jsx` | Dialog window (admin forms) |
-| `src/components/ChatWidget.jsx` | Loads the official Chatwoot website widget SDK (with HMAC customer identity sync and light/dark mode) when `VITE_CHATWOOT_*` is configured; falls back to the built-in customer chat drawer otherwise |
+| `src/components/Modal.jsx` | Dialog window (admin forms), rendered on `<body>` so page animations cannot move it; a bottom sheet on phones |
+| `src/components/ChatWidget.jsx` | Loads the official Chatwoot website widget SDK (with HMAC customer identity sync and light/dark mode) when `VITE_CHATWOOT_*` is configured; falls back to the built-in customer chat drawer otherwise. On phones the chat button hides while a button, link or field is under it |
 | `src/components/JobCard.jsx` | One job in the technician lists (time, customer, address, system or complaint, status) |
 | `src/components/TicketTimeline.jsx` | Ticket steps Open → In review → Visit scheduled → Resolved → Closed, with the dated history |
 | `src/components/TicketMessages.jsx` | Ticket conversation (customer, support, technician, system) with a reply box |

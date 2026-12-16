@@ -234,7 +234,7 @@ export default function AdminOrderDetail() {
                     <InfoRow label="Technician">{order.installation.technician?.name} {order.installation.technician?.phone && `· ${formatPhone(order.installation.technician.phone)}`}</InfoRow>
                     {order.installation.appointment?.location?.mapUrl && (
                       <InfoRow label="Location">
-                        <a className="inline-flex items-center gap-1 text-leaf-fg hover:underline" href={order.installation.appointment.location.mapUrl} target="_blank" rel="noreferrer">
+                        <a className="sc-tap inline-flex items-center gap-1 text-leaf-fg hover:underline" href={order.installation.appointment.location.mapUrl} target="_blank" rel="noreferrer">
                           Open in Maps <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       </InfoRow>
@@ -264,7 +264,7 @@ export default function AdminOrderDetail() {
                           {formatDateTime(e.at)}{e.by ? ` · by ${e.by}` : ''}{e.note ? ` · ${e.note}` : ''}
                         </p>
                         {e.proofUrl && (
-                          <a href={e.proofUrl} target="_blank" rel="noreferrer" className="text-xs text-leaf-fg hover:underline">View screenshot</a>
+                          <a href={e.proofUrl} target="_blank" rel="noreferrer" className="sc-tap text-xs text-leaf-fg hover:underline">View screenshot</a>
                         )}
                       </div>
                     </li>
@@ -276,7 +276,7 @@ export default function AdminOrderDetail() {
             <div className="space-y-6">
               <section className="card">
                 <h2 className="text-lg font-semibold">Customer</h2>
-                <Link to={`/admin/customers/${customer?._id}`} className="mt-3 block font-semibold text-leaf-fg hover:underline">{customer?.name}</Link>
+                <Link to={`/admin/customers/${customer?._id}`} className="sc-tap mt-3 block font-semibold text-leaf-fg hover:underline">{customer?.name}</Link>
                 <p className="mt-1 flex items-center gap-2 text-sm text-mist-300"><Mail className="h-4 w-4" /> {customer?.email}</p>
                 {customer?.phone && <p className="mt-1 flex items-center gap-2 text-sm text-mist-300"><Phone className="h-4 w-4" /> {formatPhone(customer.phone)}</p>}
               </section>

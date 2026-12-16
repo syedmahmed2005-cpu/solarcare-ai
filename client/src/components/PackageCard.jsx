@@ -18,9 +18,12 @@ export default function PackageCard({ pkg, compact = false, highlight = false, a
         <span className="rounded-xl bg-linear-to-br from-solar-400 to-solar-500 px-3 py-1.5 text-center font-display text-lg font-bold leading-none text-ink"><span className="block text-[0.58rem] font-semibold uppercase tracking-wider opacity-70">System</span><span className="mt-1 block">{pkg.capacityKw} kW</span></span>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-white/8 bg-navy-950/30 p-3">
+      {/* Price and generation share a row, or stack when the card itself is narrow. */}
+      <div className="@container mt-4 rounded-xl border border-white/8 bg-navy-950/30 p-3">
+      <div className="grid gap-3 @min-[13rem]:grid-cols-2">
         <div><p className="text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Package price</p><p className="mt-1 font-display text-xl font-bold text-white">{formatPKR(pkg.price)}</p></div>
-        <div className="border-l border-white/8 pl-3"><p className="text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Est. generation</p><p className="mt-1 font-display text-lg font-semibold text-white">{pkg.estimatedMonthlyUnits ? `≈ ${pkg.estimatedMonthlyUnits}` : '—'}</p><p className="text-[0.68rem] text-mist-500">units / month</p></div>
+        <div className="border-white/8 @max-[13rem]:border-t @max-[13rem]:pt-3 @min-[13rem]:border-l @min-[13rem]:pl-3"><p className="text-[0.65rem] font-semibold uppercase tracking-wider text-mist-500">Est. generation</p><p className="mt-1 font-display text-lg font-semibold text-white">{pkg.estimatedMonthlyUnits ? `≈ ${pkg.estimatedMonthlyUnits}` : '—'}</p><p className="text-[0.68rem] text-mist-500">units / month</p></div>
+      </div>
       </div>
       {pkg.description && <p className="mt-3 text-sm text-mist-300">{pkg.description}</p>}
 

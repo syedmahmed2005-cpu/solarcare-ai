@@ -120,7 +120,7 @@ function QuoteRows({ quote, option, open, onToggle }) {
         <td data-label="Date" className="px-5 py-3.5 text-mist-300">{formatDate(quote.createdAt)}</td>
         <td data-label="Customer" className="px-5 py-3.5">
           {quote.customer ? (
-            <Link to={`/admin/customers/${quote.customer._id}`} className="font-semibold text-white hover:text-leaf-fg">
+            <Link to={`/admin/customers/${quote.customer._id}`} className="sc-tap font-semibold text-white hover:text-leaf-fg">
               {quote.customer.name}
             </Link>
           ) : (
@@ -139,7 +139,7 @@ function QuoteRows({ quote, option, open, onToggle }) {
         <td data-label="Price" className="px-5 py-3.5 font-semibold text-white">{formatPKR(option?.price)}</td>
         <td data-label="Status" className="px-5 py-3.5">
           {quote.order ? (
-            <Link to={`/admin/orders/${quote.order.orderId}`}>
+            <Link to={`/admin/orders/${quote.order.orderId}`} className="sc-tap">
               <Badge tone={STATUS_TONES[quote.status]}>{STATUS_LABELS[quote.status] || quote.status} · {quote.order.orderId}</Badge>
             </Link>
           ) : (

@@ -321,7 +321,7 @@ export default function AdminWhatsAppSimulator() {
               </ol>
               {result.received && <StatePanel state={result.state} />}
               {result.ticketId && (
-                <p className="text-sm text-mist-300">Ticket of this chat: <Link to={`/admin/tickets/${result.ticketId}`} className="font-semibold text-leaf-fg hover:underline">{result.ticketId}</Link></p>
+                <p className="text-sm text-mist-300">Ticket of this chat: <Link to={`/admin/tickets/${result.ticketId}`} className="sc-tap font-semibold text-leaf-fg hover:underline">{result.ticketId}</Link></p>
               )}
               <div>
                 <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-white"><MessageSquare className="h-4 w-4" /> WhatsApp outbox (since this message)</p>

@@ -364,9 +364,9 @@
     display: block;
     margin-bottom: 0.25rem;
     color: var(--color-mist-500);
-    font-size: 0.62rem;
+    font-size: 0.875rem;
     font-weight: 700;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
@@ -469,51 +469,6 @@
     min-height: 2.75rem;
   }
 
-  .sc-customer-login,
-  .sc-auth-shell {
-    padding: 1rem 0.75rem 1.5rem;
-  }
-
-  .sc-customer-login > div {
-    border-radius: 1.25rem;
-  }
-
-  .sc-login-form {
-    min-height: 0;
-    padding: 1.25rem;
-  }
-
-  .sc-login-brand {
-    margin-bottom: 1.25rem;
-  }
-
-  .sc-login-form h1 {
-    margin-top: 0.45rem;
-    font-size: 1.65rem;
-  }
-
-  .sc-login-fields {
-    margin-top: 1.25rem;
-  }
-
-  .sc-login-fields form {
-    gap: 0.85rem;
-  }
-
-  .sc-login-footer {
-    margin-top: 1.15rem;
-    padding-top: 1rem;
-  }
-
-  .sc-auth-shell > .card {
-    border-radius: 1.1rem;
-    padding: 1.25rem;
-  }
-
-  .sc-auth-shell > .card > div:nth-of-type(1) {
-    margin-top: 1.25rem;
-  }
-
   .sc-estimate {
     padding-block: 1.75rem 2.5rem;
   }
@@ -546,7 +501,7 @@
   .sc-estimate-benefits > span {
     flex: 0 0 auto;
     padding: 0.3rem 0.65rem;
-    font-size: 0.72rem;
+    font-size: 0.875rem;
   }
 
   .sc-estimate-steps {
@@ -555,7 +510,14 @@
   }
 
   .sc-estimate-steps li {
-    padding: 0.6rem 0.45rem;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem 0.35rem;
+    text-align: center;
+  }
+
+  .sc-estimate-steps strong {
+    white-space: normal;
   }
 
   .sc-estimate-steps li > span:first-child {
@@ -591,7 +553,7 @@
 
   .sc-package-card > ul {
     gap: 0.35rem;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
   }
 
   .sc-package-card > div:last-child {
@@ -632,6 +594,7 @@
 
   .dashboard-shell main:has(.sc-page-header) .card.mb-5.flex.flex-wrap > select,
   .dashboard-shell main:has(.sc-page-header) .card.mb-5.flex.flex-wrap > form {
+    flex: 1 1 100%;
     width: 100%;
     min-width: 0;
   }
@@ -642,6 +605,7 @@
 
   .dashboard-shell main:has(.sc-page-header) .card.flex.flex-wrap.items-center.gap-3 > select,
   .dashboard-shell main:has(.sc-page-header) .card.flex.flex-wrap.items-center.gap-3 > form {
+    flex: 1 1 100%;
     width: 100%;
     min-width: 0;
   }
@@ -690,9 +654,9 @@
 
   .sc-overview-hero .btn-primary,
   .sc-overview-hero .btn-ghost {
-    min-height: 2.6rem;
+    min-height: 2.75rem;
     padding-inline: 0.65rem;
-    font-size: 0.75rem;
+    font-size: 0.875rem;
   }
 
   .sc-overview-stats {
@@ -724,9 +688,9 @@
     display: block;
     margin-bottom: 0.2rem;
     color: var(--color-mist-500);
-    font-size: 0.6rem;
+    font-size: 0.875rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
@@ -809,8 +773,8 @@
   }
 
   .sc-order-timeline > li p {
-    font-size: 0.72rem;
-    line-height: 1.1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
   }
 
   .sc-profile-grid {
@@ -827,12 +791,12 @@
   }
 
   .sc-account-summary h2 {
-    font-size: 0.85rem;
+    font-size: 0.875rem;
   }
 
   .sc-account-summary dl {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, auto);
     gap: 0.5rem;
     margin-top: 0.5rem;
   }
@@ -892,12 +856,12 @@
 
   .sc-assistant-header p:last-child {
     margin-top: 0.55rem;
-    font-size: 0.84rem;
+    font-size: 0.875rem;
     line-height: 1.35rem;
   }
 
   .sc-assistant-header .btn-ghost {
-    min-height: 2.65rem;
+    min-height: 2.75rem;
     width: 100%;
   }
 
@@ -906,7 +870,7 @@
   }
 
   .sc-ticket-steps {
-    grid-template-columns: repeat(5, minmax(4.2rem, 1fr));
+    grid-template-columns: repeat(5, minmax(5.25rem, 1fr));
     overflow-x: auto;
     padding-bottom: 0.35rem;
     scrollbar-width: thin;
@@ -956,9 +920,9 @@
     margin-bottom: 0.22rem;
     color: var(--color-mist-500);
     content: attr(data-label);
-    font-size: 0.6rem;
+    font-size: 0.875rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
@@ -982,6 +946,22 @@
   .sc-mobile-table td[data-label="Details"] {
     justify-content: flex-start;
     text-align: left;
+  }
+
+  /* Emails and action buttons need the whole card width. */
+  .sc-mobile-table td:is([data-label="Customer"], [data-label="Actions"]) {
+    grid-column: 1 / -1;
+  }
+
+  .sc-mobile-table > table > tbody > tr > td {
+    overflow-wrap: anywhere;
+  }
+
+  /* Recharts writes its font size as an attribute, so this rule wins on phones. */
+  .recharts-text,
+  .recharts-legend-item-text,
+  .recharts-tooltip-wrapper {
+    font-size: 0.875rem;
   }
 
   .sc-mobile-table td[data-label="Price (PKR)"] > div {
@@ -1369,5 +1349,361 @@
   .sc-public .sc-reveal {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* RESPONSIVE LAYOUT
+   Auth pages that fit one screen, touch-sized controls and readable text on phones.
+   Sizes only: colours and fonts stay in the theme sections above. */
+
+/* Login and register. --sc-auth-gap drives every vertical space, so short laptops tighten evenly. */
+.sc-customer-login,
+.sc-auth-shell {
+  --sc-auth-gap: clamp(0.75rem, 2.2dvh, 1.5rem);
+  padding-block: clamp(0.75rem, 2.5dvh, 3rem);
+}
+
+.sc-public-auth > main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.sc-public-auth .sc-footer-legal {
+  padding-block: 0.6rem;
+}
+
+/* The admin portal has no public navbar around its login card. */
+#root > .sc-auth-shell {
+  min-height: 100dvh;
+}
+
+.sc-login-form,
+.sc-auth-card {
+  padding: clamp(1rem, 4dvh, 3rem) clamp(1rem, 4vw, 3.5rem);
+}
+
+/* 25rem is the widest button Google can draw, so it lines up with the inputs. */
+.sc-auth-column {
+  max-width: 25rem;
+}
+
+.sc-auth-card {
+  max-width: 29rem;
+  padding: clamp(1rem, 3.2dvh, 2rem) clamp(1rem, 4vw, 2rem);
+}
+
+.sc-login-brand {
+  margin-bottom: var(--sc-auth-gap);
+}
+
+.sc-auth-title {
+  margin-top: 0.35rem;
+  font-size: clamp(1.35rem, 0.9rem + 1.6dvh, 1.875rem);
+  line-height: 1.25;
+}
+
+.sc-auth-card .sc-auth-title {
+  font-size: clamp(1.25rem, 0.85rem + 1.3dvh, 1.5rem);
+}
+
+.sc-auth-subtitle {
+  margin-top: 0.35rem;
+}
+
+.sc-auth-fields {
+  margin-top: var(--sc-auth-gap);
+}
+
+.sc-auth-divider {
+  margin-block: calc(var(--sc-auth-gap) * 0.75);
+}
+
+.sc-auth-form {
+  display: grid;
+  gap: calc(var(--sc-auth-gap) * 0.75);
+}
+
+.sc-auth-form > * {
+  min-width: 0;
+}
+
+.sc-auth-footer {
+  margin-top: var(--sc-auth-gap);
+  padding-top: calc(var(--sc-auth-gap) * 0.75);
+}
+
+/* Google draws its button in an iframe with a light canvas: without the same colour scheme
+   the browser paints an opaque strip around the button in the dark theme. */
+.sc-google-button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  color-scheme: light;
+  /* The drawn button must not hold the form open at its old width when the window shrinks. */
+  contain: inline-size;
+}
+
+.sc-login-panel {
+  padding: clamp(1.25rem, 4dvh, 2.5rem);
+}
+
+.sc-login-panel-intro {
+  margin-top: clamp(1rem, 5dvh, 3.5rem);
+}
+
+.sc-login-panel-intro h2 {
+  margin-top: clamp(0.4rem, 1.5dvh, 1rem);
+  font-size: clamp(1.5rem, 0.6rem + 2.8dvh, 2.25rem);
+}
+
+.sc-login-panel-intro h2 + p {
+  margin-top: clamp(0.4rem, 1.5dvh, 1rem);
+}
+
+.sc-login-benefits {
+  display: grid;
+  gap: clamp(0.4rem, 1.3dvh, 0.75rem);
+  margin-top: clamp(0.75rem, 3dvh, 2.25rem);
+}
+
+.sc-login-benefits > div {
+  padding: clamp(0.4rem, 1.4dvh, 0.875rem) 0.875rem;
+}
+
+.sc-login-panel-note {
+  padding-top: clamp(0.75rem, 2.5dvh, 2rem);
+}
+
+/* Phones and tablets: the navbar already shows the logo, so the form comes first. */
+@media (max-width: 1023px) {
+  .sc-login-brand {
+    display: none;
+  }
+}
+
+/* Register: related fields share a row when there is room, so five inputs need three rows. */
+@media (min-width: 640px) {
+  .sc-register-form {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .sc-register-form > :not(.sc-field-half) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 640px) and (max-height: 800px) {
+  .sc-auth-form .field-label {
+    margin-bottom: 0.25rem;
+  }
+
+  .sc-register-form .sc-field-hint,
+  .sc-login-panel-note {
+    display: none;
+  }
+}
+
+/* A 1366x768 laptop leaves about 625px inside the browser window. */
+@media (min-width: 640px) and (max-height: 700px) {
+  .sc-customer-login,
+  .sc-auth-shell {
+    --sc-auth-gap: 0.6rem;
+    padding-block: 0.5rem;
+  }
+
+  .sc-auth-card {
+    padding-block: 0.8rem;
+  }
+
+  .sc-auth-card .sc-auth-subtitle {
+    display: none;
+  }
+
+  .sc-login-panel {
+    padding: 1rem 1.25rem;
+  }
+
+  .sc-login-panel-intro,
+  .sc-login-benefits {
+    margin-top: 0.75rem;
+  }
+}
+
+/* Tablets: order and ticket numbers stay on one line inside scrolling tables. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  td .sc-tap {
+    white-space: nowrap;
+  }
+}
+
+/* Home hero beside its artwork: a headline that keeps "Clean power for" on one line at 1024px,
+   and both buttons above the fold on short laptop screens. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .sc-home-hero h1 {
+    font-size: 2.9rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 800px) {
+  .sc-home-hero > div:has(> .sc-hero-copy) {
+    align-items: flex-start;
+    padding-top: clamp(1rem, 5dvh, 3rem);
+  }
+
+  .sc-home-hero h1 {
+    margin-top: 1.25rem;
+    font-size: clamp(2.75rem, 4vw, 3.25rem);
+  }
+
+  .sc-home-hero h1 + p {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+    line-height: 1.75;
+  }
+
+  .sc-home-hero h1 + p + div {
+    margin-top: 1.5rem;
+  }
+}
+
+/* The chat button steps aside for controls on phones, and is off on pages without the widget
+   (see useChatBubbleStepsAside in components/ChatWidget.jsx). */
+:root:is([data-chat-bubble="aside"], [data-chat-bubble="off"]) :is(.woot-widget-bubble, .sc-chat-launcher) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Phones and tablets: every control is at least 44px high. */
+@media (max-width: 1023px) {
+  :is(.btn-primary, .btn-solar, .btn-ghost) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  :is(.input, input:not([type="checkbox"], [type="radio"], [type="range"], .sr-only), select, summary) {
+    min-height: 2.75rem;
+  }
+
+  label:has(> :is(input[type="checkbox"], input[type="radio"])),
+  button:not([role="alert"] button) {
+    min-height: 2.75rem;
+  }
+
+  button[aria-label]:has(> svg:only-child) {
+    min-width: 2.75rem;
+  }
+
+  button[aria-label]:has(> svg:only-child):not(.btn-primary, .btn-solar, .btn-ghost, .sc-chat-launcher) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  a[aria-label="SolarCare home"],
+  a[aria-label="Dashboard home"],
+  aside nav a,
+  .sc-tap {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .sc-tap {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* A long word or wide control never stretches its grid column past the screen. */
+  .grid > * {
+    min-width: 0;
+  }
+
+  /* Public menu and footer links become full touch rows. */
+  .sc-public-menu {
+    max-height: calc(100dvh - 5.75rem);
+    overflow-y: auto;
+  }
+
+  .sc-public-menu nav {
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .sc-public-menu nav a {
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+
+  .sc-public-footer ul {
+    margin-top: -0.75rem;
+  }
+
+  .sc-public-footer li {
+    margin: 0;
+  }
+
+  .sc-public-footer li a {
+    display: inline-flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+}
+
+/* Phones: no text under 14px. Small sizes come from text-xs, label-caps and text-[0.xrem]. */
+@media (max-width: 767px) {
+  :root {
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.4;
+  }
+
+  [class*="text-[0."],
+  [class*="text-[10px]"],
+  .label-caps {
+    font-size: 0.875rem;
+  }
+
+  .label-caps,
+  [class*="tracking-[0."] {
+    letter-spacing: 0.06em;
+  }
+
+  /* 16px stops iOS from zooming the page when a field gets focus. */
+  :is(.input, input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 1rem;
+  }
+
+  /* Room below the last control, so the chat button can rest on empty space. */
+  .sc-public-footer,
+  .dashboard-shell:has(.sc-chat-launcher) > main,
+  :root[data-chat-bubble]:not([data-chat-bubble="off"]) .dashboard-shell > main {
+    padding-bottom: 5.5rem;
+  }
+
+  .sc-public-auth > .sc-public-footer {
+    min-height: 5rem;
+    padding: 0 4.5rem 0 0;
+  }
+
+  /* A smaller chat button (Chatwoot sets its own 64px size inline in its stylesheet). */
+  .woot-widget-bubble.woot-widget-bubble {
+    right: 0.9rem !important;
+    bottom: max(0.9rem, env(safe-area-inset-bottom)) !important;
+    height: 3.25rem !important;
+    width: 3.25rem !important;
+  }
+
+  .woot-widget-bubble.woot-widget-bubble svg {
+    margin: 0.875rem !important;
+  }
+}
+
+/* Ticket status steps: a column is never narrower than its longest word. */
+@media (min-width: 768px) {
+  .sc-ticket-steps {
+    grid-template-columns: repeat(5, minmax(min-content, 1fr));
   }
 }

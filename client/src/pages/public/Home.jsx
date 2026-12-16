@@ -100,7 +100,7 @@ function ContactCards({ whatsapp }) {
       icon: MessageCircle,
       title: 'WhatsApp support',
       body: whatsapp ? (
-        <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="font-semibold text-leaf-fg hover:underline">
+        <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="sc-tap font-semibold text-leaf-fg hover:underline">
           {formatPhone(whatsapp)}
         </a>
       ) : (
@@ -225,7 +225,7 @@ function HeroStat({ icon: Icon, title, text, className = '' }) {
 // Code-native dashboard overlay: illustrative output, not a live monitoring claim.
 function HeroEnergyPanel() {
   return (
-    <div className="absolute bottom-8 right-4 z-20 hidden w-[min(48rem,64vw)] rounded-3xl border border-leaf-400/40 bg-[#061d17]/90 p-5 text-white shadow-[0_18px_70px_rgba(0,0,0,0.5),0_0_35px_rgba(34,197,94,0.18)] backdrop-blur-xl light:border-navy-600 light:bg-navy-800/96 light:shadow-[0_20px_55px_rgba(15,23,42,0.14),0_0_30px_rgba(34,197,94,0.08)] xl:block">
+    <div className="absolute bottom-8 right-4 z-20 hidden w-[min(48rem,calc(53vw-5rem))] rounded-3xl border border-leaf-400/40 bg-[#061d17]/90 p-5 text-white shadow-[0_18px_70px_rgba(0,0,0,0.5),0_0_35px_rgba(34,197,94,0.18)] backdrop-blur-xl light:border-navy-600 light:bg-navy-800/96 light:shadow-[0_20px_55px_rgba(15,23,42,0.14),0_0_30px_rgba(34,197,94,0.08)] xl:block">
       <div className="flex items-center gap-3 border-b border-white/10 pb-3 light:border-navy-600">
         <LayoutGrid className="h-6 w-6 text-leaf-400" />
         <p className="font-display font-semibold text-white">Your home solar</p>
@@ -243,7 +243,7 @@ function HeroEnergyPanel() {
           </svg>
           <div className="flex justify-between text-xs text-mist-400"><span>6 AM</span><span>9 AM</span><span>12 PM</span><span>3 PM</span><span>6 PM</span></div>
         </div>
-        <div className="flex items-center justify-center gap-4 rounded-2xl border border-white/10 bg-black/15 p-4 light:border-navy-600 light:bg-navy-950">
+        <div className="flex items-center justify-center gap-4 rounded-2xl border border-white/10 bg-black/15 p-4 max-2xl:flex-col max-2xl:gap-3 max-2xl:text-center light:border-navy-600 light:bg-navy-950">
           <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[conic-gradient(#a3e635_0_18%,#22c55e_18%_70%,rgba(255,255,255,0.08)_70%)] p-3 shadow-[0_0_24px_rgba(34,197,94,0.22)] light:bg-[conic-gradient(#84cc16_0_18%,#16a34a_18%_70%,rgba(15,23,42,0.1)_70%)]"><div className="grid h-full w-full place-items-center rounded-full bg-[#09251c] font-display text-xl font-semibold text-white light:bg-navy-800">70%</div></div>
           <div><p className="font-semibold text-white">Estimated bill savings</p><p className="mt-1 text-xs leading-5 text-mist-400">Example result from the solar estimator</p></div>
         </div>
@@ -281,7 +281,7 @@ export default function Home() {
         <div className="absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-leaf-500/10 blur-3xl" />
 
         <div className="relative z-10 mx-auto flex min-h-[640px] max-w-[95rem] items-center px-5 py-16 sm:px-8 sm:py-20 lg:min-h-[700px] lg:px-12 xl:min-h-[760px]">
-          <div className="max-w-2xl pt-4 lg:w-[47%]">
+          <div className="sc-hero-copy max-w-2xl pt-4 lg:w-[47%]">
             <p className="flex items-center gap-4 text-sm font-semibold uppercase tracking-[0.34em] text-solar-fg"><span className="h-8 w-1 rounded-full bg-linear-to-b from-leaf-400 to-leaf-600 shadow-[0_0_16px_rgba(34,197,94,0.8)]" />Intelligent Solar Solutions</p>
             <h1 className="mt-6 max-w-[13ch] text-[2.75rem] font-bold leading-[1.04] tracking-[-0.035em] sm:mt-8 sm:text-6xl lg:text-[4rem] xl:text-[4.25rem]">
               Clean power for<br />your home,
@@ -298,7 +298,7 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="absolute right-[25%] top-14 z-10 hidden flex-col items-center text-center xl:flex">
+        <div className="absolute right-[25%] top-14 z-10 hidden flex-col items-center text-center min-[1440px]:flex">
           <LogoMark className="h-20 w-20 drop-shadow-[0_0_28px_rgba(251,191,36,0.5)]" />
           <Wordmark className="mt-3 text-3xl drop-shadow-lg" />
         </div>

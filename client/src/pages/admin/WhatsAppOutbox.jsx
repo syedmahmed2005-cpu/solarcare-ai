@@ -45,7 +45,7 @@ function MessageRow({ m }) {
             <div className="sm:col-span-2">
               <dt className="inline text-mist-400">Media: </dt>
               <dd className="inline">
-                <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-leaf-fg hover:underline">
+                <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="sc-tap inline-flex items-center gap-1 text-leaf-fg hover:underline">
                   Open attachment <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </dd>

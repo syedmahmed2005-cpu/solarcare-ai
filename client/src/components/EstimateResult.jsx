@@ -1,5 +1,6 @@
 // Estimator recommendation dashboard used by the public calculator and saved quotes: system
 // summary, option comparison, real monthly generation chart and transparent assumptions.
+import { useEffect, useRef, useState } from 'react';
 import { CircleCheckBig, Coins, Gauge, Grid3X3, Leaf, PanelTop, Ruler, Sun, TrendingUp, Zap } from 'lucide-react';
 import { Alert, Badge, PreliminaryLabel } from './ui.jsx';
 import { estimateOptions, formatPKR } from '../lib/format.js';
@@ -28,7 +29,7 @@ function SolarArrayVisual() {
 function Metric({ icon: Icon, label, value, detail }) {
   return (
     <div className="rounded-2xl border border-leaf-500/20 bg-linear-to-br from-leaf-500/10 to-navy-950/30 p-4">
-      <div className="flex items-center gap-2 text-leaf-fg"><Icon className="h-5 w-5" /><span className="text-xs font-semibold uppercase tracking-wider">{label}</span></div>
+      <div className="flex flex-wrap items-center gap-2 text-leaf-fg"><Icon className="h-5 w-5 shrink-0" /><span className="text-xs font-semibold uppercase tracking-wider">{label}</span></div>
       <p className="mt-3 font-display text-xl font-bold text-white sm:text-2xl">{value}</p>
       {detail && <p className="mt-1 text-xs text-mist-400">{detail}</p>}
     </div>
@@ -78,10 +79,20 @@ function generationData(result, option) {
   return MONTHS.map((month, index) => ({ month, generation: Math.round((option.monthlyGeneration * SUN_FACTORS[index]) / factorAverage), usage }));
 }
 
-// Indicative monthly generation vs. the customer's reported average usage.
+// Indicative monthly generation vs. the customer's reported average usage. On a narrow screen
+// it is drawn at its real pixel width with every second month, so its labels stay readable.
 function GenerationChart({ result, option }) {
   const data = generationData(result, option);
-  const width = 720;
+  const svgRef = useRef(null);
+  const [drawnWidth, setDrawnWidth] = useState(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setDrawnWidth(Math.round(entry.contentRect.width)));
+    observer.observe(svgRef.current);
+    return () => observer.disconnect();
+  }, []);
+  const narrow = drawnWidth > 0 && drawnWidth < 480;
+  const width = narrow ? drawnWidth : 720;
+  const fontSize = narrow ? 14 : 11;
   const height = 260;
   const frame = { left: 54, right: 16, top: 18, bottom: 38 };
   const plotWidth = width - frame.left - frame.right;
@@ -97,18 +108,18 @@ function GenerationChart({ result, option }) {
     <div className="rounded-2xl border border-white/8 bg-navy-950/30 p-4 sm:p-5">
       <div className="mb-4 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-leaf-fg" /><div><h3 className="text-sm font-semibold">Estimated generation vs. usage</h3><p className="text-xs text-mist-500">Seasonal illustration based on the recommended system&apos;s monthly average.</p></div></div>
       <div className="mb-2 flex flex-wrap justify-end gap-4 text-xs text-mist-400"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-leaf-500" />Solar generation</span><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-solar-400" />Your usage</span></div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="Estimated monthly solar generation compared with electricity usage">
+      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="Estimated monthly solar generation compared with electricity usage">
         <defs><linearGradient id="estimate-generation" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#22c55e" stopOpacity=".48" /><stop offset="95%" stopColor="#22c55e" stopOpacity=".02" /></linearGradient></defs>
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
           const y = frame.top + plotHeight * ratio;
           const value = Math.round(maxValue * (1 - ratio));
-          return <g key={ratio}><line x1={frame.left} y1={y} x2={width - frame.right} y2={y} stroke="currentColor" className="text-white/8" /><text x={frame.left - 8} y={y + 4} textAnchor="end" fill="var(--color-mist-500)" fontSize="11">{value}</text></g>;
+          return <g key={ratio}><line x1={frame.left} y1={y} x2={width - frame.right} y2={y} stroke="currentColor" className="text-white/8" /><text x={frame.left - 8} y={y + 4} textAnchor="end" fill="var(--color-mist-500)" fontSize={fontSize}>{value}</text></g>;
         })}
         <path d={area} fill="url(#estimate-generation)" />
         <path d={line(generation)} fill="none" stroke="#22c55e" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
         <path d={line(usage)} fill="none" stroke="#fbbf24" strokeWidth="2.5" strokeDasharray="7 6" strokeLinejoin="round" />
         {generation.map((p, index) => <circle key={data[index].month} cx={p.x} cy={p.y} r="3.5" fill="#22c55e" stroke="var(--color-navy-950)" strokeWidth="2"><title>{data[index].month}: {data[index].generation} kWh generated; {data[index].usage} kWh used</title></circle>)}
-        {data.map((item, index) => <text key={item.month} x={point(0, index).x} y={height - 12} textAnchor="middle" fill="var(--color-mist-400)" fontSize="11">{item.month}</text>)}
+        {data.map((item, index) => (!narrow || index % 2 === 0) && <text key={item.month} x={point(0, index).x} y={height - 12} textAnchor="middle" fill="var(--color-mist-400)" fontSize={fontSize}>{item.month}</text>)}
       </svg>
     </div>
   );

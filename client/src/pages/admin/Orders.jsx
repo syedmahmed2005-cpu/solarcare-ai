@@ -89,7 +89,7 @@ export default function AdminOrders() {
               {data.orders.map((o) => (
                 <tr key={o._id} className="transition hover:bg-white/3">
                   <td className="px-5 py-3.5">
-                    <Link to={`/admin/orders/${o.orderId}`} className="font-display font-semibold text-white hover:text-leaf-fg">{o.orderId}</Link>
+                    <Link to={`/admin/orders/${o.orderId}`} className="sc-tap font-display font-semibold text-white hover:text-leaf-fg">{o.orderId}</Link>
                     <span className="block text-xs text-mist-500">{formatDate(o.createdAt)}</span>
                   </td>
                   <td className="px-5 py-3.5">
