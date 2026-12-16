@@ -1,24 +1,22 @@
 <!doctype html>
 <!--
   HTML shell for the React app (all interfaces). Loads the fonts and applies the saved
-  or system light/dark theme before React starts, so the page never flashes the wrong theme.
+  theme before React starts, so the page never flashes the wrong theme.
 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0A0A0A" />
+    <meta name="theme-color" content="#F4F7FB" />
     <script>
-      // Apply the saved or system theme before React renders, to avoid a flash.
+      // Apply the saved theme, or Light Mode on a first visit, before React renders.
       (function () {
         var theme = null;
         try {
           theme = localStorage.getItem('solarcare_theme');
         } catch (e) {}
-        if (theme !== 'light' && theme !== 'dark') {
-          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        }
+        if (theme !== 'light' && theme !== 'dark') theme = 'light';
         document.documentElement.setAttribute('data-theme', theme);
       })();
     </script>

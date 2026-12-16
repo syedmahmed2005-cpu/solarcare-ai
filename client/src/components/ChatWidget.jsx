@@ -21,6 +21,16 @@ const QUICK_QUESTIONS = [
   'How should I maintain my panels?',
 ];
 
+// Shared SolarCare-branded launcher for both Chatwoot and the built-in fallback.
+function SolarCareLauncher({ onClick, disabled = false }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className="sc-chat-launcher fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-leaf-400/25 bg-navy-950 shadow-xl shadow-black/35 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500 disabled:cursor-wait disabled:opacity-70" aria-label="Open SolarCare Assistant">
+      <LogoMark className="h-11 w-11" />
+      <span className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-solar-400 ring-2 ring-navy-900"><Sparkles className="h-2.5 w-2.5 text-navy-950" /></span>
+    </button>
+  );
+}
+
 // One compact chat bubble for the drawer.
 function DrawerMessage({ message, streaming = false, onStreamComplete }) {
   const mine = message.role === 'user';
@@ -47,6 +57,8 @@ function ChatwootWidget({ user, onError }) {
       position: 'right',
       type: 'standard',
       launcherTitle: 'Chat with SolarCare',
+      hideMessageBubble: true,
+      showUnreadMessagesDialog: false,
       darkMode: theme === 'dark' ? 'dark' : 'light',
     };
   }, [theme]);
@@ -54,6 +66,7 @@ function ChatwootWidget({ user, onError }) {
   useEffect(() => {
     const onReady = () => {
       setReady(true);
+      window.$chatwoot?.toggleBubbleVisibility?.('hide');
     };
     const runChatwoot = () => {
       if (!window.chatwootSDK || window.__solarcareChatwootStarted) return;
@@ -118,7 +131,7 @@ function ChatwootWidget({ user, onError }) {
     return () => { cancelled = true; };
   }, [ready, user]);
 
-  return null;
+  return <SolarCareLauncher disabled={!ready} onClick={() => window.$chatwoot?.toggle?.('open')} />;
 }
 
 // Floating button plus the fallback drawer (or Chatwoot SDK when configured).
@@ -284,10 +297,7 @@ export default function ChatWidget() {
       )}
 
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} className="sc-chat-launcher fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-linear-to-br from-leaf-500 to-leaf-600 text-ink shadow-xl shadow-leaf-600/30 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-500" aria-label="Open SolarCare Assistant">
-          <LogoMark className="h-9 w-9" />
-          <span className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-solar-400 ring-2 ring-navy-900"><Sparkles className="h-2.5 w-2.5" /></span>
-        </button>
+        <SolarCareLauncher onClick={() => setOpen(true)} />
       )}
     </>
   );

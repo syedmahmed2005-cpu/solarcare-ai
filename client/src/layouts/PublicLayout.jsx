@@ -55,6 +55,7 @@ export default function PublicLayout() {
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
   const onHome = pathname === '/';
+  const onAuthPage = pathname === '/login' || pathname === '/register';
   const activeSection = useActiveSection(onHome);
 
   // Reveal public sections once as they enter the viewport. The observer only adds
@@ -164,11 +165,11 @@ export default function PublicLayout() {
         )}
       </header>
 
-      <main className="flex-1">
+      <main className={`flex-1 ${onAuthPage ? 'sc-auth-main flex' : ''}`}>
         <Outlet />
       </main>
 
-      <footer className="sc-public-footer border-t border-white/5 bg-navy-950/60">
+      {!onAuthPage && <footer className="sc-public-footer border-t border-white/5 bg-navy-950/60">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
           <div>
             <Logo tagline />
@@ -201,7 +202,7 @@ export default function PublicLayout() {
             Terms of Service
           </Link>
         </p>
-      </footer>
+      </footer>}
 
       <ChatWidget />
     </div>

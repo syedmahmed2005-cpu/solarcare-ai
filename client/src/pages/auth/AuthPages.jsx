@@ -130,7 +130,7 @@ function CustomerLoginShell({ children, footer }) {
   return (
     <section className="sc-customer-login mx-auto flex w-full max-w-6xl items-center px-4 py-10 sm:px-6 sm:py-14">
       <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-navy-900/90 shadow-2xl shadow-black/25 lg:grid-cols-[0.95fr_1.05fr]">
-        <div className="relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
+        <div className="sc-login-showcase relative hidden min-h-[36rem] overflow-hidden border-r border-white/8 bg-navy-950 p-10 lg:flex lg:flex-col">
           <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-leaf-500/12 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-solar-500/10 blur-3xl" />
           <div className="pointer-events-none absolute bottom-12 right-[-3rem] grid w-72 rotate-[-8deg] grid-cols-5 gap-1.5 opacity-20" aria-hidden="true">
@@ -141,12 +141,12 @@ function CustomerLoginShell({ children, footer }) {
             <LogoMark className="h-11 w-11" />
             <Wordmark className="text-2xl" />
           </div>
-          <div className="relative mt-14">
+          <div className="sc-login-copy relative mt-14">
             <p className="label-caps text-leaf-fg">Customer workspace</p>
             <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight text-white">Your solar journey, organised in one place.</h2>
             <p className="mt-4 max-w-md text-sm leading-6 text-mist-400">From your first payment to installation, warranty and after-sales support, everything stays easy to follow.</p>
           </div>
-          <div className="relative mt-9 space-y-3">
+          <div className="sc-login-benefits relative mt-9 space-y-3">
             {LOGIN_BENEFITS.map(({ icon: Icon, title, text }) => (
               <div key={title} className="flex gap-3 rounded-2xl border border-white/7 bg-white/4 p-3.5 backdrop-blur-sm">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-leaf-500/12 text-leaf-fg ring-1 ring-leaf-500/15"><Icon className="h-4.5 w-4.5" /></div>

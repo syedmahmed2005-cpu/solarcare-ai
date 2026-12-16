@@ -1,5 +1,5 @@
-// Light/dark theme for the whole React app. Follows the system setting until the user
-// picks a theme with the toggle; the choice is saved in localStorage (guarded with try/catch).
+// Light/dark theme for the whole React app. Light is the first-visit default; a theme
+// selected with the toggle is saved in localStorage (guarded with try/catch).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const STORAGE_KEY = 'solarcare_theme';
@@ -24,28 +24,14 @@ function save(value) {
   }
 }
 
-// The operating system's preferred theme.
-const systemTheme = () =>
-  window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-
 // Provides theme, setTheme and toggleTheme and sets data-theme on <html>.
 export function ThemeProvider({ children }) {
   const [saved, setSaved] = useState(readSaved);
-  const [system, setSystem] = useState(systemTheme);
-  const theme = saved || system;
-
-  // Follow OS changes while the user has not picked a theme.
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-color-scheme: light)');
-    if (!mq) return undefined;
-    const onChange = () => setSystem(mq.matches ? 'light' : 'dark');
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const theme = saved || 'light';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#FFFBF5' : '#0B1A2B');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#F4F7FB' : '#0A0A0A');
   }, [theme]);
 
   const setTheme = useCallback((value) => {

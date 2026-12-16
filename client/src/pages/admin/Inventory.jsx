@@ -303,7 +303,7 @@ export default function AdminInventory() {
         label="Inventory"
         title="Stock & suppliers"
         subtitle="Set alert levels and reorder quantities per item. Low stock automatically alerts both the admin and the assigned supplier company."
-        actions={<><button className="btn-ghost" onClick={() => setDialog({ type: 'suppliers' })}><Building2 className="h-4 w-4" /> Suppliers</button><button className="btn-primary" onClick={() => setDialog({ type: 'item' })}><Plus className="h-4 w-4" /> Add item</button></>}
+        actions={<><button type="button" className="btn-ghost" onClick={() => setDialog({ type: 'suppliers' })}><Building2 className="h-4 w-4" /> Add supplier</button><button type="button" className="btn-primary" onClick={() => setDialog({ type: 'item' })}><Plus className="h-4 w-4" /> Add inventory</button></>}
       />
       {notice && <Alert type="success" className="mb-4">{notice}</Alert>}
       {lowCount > 0 && !lowOnly && (
