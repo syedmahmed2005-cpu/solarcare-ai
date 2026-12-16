@@ -17,8 +17,10 @@ playwright-report/
 test-results/
 server/e2e-results.json
 
-# Temporary browser audit scripts (a double underscore marks a throwaway file)
+# Temporary helper scripts, in every folder (a double underscore marks a throwaway file)
 client/public/__*
+__*.mjs
+__*.js
 
 # Logs
 logs/
