@@ -6,6 +6,7 @@ import InventoryItem from '../models/InventoryItem.js';
 import Order from '../models/Order.js';
 import TechnicianProfile from '../models/TechnicianProfile.js';
 import Ticket from '../models/Ticket.js';
+import { PAYMENT_ADMIN_FILTER } from './paymentFlow.js';
 import { pkDateString } from '../utils/helpers.js';
 
 const ACTIVE_APPOINTMENT_STATUSES = ['scheduled', 'en_route', 'in_progress'];
@@ -141,7 +142,7 @@ async function buildAdminContext(user, question) {
       .lean(),
     Ticket.countDocuments({ createdAt: inDay }),
     Ticket.countDocuments({ status: { $in: OPEN_TICKET_STATUSES } }),
-    Order.countDocuments({ 'payment.status': 'submitted' }),
+    Order.countDocuments(PAYMENT_ADMIN_FILTER),
     InventoryItem.find().select('name sku quantity reserved unit lowStockThreshold reorderQuantity').lean(),
   ]);
 

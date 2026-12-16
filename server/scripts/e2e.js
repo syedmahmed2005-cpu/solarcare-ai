@@ -709,6 +709,8 @@ await check('AI-06', 'Staff assistant: admin gets business figures, a technician
   assert.match(a.message.text, /\d/);
   const both = await ask(await admin(), 'How many payments and low-stock items need attention?');
   assert.match(both.message.text, /payment[\s\S]*Low-stock inventory/);
+  const badge = (await api('GET', '/admin/navigation-counts', { token: await admin() })).counts.payments;
+  assert.ok(both.message.text.startsWith(`${badge} submitted payment`), 'the assistant and the sidebar badge count the same payments');
   return a.message.text.replace(/\s+/g, ' ').slice(0, 90);
 });
 

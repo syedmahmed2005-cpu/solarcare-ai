@@ -1,7 +1,7 @@
 // Dashboard module controller: operational numbers and analytics for the admin,
 // plus the customer's order and quote overview. Internal (n8n): the admin daily summary.
 import Order from '../models/Order.js';
-import { PAYMENT_EMAIL_ATTEMPTS } from '../services/paymentFlow.js';
+import { PAYMENT_ADMIN_FILTER } from '../services/paymentFlow.js';
 import Quote from '../models/Quote.js';
 import Ticket, { AWAITING_ACTION_STATUSES, OPEN_TICKET_STATUSES } from '../models/Ticket.js';
 import InventoryItem from '../models/InventoryItem.js';
@@ -20,15 +20,6 @@ import { findLowStockItems } from './inventory.controller.js';
 import { walletSummary } from '../services/wallet.js';
 
 const PK_TIMEZONE = '+05:00';
-const PAYMENT_ADMIN_FILTER = {
-  $or: [
-    { paymentReviews: { $elemMatch: { status: 'pending' } } },
-    {
-      'payment.status': 'submitted',
-      $or: [{ 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } }, { 'payment.verification.outcome': { $exists: false } }],
-    },
-  ],
-};
 
 // GET /api/admin/navigation-counts — lightweight actionable badges for the admin sidebar.
 export async function adminNavigationCounts(req, res) {
@@ -256,10 +247,10 @@ export async function buildDailySummary(date) {
     await Promise.all([
       Order.aggregate([{ $match: { createdAt: inDay, status: { $ne: 'cancelled' } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$totalAmount' } } }]),
       Order.aggregate([
-        { $match: { 'payment.verifiedAt': inDay, 'payment.status': { $in: ['verified', 'partially_paid'] } } },
+        { $match: { 'payment.verifiedAt': inDay, 'payment.status': { $in: ['verified', 'partially_paid', 'fully_paid'] } } },
         { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $ifNull: ['$payment.receivedAmount', { $ifNull: ['$payment.amount', '$advanceAmount'] }] } } } },
       ]),
-      Order.countDocuments({ 'payment.status': 'submitted' }),
+      Order.countDocuments({ $or: [{ 'payment.status': 'submitted' }, { paymentReviews: { $elemMatch: { status: 'pending' } } }] }),
       Order.countDocuments(PAYMENT_ADMIN_FILTER),
       Appointment.aggregate([{ $match: { status: 'completed', completedAt: inDay } }, { $group: { _id: '$type', count: { $sum: 1 } } }]),
       Ticket.countDocuments({ createdAt: inDay }),

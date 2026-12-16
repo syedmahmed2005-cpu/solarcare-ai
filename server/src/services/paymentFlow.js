@@ -25,3 +25,14 @@ export function paymentProgress(order, newlyApproved = 0) {
     paidInFull: totalRemaining === 0,
   };
 }
+
+// Orders whose payment waits for the admin: the sidebar badge, daily summary and staff assistant share this rule.
+export const PAYMENT_ADMIN_FILTER = {
+  $or: [
+    { paymentReviews: { $elemMatch: { status: 'pending' } } },
+    {
+      'payment.status': 'submitted',
+      $or: [{ 'payment.verification.attempts': { $gte: PAYMENT_EMAIL_ATTEMPTS } }, { 'payment.verification.outcome': { $exists: false } }],
+    },
+  ],
+};
