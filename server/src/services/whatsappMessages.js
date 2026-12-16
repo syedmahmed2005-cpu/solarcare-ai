@@ -5,6 +5,9 @@
 // The n8n notifications use the same design (automation/n8n-workflows).
 import { pkShortDate, pkClock } from '../utils/helpers.js';
 
+// A date a few days ahead for "type a date such as ..." ("21 Dec"), so the example is always bookable.
+const exampleDay = () => new Date(Date.now() + 5 * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+
 export const DIVIDER = '━━━━━━━━━━━━━━';
 const COMMANDS = '_menu · back · cancel · agent_';
 const BRAND = {
@@ -288,14 +291,14 @@ export const TEXTS = {
   },
   // days: the next three days as text, starting tomorrow.
   bookDate: {
-    en: (days) => bookingCard('en', ['Which day suits you for the visit?', '', options(days.map((d, i) => ['📅', d, ['Tomorrow', 'In 2 days', 'In 3 days'][i]]))], 'Reply with a number, or type a date such as *15 Dec*'),
-    roman: (days) => bookingCard('roman', ['Visit ke liye kaun sa din theek hai?', '', options(days.map((d, i) => ['📅', d, ['Kal', '2 din baad', '3 din baad'][i]]))], 'Number bhejein, ya tareekh likhein jaise *15 Dec*'),
-    ur: (days) => bookingCard('ur', ['وزٹ کے لیے کون سا دن ٹھیک ہے؟', '', options(days.map((d, i) => ['📅', d, ['کل', '2 دن بعد', '3 دن بعد'][i]]))], 'نمبر بھیجیں، یا تاریخ لکھیں جیسے *15 Dec*'),
+    en: (days) => bookingCard('en', ['Which day suits you for the visit?', '', options(days.map((d, i) => ['📅', d, ['Tomorrow', 'In 2 days', 'In 3 days'][i]]))], `Reply with a number, or type a date such as *${exampleDay()}*`),
+    roman: (days) => bookingCard('roman', ['Visit ke liye kaun sa din theek hai?', '', options(days.map((d, i) => ['📅', d, ['Kal', '2 din baad', '3 din baad'][i]]))], `Number bhejein, ya tareekh likhein jaise *${exampleDay()}*`),
+    ur: (days) => bookingCard('ur', ['وزٹ کے لیے کون سا دن ٹھیک ہے؟', '', options(days.map((d, i) => ['📅', d, ['کل', '2 دن بعد', '3 دن بعد'][i]]))], `نمبر بھیجیں، یا تاریخ لکھیں جیسے *${exampleDay()}*`),
   },
   bookDateHint: {
-    en: (problem, last) => checkCard('en', { early: 'Visits can be booked from tomorrow onwards.', late: `Visits can be booked up to *${last}*.`, unknown: 'I could not read that date.' }[problem], 'Reply *1*, *2* or *3*, or type a date such as *15 Dec*'),
-    roman: (problem, last) => checkCard('roman', { early: 'Visit kal ya us ke baad ke liye book ho sakti hai.', late: `Visit *${last}* tak book ho sakti hai.`, unknown: 'Yeh tareekh samajh nahi aayi.' }[problem], '*1*, *2* ya *3* bhejein, ya tareekh likhein jaise *15 Dec*'),
-    ur: (problem, last) => checkCard('ur', { early: 'وزٹ کل یا اس کے بعد کے لیے بک ہو سکتا ہے۔', late: `وزٹ *${last}* تک بک ہو سکتا ہے۔`, unknown: 'یہ تاریخ سمجھ نہیں آئی۔' }[problem], '*1*، *2* یا *3* بھیجیں، یا تاریخ لکھیں جیسے *15 Dec*'),
+    en: (problem, last) => checkCard('en', { early: 'Visits can be booked from tomorrow onwards.', late: `Visits can be booked up to *${last}*.`, unknown: 'I could not read that date.' }[problem], `Reply *1*, *2* or *3*, or type a date such as *${exampleDay()}*`),
+    roman: (problem, last) => checkCard('roman', { early: 'Visit kal ya us ke baad ke liye book ho sakti hai.', late: `Visit *${last}* tak book ho sakti hai.`, unknown: 'Yeh tareekh samajh nahi aayi.' }[problem], `*1*, *2* ya *3* bhejein, ya tareekh likhein jaise *${exampleDay()}*`),
+    ur: (problem, last) => checkCard('ur', { early: 'وزٹ کل یا اس کے بعد کے لیے بک ہو سکتا ہے۔', late: `وزٹ *${last}* تک بک ہو سکتا ہے۔`, unknown: 'یہ تاریخ سمجھ نہیں آئی۔' }[problem], `*1*، *2* یا *3* بھیجیں، یا تاریخ لکھیں جیسے *${exampleDay()}*`),
   },
   bookWindow: {
     en: bookingCard('en', ['What time of day suits you?', '', options([['🌅', 'Morning', '9:00 AM to 12:00 PM'], ['☀️', 'Afternoon', '12:00 PM to 3:00 PM'], ['🌇', 'Evening', '3:00 PM to 6:00 PM'], ['🕒', 'Any Time', 'The first free time that day']])], 'Reply with a number'),

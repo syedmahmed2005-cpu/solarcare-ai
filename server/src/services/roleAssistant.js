@@ -213,15 +213,18 @@ export function staffFallbackAnswer(question, account) {
 
   const s = account.dailySummary || {};
   const a = account.currentAttention || {};
+  // A question may ask about payments and stock together; then both parts are answered.
+  const paymentsText = /\b(payment|payments)\b/.test(lower) && /\b(pending|backlog|attention|review|submitted|verif\w*)\b/.test(lower)
+    ? `${a.pendingPayments || 0} submitted payment(s) currently need attention. On ${account.requestedDate}, ${s.verifiedPayments?.count || 0} payment(s) totalling ${Number(s.verifiedPayments?.amountPkr || 0).toLocaleString('en-PK')} PKR were verified.`
+    : '';
   if (/\b(inventory|stock)\b/.test(lower)) {
     const items = account.lowStock || [];
-    return items.length
-      ? response(`Low-stock inventory (${items.length}):\n${items.map((item, index) => `${index + 1}. ${item.name} (${item.sku}): ${item.available} ${item.unit} available; reorder ${item.reorderQuantity}`).join('\n')}`, ["Give me today's full summary", 'Show the payment backlog'])
-      : response('No inventory item is currently at or below its low-stock threshold.', ["Give me today's full summary", 'Show appointments today']);
+    const stockText = items.length
+      ? `Low-stock inventory (${items.length}):\n${items.map((item, index) => `${index + 1}. ${item.name} (${item.sku}): ${item.available} ${item.unit} available; reorder ${item.reorderQuantity}`).join('\n')}`
+      : 'No inventory item is currently at or below its low-stock threshold.';
+    return response([paymentsText, stockText].filter(Boolean).join('\n\n'), ["Give me today's full summary", items.length ? 'Show the payment backlog' : 'Show appointments today']);
   }
-  if (/\b(payment|payments)\b/.test(lower) && /\b(pending|backlog|attention|review|submitted)\b/.test(lower)) {
-    return response(`${a.pendingPayments || 0} submitted payment(s) currently need attention. On ${account.requestedDate}, ${s.verifiedPayments?.count || 0} payment(s) totalling ${Number(s.verifiedPayments?.amountPkr || 0).toLocaleString('en-PK')} PKR were verified.`, ["Give me today's full summary", 'Which inventory items are low?']);
-  }
+  if (paymentsText) return response(paymentsText, ["Give me today's full summary", 'Which inventory items are low?']);
   if (/\b(appointment|appointments|schedule|jobs?|visits?|installations?)\b/.test(lower)) {
     const appointments = account.appointments || [];
     return appointments.length

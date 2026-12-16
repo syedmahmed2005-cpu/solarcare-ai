@@ -69,3 +69,16 @@ test('admin fallback produces dated summaries and focused attention answers', ()
   const payments = staffFallbackAnswer('show pending payment backlog', account).answer;
   assert.match(payments, /2 submitted payment/);
 });
+
+test('admin question about payments and stock together gets both answers', () => {
+  const account = {
+    role: 'admin',
+    requestedDate: '2026-12-17',
+    dailySummary: {},
+    currentAttention: { pendingPayments: 2 },
+    lowStock: [{ name: 'Hybrid inverter 10 kW', sku: 'INV-HY-10K', available: 0, unit: 'pcs', reorderQuantity: 10 }],
+  };
+  const { answer } = staffFallbackAnswer('How many payments and low-stock items need attention?', account);
+  assert.match(answer, /2 submitted payment/);
+  assert.match(answer, /INV-HY-10K/);
+});

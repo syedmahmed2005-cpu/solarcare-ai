@@ -33,6 +33,8 @@ const CHART = {
 const TICKET_LABELS = { open: 'Open', in_review: 'In review', visit_scheduled: 'Visit scheduled', resolved: 'Resolved', closed: 'Closed' };
 const TICKET_COLORS = [CHART.orange, CHART.sky, CHART.purple, CHART.green, '#10b981'];
 const compactNumber = (value) => new Intl.NumberFormat('en-PK', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+// Soft highlight behind the hovered bar (the chart library's default is light grey, wrong in the dark theme).
+const hoverBand = { fill: '#94a3b8', fillOpacity: 0.12 };
 const tooltipStyle = { background: 'var(--color-navy-800)', border: '1px solid var(--color-mist-500)', borderRadius: 12, color: 'var(--color-white)' };
 
 // Shared heading for one analytics card.
@@ -132,7 +134,7 @@ export default function AdminDashboard() {
                       <CartesianGrid stroke={CHART.grid} vertical={false} />
                       <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} interval="equidistantPreserveStart" minTickGap={6} />
                       <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip contentStyle={tooltipStyle} />
+                      <Tooltip cursor={hoverBand} contentStyle={tooltipStyle} />
                       <Bar dataKey="orders" name="Orders" fill={CHART.sky} radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -168,7 +170,7 @@ export default function AdminDashboard() {
                         <CartesianGrid stroke={CHART.grid} horizontal={false} />
                         <XAxis type="number" allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
                         <YAxis type="category" dataKey="technician" width={100} tick={{ fill: '#cbd5e1', fontSize: 12 }} axisLine={false} tickLine={false} />
-                        <Tooltip contentStyle={tooltipStyle} />
+                        <Tooltip cursor={hoverBand} contentStyle={tooltipStyle} />
                         <Legend />
                         <Bar dataKey="installations" name="Installations" stackId="jobs" fill={CHART.green} radius={[0, 0, 0, 0]} />
                         <Bar dataKey="serviceVisits" name="Service visits" stackId="jobs" fill={CHART.orange} radius={[0, 6, 6, 0]} />
@@ -189,7 +191,7 @@ export default function AdminDashboard() {
                       <CartesianGrid stroke={CHART.grid} vertical={false} />
                       <XAxis dataKey="stars" tick={{ fill: '#f59e0b', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip contentStyle={tooltipStyle} />
+                      <Tooltip cursor={hoverBand} contentStyle={tooltipStyle} />
                       <Bar dataKey="count" name="Reviews" fill={CHART.orange} radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

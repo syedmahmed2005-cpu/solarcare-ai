@@ -10,6 +10,7 @@
     "test": "node --test",
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "test:e2e": "node --experimental-test-module-mocks scripts/e2e.js",
     "seed": "node src/seed/seed.js",
     "seed:demo": "node src/seed/demoData.js"
   },
