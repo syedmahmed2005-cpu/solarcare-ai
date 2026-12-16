@@ -2,6 +2,37 @@
 
 Built around the demo data for **17 Dec 2026**.
 
+## Demo logins
+
+Read from the live database on 16 Dec 2026, 23:40; every password was checked against the stored one. Admin logs in on `admin.solarcares.tech`, everyone else on `solarcares.tech`.
+
+| Name | Email | Password | Role | What the account shows |
+|---|---|---|---|---|
+| SolarCare Admin | `admin@solarcare.test` | `Admin@12345` | Admin | Whole admin portal: 1 payment to review, 1 order to schedule, 3 low-stock items |
+| Ali Raza | `ali.tech@solarcare.test` | `Tech@12345` | Technician | Service visit Thu 17 Dec 15:00 (Kamran); 5 ratings, all 4 or 5 stars |
+| Usman Tariq | `usman.tech@solarcare.test` | `Tech@12345` | Technician | **Safety visit** Thu 17 Dec 12:00 (Zainab), installation Fri 09:00 (Ayesha), visit Sat 09:00 (Nadia) |
+| Hassan Javed | `hassan.tech@solarcare.test` | `Tech@12345` | Technician | **Installation in progress** Thu 17 Dec (Hamza), WhatsApp guest visit Fri 12:00, installation Sat 09:00 (Saad); ratings 4, 3 and 2 |
+| Sana Rafiq | `syedmahmed2005+sana@gmail.com` | `Customer@12345` | Customer | **New lead**: saved estimate only, no order |
+| Bilal Chaudhry | `syedmahmed2005+bilal@gmail.com` | `Customer@12345` | Customer | **Order awaiting payment** (SC-2026-0018, advance Rs 218,663) |
+| Hira Siddiqui | `syedmahmed2005+hira@gmail.com` | `Customer@12345` | Customer | **Payment pending admin review** (SC-2026-0017, Rs 162,500); also a saved quote |
+| Imran Yaqoob | `syedmahmed2005+imran@gmail.com` | `Customer@12345` | Customer | **Payment rejected** (SC-2026-0014), can pay again |
+| Maryam Iqbal | `syedmahmed2005+maryam@gmail.com` | `Customer@12345` | Customer | **Advance partly paid** (SC-2026-0015, Rs 172,500 of 287,500) |
+| Usama Farooq | `syedmahmed2005+usama@gmail.com` | `Customer@12345` | Customer | **Payment verified, waiting to be scheduled** (SC-2026-0016, parts out of stock) |
+| Ayesha Khan | `customer@solarcare.test` | `Customer@12345` | Customer | **Installation scheduled** Fri 18 Dec 09:00 (SC-2026-0012) |
+| Hamza Sheikh | `syedmahmed2005+hamza@gmail.com` | `Customer@12345` | Customer | **Installation in progress** (SC-2026-0011) |
+| Saad Malik | `syedmahmed2005+saad@gmail.com` | `Customer@12345` | Customer | Two orders: 15 kW completed (3 stars) and a second installation Sat 19 Dec 09:00 |
+| Fatima Noor | `syedmahmed2005+fatima@gmail.com` | `Customer@12345` | Customer | **WhatsApp demo customer**; completed, fully paid, warranty active (SC-2026-0007), resolved ticket TK-2026-0003 |
+| Danish Rafi | `syedmahmed2005+danish@gmail.com` | `Customer@12345` | Customer | **Completed with warranty**, fully paid, rated 5 stars (SC-2026-0005) |
+| Rabia Anwar | `syedmahmed2005+rabia@gmail.com` | `Customer@12345` | Customer | **Warranty ending soon** (14 Feb 2027, SC-2026-0001) |
+| Tariq Mehmood | `syedmahmed2005+tariq@gmail.com` | `Customer@12345` | Customer | **Overdue payment** (Rs 862,500 since 9 Dec, SC-2026-0009); 2-star review |
+| Khadija Yousaf | `syedmahmed2005+khadija@gmail.com` | `Customer@12345` | Customer | **Balance not due yet** (29 Dec, SC-2026-0010); open ticket TK-2026-0007 with a duplicate report |
+| Zainab Qureshi | `syedmahmed2005+zainab@gmail.com` | `Customer@12345` | Customer | **Safety ticket** TK-2026-0008 (wiring), visit Thu 17 Dec 12:00 waiting for confirmation |
+| Kamran Butt | `syedmahmed2005+kamran@gmail.com` | `Customer@12345` | Customer | **Rated visits**: 5 stars and 2 stars; new visit Thu 17 Dec 15:00 (TK-2026-0006) |
+| Nadia Aslam | `syedmahmed2005+nadia@gmail.com` | `Customer@12345` | Customer | Two 5-star reviews, closed ticket, visit Sat 19 Dec 09:00 (TK-2026-0005, panel damage) |
+| Omar Javed | `syedmahmed2005+omar@gmail.com` | `Customer@12345` | Customer | **Overdue ticket** in review (TK-2026-0004, billing) and a saved quote |
+
+Bushra Nawaz (TK-2026-0009) is a WhatsApp guest without a password, so that account cannot log in.
+
 ## Before you start (10 minutes earlier)
 
 1. Open these in separate tabs or browsers, already logged in:
@@ -48,6 +79,7 @@ Built around the demo data for **17 Dec 2026**.
 
 ### 6. WhatsApp on the real phone (3 min) – *AI support on WhatsApp, booking, feedback*
 1. Reply **5**, then "Very neat work" → rating and review saved.
+   (This rating was already used on 16 Dec at 23:35. Unless it has been reset, start with **menu** and show the saved review in Admin → **Ratings & Complaints**.)
 2. **hi** → menu. **2** → booking. **6** (maintenance) → "Please clean my panels" → **1** (her system) → choose **Sat, 19 Dec** → **1** (morning).
 3. **confirm** → the morning is full, so it offers 3 free times → **1** → booked.
 4. **menu** → **3** → "Mere panels ki warranty kab tak hai?" → answer in Roman Urdu from her own account.
