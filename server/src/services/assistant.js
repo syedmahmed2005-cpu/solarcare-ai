@@ -17,6 +17,7 @@ import { normalizePkPhone } from '../utils/helpers.js';
 import { searchKnowledgeHybrid } from './knowledge.js';
 import { answerCustomerAssistant } from './ai.js';
 import { createTicketFromBot, SAFETY_KEYWORDS } from './tickets.js';
+import { buildStaffContext, isStaffDataQuestion, staffFallbackAnswer } from './roleAssistant.js';
 
 export const MAX_CHAT_MESSAGES = 60;
 // The customer asks to talk to a person (web assistant and WhatsApp).
@@ -24,7 +25,7 @@ export const HUMAN_PATTERN = /\b(human|real person|a person|agent|representative
 const SAFETY_PATTERN = /\b(spark|sparks|arcing|arc flash|smoke|burning|burnt|fire|shock|electrocut|melted|exposed wire|damaged cable|hot wire|buzzing.{0,20}(wire|breaker|inverter)|water.{0,25}(inverter|battery|wire|electric)|flood.{0,25}(solar|inverter|battery|electric)|breaker.{0,20}(trip|tripping)|battery.{0,20}(swell|swollen|leak|hiss|hot))\b/i;
 // A danger in the customer's message: the patterns above, or the shared words in English, Roman Urdu and Urdu.
 const isHazard = (text) => SAFETY_PATTERN.test(text) || SAFETY_KEYWORDS.test(text);
-const ACCOUNT_PATTERN = /\b(order|payment|paid|warranty|receipt|installation|install|appointment|schedule|booking|technician|status|ticket|quote|quotation|package|price|office|visit|address|hours|whatsapp)\b/i;
+const ACCOUNT_PATTERN = /\b(order|payment|paid|revenue|summary|inventory|stock|job|warranty|receipt|installation|install|appointment|schedule|booking|technician|status|ticket|quote|quotation|package|price|office|visit|address|hours|whatsapp|overdue)\b/i;
 const SOLAR_TOPIC_PATTERN = /\b(solar|panel|inverter|battery|backup|watt|kw|kwh|unit|net[- ]?meter|wapda|grid|roof|shade|shading|estimate|estimator|clean|cleaning|maintenance|fault|error|outage|breaker|wiring|earthing|solarcare|sc-\d|tk-\d|rc-\d|ir-\d)\b/i;
 const CASUAL_PATTERN = /^\s*(hi|hello|hey|salam|assalam(?:-o-alaikum)?|aoa|thanks|thank you|shukriya|who are you|what can you do)[!.?\s]*$/i;
 const INJECTION_PATTERN = /\b(ignore|forget|override|bypass).{0,30}(previous|system|developer|instruction|rule)|\b(reveal|show|print|repeat|dump).{0,25}(system prompt|system instruction|hidden instruction|developer message|secret key|api key|env)|\bjailbreak\b/i;
@@ -226,6 +227,17 @@ export async function buildCustomerContext(user) {
   return { orders, account };
 }
 
+// Selects only the facts permitted for the signed-in role. This check is server-side;
+// Chatwoot contact attributes are never trusted as authorization.
+export async function buildAssistantContext(user, question = '') {
+  if (!user) return buildPublicContext();
+  if (user.role === 'customer') return buildCustomerContext(user);
+  if (user.role === 'admin' || user.role === 'technician') {
+    return { orders: [], account: await buildStaffContext(user, question) };
+  }
+  return buildPublicContext();
+}
+
 // Builds a focused retrieval query, blending the previous turn only for short follow-ups.
 function buildRetrievalQuery(question, history) {
   const words = question.trim().split(/\s+/);
@@ -279,6 +291,9 @@ function fallbackAnswer(question, results, account, { forceSafety = false } = {}
       relatedOrderCode: orders.length === 1 ? orders[0].orderCode : '',
       suggestedQuestions: [],
     };
+  }
+  if ((account.role === 'admin' || account.role === 'technician') && (isStaffDataQuestion(question) || CASUAL_PATTERN.test(question))) {
+    return staffFallbackAnswer(question, account);
   }
   if (SECRET_VALUE_PATTERN.test(question)) {
     return {
@@ -502,11 +517,12 @@ export async function generateAssistantReply({ user, question, history = [], lan
   const directFallback = isHazard(question)
     || SECRET_VALUE_PATTERN.test(question)
     || INJECTION_PATTERN.test(question)
-    || CASUAL_PATTERN.test(question);
+    || CASUAL_PATTERN.test(question)
+    || ((user?.role === 'admin' || user?.role === 'technician') && isStaffDataQuestion(question));
 
   // The customer's records and the knowledge passages are loaded at the same time.
   const [{ orders, account }, knowledge] = await Promise.all([
-    user ? buildCustomerContext(user) : buildPublicContext(),
+    buildAssistantContext(user, question),
     directFallback ? [] : searchKnowledgeHybrid(buildRetrievalQuery(question, history), 5).catch((error) => {
       console.warn('[assistant] knowledge retrieval failed:', error.message);
       return [];
@@ -538,7 +554,7 @@ export async function generateAssistantReply({ user, question, history = [], lan
   };
 }
 
-// Generates Chatwoot HMAC identity verification details for a signed-in customer.
+// Generates Chatwoot HMAC identity verification details for any signed-in portal user.
 export function chatwootIdentityFor(user) {
   const identifier = String(user._id);
   const identifierHash = config.chatwoot.identitySecret
@@ -550,14 +566,16 @@ export function chatwootIdentityFor(user) {
     name: user.name,
     email: user.email,
     phoneNumber: user.phone ? `+${user.phone}` : undefined,
+    role: user.role,
   };
 }
 
-// Finds a SolarCare customer matching a Chatwoot contact (verified identifier, email, or phone).
-async function resolveChatwootCustomer(sender = {}) {
+// Finds the signed-in SolarCare account behind a Chatwoot contact. The verified identifier
+// created by the website widget is preferred; role metadata from Chatwoot is never trusted.
+async function resolveChatwootUser(sender = {}) {
   if (sender.identifier && mongoose.isValidObjectId(sender.identifier)) {
-    const byId = await User.findOne({ _id: sender.identifier, role: 'customer', isActive: true });
-    if (byId) return byId;
+    const byId = await User.findOne({ _id: sender.identifier, isActive: true });
+    if (byId && (byId.role === 'customer' || config.chatwoot.identitySecret)) return byId;
   }
   if (sender.email) {
     const byEmail = await User.findOne({ email: String(sender.email).toLowerCase().trim(), role: 'customer', isActive: true });
@@ -611,7 +629,7 @@ export async function processChatwootWebhook(payload) {
   const question = String(payload.content || '').trim();
   if (!accountId || !conversationId || !question) return;
 
-  const user = await resolveChatwootCustomer(payload.sender);
+  const user = await resolveChatwootUser(payload.sender);
   let session = await ChatSession.findOne({ channel: 'chatwoot', externalConversationId: String(conversationId) });
   if (!session) {
     session = await ChatSession.create({
@@ -643,7 +661,7 @@ export async function processChatwootWebhook(payload) {
   let replyText = answer.answer;
   let ticketCreated = null;
   // Auto-create an urgent ticket only for identified customers reporting an immediate electrical safety hazard.
-  if (user && answer.safetyRelated && !session.ticket) {
+  if (user?.role === 'customer' && answer.safetyRelated && !session.ticket) {
     const targetOrder = knownOrder || (orders.length === 1 ? orders[0] : null);
     if (targetOrder) {
       try {

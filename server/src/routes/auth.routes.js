@@ -33,6 +33,7 @@ const profileSchema = z.object({
     area: z.string({ error: 'Area is required' }).trim().min(2, { error: 'Area is required' }).max(80, { error: 'Area is too long' }),
     city: z.string({ error: 'City is required' }).trim().min(2, { error: 'City is required' }).max(80, { error: 'City is too long' }),
   }),
+  whatsappOptOut: z.boolean().optional(),
 });
 
 const passwordSchema = z.object({

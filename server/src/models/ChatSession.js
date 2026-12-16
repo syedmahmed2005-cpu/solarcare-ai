@@ -1,4 +1,4 @@
-// ChatSession model (customer assistant): one conversation on the web portal or WhatsApp,
+// ChatSession model (role-aware assistant): one conversation on a portal or WhatsApp,
 // with messages, escalation flag and linked ticket. A WhatsApp conversation also keeps its
 // menu / flow state.
 import mongoose from 'mongoose';
@@ -15,7 +15,7 @@ const messageSchema = new mongoose.Schema(
 
 const chatSessionSchema = new mongoose.Schema(
   {
-    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // optional for anonymous visitors
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // portal actor; optional for anonymous visitors (legacy field name)
     channel: { type: String, enum: ['web', 'whatsapp', 'chatwoot'], required: true },
     phone: { type: String, index: true }, // WhatsApp identity
     externalConversationId: { type: String, index: true }, // Chatwoot conversation id

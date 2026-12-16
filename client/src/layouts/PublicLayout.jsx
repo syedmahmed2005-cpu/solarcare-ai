@@ -55,7 +55,7 @@ export default function PublicLayout() {
   const { pathname } = useLocation();
   const [lastPath, setLastPath] = useState(pathname);
   const onHome = pathname === '/';
-  // Login and register fit in one screen: the full footer is reduced to its legal line there.
+  // Login and register fit in one screen, so they have no footer.
   const onAuthPage = pathname === '/login' || pathname === '/register';
   const activeSection = useActiveSection(onHome);
 
@@ -170,8 +170,8 @@ export default function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="sc-public-footer border-t border-white/5 bg-navy-950/60">
-        {!onAuthPage && <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
+      {!onAuthPage && <footer className="sc-public-footer border-t border-white/5 bg-navy-950/60">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
           <div>
             <Logo tagline />
             <p className="mt-4 max-w-xs text-sm text-mist-400">Intelligent Solar Solutions for a Sustainable Tomorrow.</p>
@@ -192,7 +192,7 @@ export default function PublicLayout() {
             <p className="label-caps mb-4">Service area</p>
             <p className="text-sm text-mist-400">Residential and commercial solar installation, maintenance and support across Lahore.</p>
           </div>
-        </div>}
+        </div>
         <p className="sc-footer-legal border-t border-white/5 px-4 py-5 text-center text-xs leading-5 text-mist-500 sm:px-16">
           © {new Date().getFullYear()} SolarCare AI · Web Technologies project, COMSATS Lahore ·{' '}
           <Link to="/privacy" className="hover:text-white">
@@ -203,7 +203,7 @@ export default function PublicLayout() {
             Terms of Service
           </Link>
         </p>
-      </footer>
+      </footer>}
 
       <ChatWidget />
     </div>

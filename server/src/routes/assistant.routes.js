@@ -25,6 +25,12 @@ router.get('/customer/assistant/chatwoot-identity', allow('customer'), getChatwo
 router.post('/customer/assistant/sessions', allow('customer'), startAssistantSession);
 router.post('/customer/assistant/messages', allow('customer'), validate(messageSchema), sendAssistantMessage);
 router.post('/customer/assistant/escalate', allow('customer'), validate(escalationSchema), escalateAssistant);
+// Compact role-aware widget in every authenticated portal. Customer-specific routes above
+// remain for the full customer assistant page and backwards compatibility.
+router.get('/assistant', allow('customer', 'technician', 'admin'), getAssistant);
+router.get('/assistant/chatwoot-identity', allow('customer', 'technician', 'admin'), getChatwootIdentity);
+router.post('/assistant/sessions', allow('customer', 'technician', 'admin'), startAssistantSession);
+router.post('/assistant/messages', allow('customer', 'technician', 'admin'), validate(messageSchema), sendAssistantMessage);
 router.post('/webhooks/chatwoot', chatwootWebhook);
 
 export default router;

@@ -281,6 +281,31 @@
   min-height: 2.75rem;
 }
 
+.sc-profile-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-profile-actions summary:focus-visible {
+  outline: 2px solid var(--color-leaf-500);
+  outline-offset: -2px;
+}
+
+.sc-profile-identity img {
+  color-scheme: light;
+}
+
+@media (min-width: 1280px) and (max-height: 820px) {
+  .sc-profile-page .sc-page-header {
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .sc-profile-details,
+  .sc-profile-sidebar > section {
+    padding: 1rem;
+  }
+}
+
 .dashboard-shell main:has(.sc-page-header) .overflow-x-auto {
   scrollbar-width: thin;
   scrollbar-color: rgb(16 185 129 / 0.38) transparent;
@@ -416,6 +441,75 @@
 
   .sc-package-card:hover {
     transform: none;
+  }
+}
+
+.sc-admin-login {
+  background-image:
+    radial-gradient(42rem 28rem at 10% 10%, rgb(16 185 129 / 0.08), transparent 65%),
+    radial-gradient(34rem 24rem at 92% 88%, rgb(245 158 11 / 0.07), transparent 65%);
+}
+
+:root[data-theme="light"] .sc-admin-login {
+  background-image:
+    radial-gradient(42rem 28rem at 10% 10%, rgb(16 185 129 / 0.06), transparent 65%),
+    radial-gradient(34rem 24rem at 92% 88%, rgb(245 158 11 / 0.05), transparent 65%);
+}
+
+/* Compact desktop density. This recreates the comfortable information density of an
+   approximately 80–85% browser view without forcing browser zoom or shrinking mobile
+   touch targets. The approved /admin dashboard is intentionally excluded. */
+@media (min-width: 1024px) {
+  .sc-public-header {
+    padding-top: 0.6rem;
+  }
+
+  .sc-public-header > div:first-child {
+    height: 4rem;
+    border-radius: 0.9rem;
+  }
+
+  .sc-public :is(.btn-primary, .btn-solar, .btn-ghost),
+  .dashboard-shell main:has(.sc-page-header) :is(.btn-primary, .btn-solar, .btn-ghost) {
+    padding-block: 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .dashboard-shell main:has(.sc-page-header) {
+    padding-top: 1.25rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .dashboard-shell main:has(.sc-page-header) .sc-page-header {
+    margin-bottom: 1.15rem;
+    padding-bottom: 1rem;
+  }
+
+  .dashboard-shell main:has(.sc-page-header) .sc-page-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .dashboard-shell main:has(.sc-page-header) .sc-page-header p:last-child {
+    line-height: 1.35rem;
+  }
+
+  .sc-home-hero,
+  .sc-home-hero > div:nth-of-type(2) {
+    min-height: 38rem;
+  }
+
+  .sc-home-hero > div:nth-of-type(2) {
+    padding-block: 3.5rem;
+  }
+
+  .sc-home-hero h1 {
+    font-size: clamp(3.25rem, 4vw, 3.75rem);
+  }
+
+  .sc-home-hero h1 + p {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+    line-height: 1.65rem;
   }
 }
 
@@ -1001,8 +1095,8 @@
   }
 
   .sc-chat-launcher > svg:first-child {
-    height: 2rem;
-    width: 2rem;
+    height: 2.35rem;
+    width: 2.35rem;
   }
 }
 
@@ -1358,7 +1452,7 @@
 
 /* Login and register. --sc-auth-gap drives every vertical space, so short laptops tighten evenly. */
 .sc-customer-login,
-.sc-auth-shell {
+.sc-admin-login {
   --sc-auth-gap: clamp(0.75rem, 2.2dvh, 1.5rem);
   padding-block: clamp(0.75rem, 2.5dvh, 3rem);
 }
@@ -1369,17 +1463,7 @@
   justify-content: center;
 }
 
-.sc-public-auth .sc-footer-legal {
-  padding-block: 0.6rem;
-}
-
-/* The admin portal has no public navbar around its login card. */
-#root > .sc-auth-shell {
-  min-height: 100dvh;
-}
-
-.sc-login-form,
-.sc-auth-card {
+.sc-login-form {
   padding: clamp(1rem, 4dvh, 3rem) clamp(1rem, 4vw, 3.5rem);
 }
 
@@ -1388,12 +1472,8 @@
   max-width: 25rem;
 }
 
-.sc-auth-card {
-  max-width: 29rem;
-  padding: clamp(1rem, 3.2dvh, 2rem) clamp(1rem, 4vw, 2rem);
-}
-
-.sc-login-brand {
+.sc-login-brand,
+.sc-admin-brand {
   margin-bottom: var(--sc-auth-gap);
 }
 
@@ -1401,10 +1481,6 @@
   margin-top: 0.35rem;
   font-size: clamp(1.35rem, 0.9rem + 1.6dvh, 1.875rem);
   line-height: 1.25;
-}
-
-.sc-auth-card .sc-auth-title {
-  font-size: clamp(1.25rem, 0.85rem + 1.3dvh, 1.5rem);
 }
 
 .sc-auth-subtitle {
@@ -1509,16 +1585,16 @@
 /* A 1366x768 laptop leaves about 625px inside the browser window. */
 @media (min-width: 640px) and (max-height: 700px) {
   .sc-customer-login,
-  .sc-auth-shell {
+  .sc-admin-login {
     --sc-auth-gap: 0.6rem;
     padding-block: 0.5rem;
   }
 
-  .sc-auth-card {
+  .sc-login-form {
     padding-block: 0.8rem;
   }
 
-  .sc-auth-card .sc-auth-subtitle {
+  .sc-customer-register .sc-auth-subtitle {
     display: none;
   }
 
@@ -1589,8 +1665,15 @@
   }
 
   label:has(> :is(input[type="checkbox"], input[type="radio"])),
-  button:not([role="alert"] button) {
+  button:not([role="alert"] button, [role="switch"]) {
     min-height: 2.75rem;
+  }
+
+  /* An on/off switch keeps its shape; an invisible area around it takes the touch. */
+  button[role="switch"]::after {
+    position: absolute;
+    inset: -0.625rem 0;
+    content: "";
   }
 
   button[aria-label]:has(> svg:only-child) {
@@ -1683,21 +1766,8 @@
     padding-bottom: 5.5rem;
   }
 
-  .sc-public-auth > .sc-public-footer {
-    min-height: 5rem;
-    padding: 0 4.5rem 0 0;
-  }
-
-  /* A smaller chat button (Chatwoot sets its own 64px size inline in its stylesheet). */
-  .woot-widget-bubble.woot-widget-bubble {
-    right: 0.9rem !important;
-    bottom: max(0.9rem, env(safe-area-inset-bottom)) !important;
-    height: 3.25rem !important;
-    width: 3.25rem !important;
-  }
-
-  .woot-widget-bubble.woot-widget-bubble svg {
-    margin: 0.875rem !important;
+  .sc-public-auth > main {
+    padding-bottom: 4.5rem;
   }
 }
 
