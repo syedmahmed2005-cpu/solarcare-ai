@@ -8,10 +8,10 @@ Full test before the instructor demo, 16 Dec 2026. The cases are described in [T
 |---|---|---|---|
 | Automated end-to-end (`npm run test:e2e`) | 80 | 80 | 0 |
 | Unit tests (`npm test`) | 71 | 71 | 0 |
-| Live and browser checks (list below) | 31 | 31 | 0 |
+| Live and browser checks (list below) | 40 | 40 | 0 |
 | Manual, needs a person | 5 | not run | – |
 
-28 of the 31 live and browser checks use the number of an automated case or of a live / browser case in TEST_CASES.md; several repeat an automated case with the real services.
+Many live checks repeat an automated case, this time with the real services, so the rows overlap and must not be added up.
 
 **One planned case has no feature behind it:** AUTH-11, "Forgot password". See Known limits.
 
