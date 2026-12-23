@@ -2,9 +2,10 @@
 // every stage, technicians with free slots, tickets, reviews, warranties, quotes, low stock) to the
 // database, with dates counted from the demo day. Run `npm run seed` first.
 //
-//   npm run seed:demo -- --day=2026-12-17 --whatsapp=923XXXXXXXXX --reset
+//   npm run seed:demo -- --day=2026-12-23 --whatsapp=923XXXXXXXXX --keep-chats=923XXXXXXXXX --reset
 //     --day       the demo day (default: today in Pakistan)
 //     --whatsapp  real number for the WhatsApp demo customer, Fatima Noor (default: a blocked number)
+//     --keep-chats  numbers (comma-separated) whose WhatsApp chat and outbox messages --reset keeps
 //     --reset     first deletes all orders, tickets, visits, reviews, warranties, quotes, chats and
 //                 notifications, and the demo accounts. Settings, packages, inventory items, the
 //                 knowledge base and real accounts are kept. Take a backup before using it.
@@ -39,6 +40,7 @@ const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.s
 const RESET = process.argv.includes('--reset');
 const DEMO_DAY = option('day') || pkDateString();
 const WHATSAPP_PHONE = option('whatsapp') || CUSTOMERS[0].phone;
+const KEEP_CHATS = (option('keep-chats') || '').split(',').filter(Boolean);
 
 const PASSWORD = 'Customer@12345';
 const TECH_PASSWORD = 'Tech@12345';
@@ -82,8 +84,9 @@ async function ensureUser(fields, password) {
 
 // --reset: removes the business records and demo accounts; lists the accounts it keeps.
 async function resetDemoData() {
+  const keep = new Map([[ChatSession, { phone: { $nin: KEEP_CHATS } }], [Notification, { to: { $nin: KEEP_CHATS } }]]);
   for (const Model of [Order, Ticket, Appointment, Review, Quote, Warranty, ChatSession, Notification, StockMovement, InventorySupplier, Counter]) {
-    const { deletedCount } = await Model.deleteMany({});
+    const { deletedCount } = await Model.deleteMany(keep.get(Model) || {});
     console.log(`  cleared ${Model.modelName}: ${deletedCount}`);
   }
   await User.deleteMany({
@@ -326,7 +329,7 @@ async function seedTickets(people, orders) {
       const at = hoursAfter(createdAt, 5);
       ticket.messages.push({ from: 'admin', by: people.admin._id, text: spec.reply, at });
       ticket.history.push({ status: 'in_review', note: 'Support is checking the request', by: people.admin._id, at });
-      ticket.overdueAlertedAt = pk(0, 8); // shown as overdue, but no alert message on the demo day
+      ticket.overdueAlertedAt = new Date(Math.max(pk(0, 8), Date.now())); // shown as overdue, but no alert message in the next 12 hours
     }
     if (spec.linked) {
       const at = past(hoursAfter(createdAt, 8));

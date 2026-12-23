@@ -508,11 +508,11 @@ await check('TIC-09', 'Admin ticket list: overdue, safety and search filters', a
 // =====================================================================
 const photoForm = (n, type) => { const form = new FormData(); for (let i = 0; i < n; i += 1) form.append('photos', picture(type)); return form; };
 await check('TEC-01', "Dashboard shows only the technician's own jobs", async () => {
-  const usman = await tech('usman');
-  const { todayJobs } = ok(await api('GET', '/technician/dashboard', { token: usman }));
+  const hassan = await tech('hassan');
+  const { todayJobs } = ok(await api('GET', '/technician/dashboard', { token: hassan }));
   assert.ok(todayJobs.length >= 1);
   const { jobs } = ok(await api('GET', '/technician/jobs', { token: await tech('ali') }));
-  ok(await api('GET', `/technician/jobs/${jobs[0]._id}`, { token: usman }), 404);
+  ok(await api('GET', `/technician/jobs/${jobs[0]._id}`, { token: hassan }), 404);
   return `${todayJobs.length} job(s) today`;
 });
 await check('TEC-02', 'Service visit: on the way → in progress → note + photo → complete (ticket resolved)', async () => {

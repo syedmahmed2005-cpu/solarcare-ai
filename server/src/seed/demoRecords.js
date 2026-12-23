@@ -74,7 +74,9 @@ export const ORDERS = [
 // Saved estimates that are not ordered: [customer, monthly units, days ago]. Sana is the new lead.
 export const SAVED_QUOTES = [['sana', 520, 1], ['omar', 1250, 2], ['hira', 450, 6]];
 
-// Tickets, oldest first. A visit with `work` is completed and resolves the ticket.
+// Tickets, oldest first. A visit with `work` is completed and resolves the ticket. Open visits start the
+// day after the demo day, so the demo works at any hour. Two days after it, the morning is full for
+// maintenance (Usman visits Nadia, Hassan installs for Saad), so the bot has to offer other times.
 export const TICKETS = [
   {
     c: 'nadia', category: 'low_output', created: 60, status: 'closed',
@@ -114,7 +116,7 @@ export const TICKETS = [
     c: 'kamran', category: 'inverter_error', created: 2, status: 'visit_scheduled',
     description: 'The inverter beeps and shows error F56 since this morning. The house runs on the grid.',
     summary: 'Inverter beeping with error F56, house on grid supply.',
-    visit: { tech: 'ali', day: 0, hour: 15 }, confirmed: true,
+    visit: { tech: 'ali', day: -1, hour: 15 }, confirmed: true,
   },
   {
     c: 'khadija', category: 'low_output', created: 1, hour: 9, status: 'open',
@@ -128,7 +130,7 @@ export const TICKETS = [
     summary: 'Safety report: sparks and burning smell at the DC breaker box.',
     escalation: 'The customer reported sparks and a burning smell. Self-service was stopped and a technician visit was booked.',
     steps: ['Told the customer to switch the system off and keep away from the box'],
-    visit: { tech: 'usman', day: 0, hour: 12, auto: true },
+    visit: { tech: 'usman', day: -1, hour: 15, auto: true }, // after Ayesha's installation
   },
   {
     c: 'guest', category: 'no_power', created: 1, hour: 13, status: 'visit_scheduled', source: 'whatsapp',
