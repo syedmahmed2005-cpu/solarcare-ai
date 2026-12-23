@@ -126,6 +126,7 @@ node automation/n8n-api.mjs deploy
 ## Documentation
 
 - [Project overview](docs/PROJECT_OVERVIEW.md): architecture, folder map and modules
+- [Deployment](docs/DEPLOYMENT.md): hosting, settings and go-live check
 - [Automation server](docs/SERVER.md): the Azure VM, Docker services and backups
 - [Test report](docs/TEST_REPORT.md): results of the last full test
 
