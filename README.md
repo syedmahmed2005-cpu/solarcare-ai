@@ -1,48 +1,137 @@
 # SolarCare AI
 
-SolarCare uses a React/Vite client, an Express/MongoDB API, and one Gemini-powered assistant shared by the customer portal, Chatwoot, and WhatsApp.
+**Intelligent Solar Solutions for a Sustainable Tomorrow**
 
-## Production layout
+SolarCare AI is a web application that automates the customer journey and daily operations of a solar installation and service business: from the first estimate and online order to payment verification, installation, warranty and AI-assisted support on the website and WhatsApp.
 
-- Website: `solarcares.tech` for public/customer access and `admin.solarcares.tech` for the admin portal, served by one React build; Vercel remains live while the prepared Cloudflare Worker is tested and cut over
-- API: Railway (`api.solarcares.tech`) until the Oracle VM is available
-- Human support and website widget: self-hosted Chatwoot on its Railway-generated URL; one workspace contains separate Website and WhatsApp inboxes
-- Automations and WhatsApp: local Docker now, then the Oracle VM private Docker network
+University final project for Web Technologies, COMSATS University Islamabad, Lahore Campus.
 
-The prepared Cloudflare Worker serves the built React SPA and will manage the public domains/CDN after the DNS migration. Chatwoot remains a stateful Railway stack. Website messages use its Agent Bot; WhatsApp messages are mirrored into an API Inbox, and human replies return through n8n and WAHA. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the cutover and Chatwoot checklist.
+## Live links
 
-## Local automation (WAHA + n8n)
+| Portal | Address |
+|---|---|
+| Public website, customers and technicians | [solarcares.tech](https://solarcares.tech) |
+| Admin portal | [admin.solarcares.tech](https://admin.solarcares.tech) |
 
-WAHA (WhatsApp HTTP API, free Core) and n8n can run in Docker on the laptop. Secrets go in `automation/.env` (copy `automation/.env.example`; `WAHA_API_KEY` and `INTERNAL_API_KEY` must match `server/.env`).
+## Four interfaces
 
-Start (from the project folder):
+| Interface | What it offers |
+|---|---|
+| **Public** | Home page, solar packages, instant estimate, website chat, login and registration |
+| **Customer** | Quotes and orders, advance payment with proof upload, order tracking, warranty, receipts, support tickets, AI assistant, ratings |
+| **Technician** | Today's jobs and schedule, job details, status updates, photos and notes, availability, own ratings |
+| **Admin** | Analytics dashboard, payment verification, scheduling, inventory, technicians, tickets, warranties, reviews, knowledge base, WhatsApp outbox, settings |
+
+## AI features (Google Gemini)
+
+- One support assistant for the customer portal, website chat and WhatsApp, in English, Roman Urdu and Urdu
+- Answers based on the knowledge base (RAG) and the customer's own orders, warranties and tickets
+- Safety detection: reports such as sparks or a burning smell stop self-service and go to a technician
+- Complaint classification, summaries and duplicate detection
+- Review sentiment, themes and a summary for each technician
+- Rule-based fallback when Gemini is unavailable
+
+## Automation features
+
+- Payment matching with bank alert emails, with admin review as the fallback
+- Technician scheduling by service area, skills, availability and workload
+- WhatsApp menu, technician booking, visit confirmation and ratings
+- Instant WhatsApp and email notifications for orders, payments, visits and tickets
+- Scheduled n8n workflows: technician morning schedule, appointment reminders, arrival messages, overdue and low-stock alerts, rating requests, warranty reminders and a daily admin summary
+- Human handoff through Chatwoot for website and WhatsApp chats
+- WhatsApp protection: STOP / START opt-out, a delay between notifications and a daily cap of 60 messages
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Frontend | React, Vite, React Router, Tailwind CSS, Recharts |
+| Backend | Node.js, Express |
+| Database | MongoDB Atlas, Mongoose |
+| Authentication | JWT, bcrypt, Google sign-in for customers |
+| AI | Google Gemini (chat and embeddings) |
+| Automation | n8n |
+| WhatsApp | WAHA |
+| Live chat | Chatwoot |
+| Files and email | Cloudinary, Brevo |
+
+## Hosting
+
+| Part | Where it runs |
+|---|---|
+| Frontend | Vercel |
+| Backend API | Railway, Singapore region (`api.solarcares.tech`) |
+| Database | MongoDB Atlas |
+| n8n, WAHA and Chatwoot | Docker on an Azure VM behind the Caddy reverse proxy |
+
+## Install and run
+
+**Requirements:** Node.js 22.22 or newer, npm, Git, a MongoDB Atlas database, and keys for Cloudinary, Brevo and Google Gemini.
+
+### 1. Get the code
+
+```powershell
+git clone https://github.com/syedmahmed2005-cpu/solarcare-ai.git
+cd solarcare-ai
+```
+
+### 2. Set the environment variables
+
+Copy each example file to `.env` in the same folder and fill in your own values. Never commit the `.env` files.
+
+| Example file | Used by |
+|---|---|
+| [`server/.env.example`](server/.env.example) | Backend API |
+| [`client/.env.example`](client/.env.example) | Frontend |
+| [`automation/.env.example`](automation/.env.example) | n8n, WAHA and Chatwoot (optional) |
+
+### 3. Start the backend
+
+```powershell
+cd server
+npm install
+npm run seed
+npm run seed:demo
+npm run dev
+```
+
+`npm run seed` adds the base accounts, packages, inventory and settings. `npm run seed:demo` adds the demo customers, orders and tickets, and stops if the database already contains orders. The API runs on `http://localhost:5000`.
+
+### 4. Start the frontend
+
+In a second terminal, from the project folder:
+
+```powershell
+cd client
+npm install
+npm run dev
+```
+
+The website runs on `http://localhost:5173`.
+
+### 5. Start the automation (optional)
+
+This needs Docker Desktop. The local stack records WhatsApp messages without sending them.
 
 ```powershell
 docker compose -f automation/docker-compose.yml up -d
 ```
 
-Stop (data is kept in Docker volumes):
+Open n8n at `http://localhost:5678`, create an API key, save it as `N8N_API_KEY` in `automation/.env`, then load the workflows:
 
 ```powershell
-docker compose -f automation/docker-compose.yml down
+node automation/n8n-api.mjs deploy
 ```
 
-Status and logs:
+## Documentation
 
-```powershell
-docker compose -f automation/docker-compose.yml ps
-docker compose -f automation/docker-compose.yml logs -f n8n
-```
+- [Project overview](docs/PROJECT_OVERVIEW.md): architecture, folder map and modules
+- [Automation server](docs/SERVER.md): the Azure VM, Docker services and backups
+- [Test report](docs/TEST_REPORT.md): results of the last full test
 
-- WAHA dashboard: http://localhost:3000/dashboard (login and API key from `automation/.env`)
-- n8n: http://localhost:5678
-- Chatwoot: use the Railway self-hosted URL; create the Website Inbox + Agent Bot and the separate WhatsApp API Inbox described in `docs/DEPLOYMENT.md`
-- WhatsApp is live on the production n8n (`WHATSAPP_DRY_RUN=false`, daily cap 30) and in dry-run mode on the local stack; dry-run messages appear on the admin **WhatsApp Outbox** page.
+## Team
 
-n8n workflows (needs `N8N_API_KEY` in `automation/.env`):
-
-```powershell
-node automation/n8n-api.mjs list
-node automation/n8n-api.mjs push automation/n8n-workflows/send-whatsapp.json
-node automation/n8n-api.mjs export
-```
+| Name | Registration number |
+|---|---|
+| Syed Muhammad Ahmed | FA24-BCS-120 |
+| Sheikh Muhammad Mehdi Raza | FA24-BCS-105 |
